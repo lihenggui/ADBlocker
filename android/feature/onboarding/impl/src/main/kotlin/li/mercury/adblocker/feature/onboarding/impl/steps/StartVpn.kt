@@ -59,7 +59,7 @@ internal fun ColumnScope.StartVpn(state: OnboardingUiState, onStart: () -> Unit,
     val install = state.install
     val lists = state.lists.count { it.value }
     val done = install as? InstallState.Done
-    val hasApps = state.picks.isNotEmpty()
+    val willStart = state.willStartVpn
     StepPage(
         title = when (install) {
             is InstallState.Done -> if (install.active) {
@@ -72,7 +72,7 @@ internal fun ColumnScope.StartVpn(state: OnboardingUiState, onStart: () -> Unit,
 
             is InstallState.Running -> stringResource(R.string.feature_onboarding_starting_title)
 
-            InstallState.Idle -> stringResource(if (hasApps) R.string.feature_onboarding_step_start else R.string.feature_onboarding_filter_later_title)
+            InstallState.Idle -> stringResource(if (willStart) R.string.feature_onboarding_step_start else R.string.feature_onboarding_filter_later_title)
         },
         text = when (install) {
             is InstallState.Done -> stringResource(
@@ -87,7 +87,7 @@ internal fun ColumnScope.StartVpn(state: OnboardingUiState, onStart: () -> Unit,
 
             is InstallState.Running -> null
 
-            InstallState.Idle -> stringResource(if (hasApps) R.string.feature_onboarding_start_text else R.string.feature_onboarding_filter_later_text)
+            InstallState.Idle -> stringResource(if (willStart) R.string.feature_onboarding_start_text else R.string.feature_onboarding_filter_later_text)
         },
         art = { StatusMark(MarkState.Filtering, size = 200.dp, colors = MarkDefaults.featuredColors(), armDown = done?.active == true) },
         action = {
@@ -96,7 +96,7 @@ internal fun ColumnScope.StartVpn(state: OnboardingUiState, onStart: () -> Unit,
                     is InstallState.Done -> StepAction(stringResource(R.string.feature_onboarding_finish), onFinish)
                     is InstallState.Failed -> StepAction(stringResource(R.string.feature_onboarding_try_again), onStart)
                     is InstallState.Running -> StepAction(stringResource(R.string.feature_onboarding_finish), onFinish, enabled = false)
-                    InstallState.Idle -> StepAction(stringResource(if (hasApps) R.string.feature_onboarding_step_start else R.string.feature_onboarding_save_setup), onStart)
+                    InstallState.Idle -> StepAction(stringResource(if (willStart) R.string.feature_onboarding_step_start else R.string.feature_onboarding_save_setup), onStart)
                 }
             }
         },
@@ -108,7 +108,7 @@ internal fun ColumnScope.StartVpn(state: OnboardingUiState, onStart: () -> Unit,
             }
         }
         // A failure takes the parts away; the words above say what went wrong.
-        Reveal(hasApps && install !is InstallState.Failed) { VpnParts(state, install, done, lists) }
+        Reveal(willStart && install !is InstallState.Failed) { VpnParts(state, install, done, lists) }
     }
 }
 
