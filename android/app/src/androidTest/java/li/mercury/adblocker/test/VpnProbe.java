@@ -48,6 +48,7 @@ import javax.net.ssl.SSLSocketFactory;
 /** Runs as the test APK's own UID, outside the VPN provider and its instrumentation. */
 public final class VpnProbe extends BroadcastReceiver {
     private static final String HTTPS_HOST = "example.com";
+    private static final InetAddress IPV6_TEST_ADDRESS = InetAddresses.parseNumericAddress("2001:db8::1");
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -67,8 +68,9 @@ public final class VpnProbe extends BroadcastReceiver {
                 String dnsHost = intent.getStringExtra("dnsHost");
                 if (dnsHost != null) {
                     LinkProperties properties = connectivity.getLinkProperties(connectivity.getActiveNetwork());
+                    // The VPN's IPv6 coverage on API 29–32 comes from more specific routes.
                     boolean ipv6 = properties != null && properties.getRoutes().stream()
-                        .anyMatch(route -> route.isDefaultRoute() && route.getDestination().getAddress() instanceof Inet6Address);
+                        .anyMatch(route -> route.getDestination().contains(IPV6_TEST_ADDRESS));
                     result.setResultData(vpn + " " + ipv6 + "\n"
                         + resolve(dnsHost, DnsResolver.TYPE_A) + "\n"
                         + (ipv6 ? resolve(dnsHost, DnsResolver.TYPE_AAAA) : "no IPv6 route"));
