@@ -43,6 +43,9 @@ use crate::limits::MAX_APPS_WITH_PAGES;
 pub use crate::protocol_types::Reason;
 
 mod retry;
+mod trust;
+
+use trust::{AppTrust, Trust};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Verdict {
@@ -59,9 +62,7 @@ type Pinned = (String, String);
 type Pins = HashMap<String, HashMap<String, u64>>;
 
 /// How long a host is taken as pinned, in seconds: 30 days.
-const KEEP: u64 = 30 * 24 * 3600;
-/// Distinct fresh pins needed to infer that a VPN app rejects the user CA.
-const UNTRUSTED_APP_HOSTS: usize = 3;
+pub(super) const KEEP: u64 = 30 * 24 * 3600;
 /// The most hosts remembered for one app. An app pins a handful; this is
 /// reached only by one that means to fill the table, and then its own
 /// oldest are forgotten: what is remembered of other apps is not its to
@@ -80,50 +81,6 @@ const MAX_SILENT_PER_PACKAGE: usize = 256;
 /// At 1,024 hosts total, a new app with no entry waits for a free slot;
 /// its connection passes on and no other app loses pin progress.
 const MAX_SILENT: usize = 1024;
-
-enum Trust {
-    Accepted,
-    Untrusted(u64),
-}
-
-#[derive(Default)]
-struct AppTrust {
-    packages: HashMap<String, Trust>,
-}
-
-impl AppTrust {
-    fn remember(&mut self, package: &str, trust: Trust, now: u64) {
-        if let Some(current) = self.packages.get_mut(package) {
-            *current = trust;
-            return;
-        }
-        if self.packages.len() >= MAX_APPS_WITH_PAGES {
-            self.packages
-                .retain(|_, trust| !matches!(trust, Trust::Untrusted(when) if !fresh(*when, now)));
-        }
-        if self.packages.len() < MAX_APPS_WITH_PAGES {
-            self.packages.insert(package.to_owned(), trust);
-        }
-    }
-
-    fn pinned(&mut self, package: &str, hosts: &HashMap<String, u64>, now: u64) {
-        if matches!(self.packages.get(package), Some(Trust::Accepted)) {
-            return;
-        }
-        let count = hosts
-            .values()
-            .filter(|&&when| fresh(when, now))
-            .take(UNTRUSTED_APP_HOSTS)
-            .count();
-        if count == UNTRUSTED_APP_HOSTS {
-            self.remember(package, Trust::Untrusted(now), now);
-        }
-    }
-
-    fn is_untrusted(&self, package: &str, now: u64) -> bool {
-        matches!(self.packages.get(package), Some(Trust::Untrusted(when)) if fresh(*when, now))
-    }
-}
 
 pub struct Policy {
     /// The apps that have made a request showing a page, since the start.
@@ -184,7 +141,7 @@ pub(crate) fn try_read_pinned(file: &Path, now: u64) -> io::Result<HashMap<Pinne
 /// The time is read from a file, so the sum saturates rather than aborts.
 /// One dated ahead of the clock is kept: a clock not yet set at boot must
 /// not cost the apps what was found of them.
-fn fresh(when: u64, now: u64) -> bool {
+pub(super) fn fresh(when: u64, now: u64) -> bool {
     when.saturating_add(KEEP) > now
 }
 
@@ -334,6 +291,9 @@ impl Policy {
         if filters.blocks_host(host) {
             return Verdict::Block;
         }
+        // Any reason known upfront to keep a connection encrypted (including
+        // VPN app-wide `Reason::Untrusted`) uses domain rules here, matching
+        // `domain_only` mode and DNS filtering.
         match self.kept_encrypted(package, host, exclusions) {
             Some(_) if filters.blocks_domain(host) => Verdict::Block,
             Some(reason) => Verdict::Passthrough(reason),
@@ -455,7 +415,7 @@ impl Policy {
             if host.is_none()
                 && let Some(trust) = &self.app_trust
             {
-                forgotten |= trust.lock().unwrap().packages.remove(package).is_some();
+                forgotten |= trust.lock().unwrap().forget(package);
             }
             forgotten
         };
@@ -561,11 +521,7 @@ impl Policy {
             self.changed.notify_one();
         }
         if let Some(trust) = &self.app_trust {
-            trust
-                .lock()
-                .unwrap()
-                .packages
-                .retain(|package, _| packages.contains(package.as_str()));
+            trust.lock().unwrap().keep_only(packages);
         }
         self.silent
             .lock()
@@ -796,38 +752,6 @@ mod tests {
         reject_three_hosts(&policy, "com.app");
         assert_eq!(next_host(&policy, "com.app"), None);
         assert!(policy.is_pinned("com.app", "a.example"));
-    }
-
-    #[test]
-    fn only_fresh_pins_count_and_vpn_fallback_expires() {
-        let mut trust = AppTrust::default();
-        let mut hosts = HashMap::from([
-            ("a.example".to_owned(), 0),
-            ("b.example".to_owned(), KEEP),
-            ("c.example".to_owned(), KEEP),
-        ]);
-        trust.pinned("com.app", &hosts, KEEP);
-        assert!(!trust.is_untrusted("com.app", KEEP));
-        hosts.insert("a.example".to_owned(), KEEP);
-        trust.pinned("com.app", &hosts, KEEP);
-        assert!(trust.is_untrusted("com.app", 2 * KEEP - 1));
-        assert!(!trust.is_untrusted("com.app", 2 * KEEP));
-    }
-
-    #[test]
-    fn vpn_app_trust_is_bounded_and_expired_entries_free_space() {
-        let mut trust = AppTrust::default();
-        trust.remember("com.expiring", Trust::Untrusted(0), 0);
-        for n in 1..MAX_APPS_WITH_PAGES {
-            trust.remember(&format!("com.app{n}"), Trust::Accepted, 0);
-        }
-        trust.remember("com.extra", Trust::Accepted, KEEP - 1);
-        assert_eq!(trust.packages.len(), MAX_APPS_WITH_PAGES);
-        assert!(!trust.packages.contains_key("com.extra"));
-        trust.remember("com.extra", Trust::Accepted, KEEP);
-        assert_eq!(trust.packages.len(), MAX_APPS_WITH_PAGES);
-        assert!(!trust.packages.contains_key("com.expiring"));
-        assert!(trust.packages.contains_key("com.extra"));
     }
 
     #[test]

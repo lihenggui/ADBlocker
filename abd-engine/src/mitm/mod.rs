@@ -25,6 +25,7 @@
 //! not verified.
 
 mod decrypt;
+mod peek;
 mod plaintext;
 mod request;
 mod upstream;
@@ -35,7 +36,6 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use tokio::net::TcpStream;
@@ -56,6 +56,7 @@ use crate::stats::{Counter, Stats};
 use crate::tls::Tls;
 
 use decrypt::{Peer, mitm};
+use peek::peek_client;
 use plaintext::{HTTP_LOOK_TIME, plaintext_http, serve_plaintext};
 use upstream::{reset, splice};
 
@@ -619,43 +620,6 @@ pub async fn conduct(ctx: Arc<Ctx>, app: TcpStream, origin: Origin) -> Result<()
         }
     };
     inspect_tls(ctx, app, origin, package, trusting, hello, url_filtering).await
-}
-
-async fn peek_client(ctx: &Ctx, app: &TcpStream, origin: Origin) -> std::io::Result<Peeked> {
-    let server = match origin.dst().port() {
-        // An early byte from the server must not bypass web filtering.
-        80 | 443 => None,
-        _ => ctx
-            .hooks
-            .server_spoke
-            .as_ref()
-            .and_then(|spoke| spoke(origin)),
-    };
-    let Some(server) = server else {
-        return clienthello::peek(app).await;
-    };
-    let client = clienthello::peek(app);
-    tokio::pin!(client);
-    tokio::select! {
-        biased;
-        peeked = &mut client => peeked,
-        () = async {
-            server.await;
-            // The app's first packet still has to cross the tunnel to reach us.
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        } => {
-            let mut byte = [0];
-            tokio::select! {
-                biased;
-                seen = app.peek(&mut byte) => {
-                    seen?;
-                    // ClientHello may be fragmented. Keep the original deadline.
-                    client.await
-                }
-                () = std::future::ready(()) => Ok(Peeked::Silent),
-            }
-        }
-    }
 }
 
 async fn inspect_tls(

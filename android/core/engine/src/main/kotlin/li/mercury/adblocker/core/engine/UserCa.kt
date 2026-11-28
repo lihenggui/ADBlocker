@@ -20,7 +20,6 @@ import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import timber.log.Timber
-import java.io.File
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
@@ -76,7 +75,7 @@ class UserCa internal constructor(
 
     private fun recoverFingerprint(): String? {
         // This callback may run inside the engine, so read its certificate directly.
-        val file = File(context.filesDir, "engine/ca/user.pem")
+        val file = userCaFile(context)
         if (!file.isFile) return null
         return try {
             val der = file.inputStream().use { CertificateFactory.getInstance("X.509").generateCertificate(it).encoded }

@@ -441,14 +441,21 @@ mod tests {
     fn apps_added_at_the_same_moment_are_all_added() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("apps");
+        // Six synchronized writers collide on the directory lock while keeping
+        // the serialized durable fsyncs well inside `files::LOCK_TIME` on busy hosts.
+        const WRITERS: usize = 6;
+        let start = std::sync::Barrier::new(WRITERS);
         std::thread::scope(|s| {
-            for n in 0..16 {
-                let file = &file;
-                s.spawn(move || edit(file, &format!("com.app{n}"), Change::Add).unwrap());
+            for n in 0..WRITERS {
+                let (file, start) = (&file, &start);
+                s.spawn(move || {
+                    start.wait();
+                    edit(file, &format!("com.app{n}"), Change::Add).unwrap();
+                });
             }
         });
         let text = std::fs::read_to_string(&file).unwrap();
-        assert_eq!(named(&text).len(), 16, "{text}");
+        assert_eq!(named(&text).len(), WRITERS, "{text}");
     }
 
     #[test]

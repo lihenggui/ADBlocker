@@ -36,7 +36,6 @@ import li.mercury.adblocker.core.common.PER_USER_RANGE
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import timber.log.Timber
-import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicLong
@@ -150,7 +149,7 @@ class EngineHost @Inject internal constructor(
     private suspend fun handle(): Long = opening.withLock {
         if (handle == 0L) {
             check(api.available) { "no engine in this build" }
-            val dir = File(context.filesDir, "engine").apply { mkdirs() }
+            val dir = engineDir(context).apply { mkdirs() }
             handle = api.open(
                 dir.absolutePath,
                 userCa.systemRoots(),
