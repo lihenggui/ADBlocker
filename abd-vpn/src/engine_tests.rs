@@ -25,6 +25,9 @@ use super::*;
 use crate::fake::{App, tunnel, tunnel_reaching};
 use crate::platform::CALLBACK_TIME;
 
+#[path = "engine_tests/server_first.rs"]
+mod server_first;
+
 const SERVER: &str = "93.184.216.34:443";
 const UID: u32 = 10001;
 
@@ -182,6 +185,15 @@ async fn rig_with(device: Device, way: Way) -> Rig {
 }
 
 async fn rig_with_config(device: Device, way: Way, configure: impl FnOnce(&Paths)) -> Rig {
+    rig_with_banner(device, way, configure, b"").await
+}
+
+async fn rig_with_banner(
+    device: Device,
+    way: Way,
+    configure: impl FnOnce(&Paths),
+    banner: &'static [u8],
+) -> Rig {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());
     std::fs::create_dir_all(paths.rules()).unwrap();
@@ -199,6 +211,7 @@ async fn rig_with_config(device: Device, way: Way, configure: impl FnOnce(&Paths
             let (mut socket, _) = server.accept().await.unwrap();
             let kept = kept.clone();
             tokio::spawn(async move {
+                socket.write_all(banner).await.unwrap();
                 let mut buf = vec![0u8; 8192];
                 let n = socket.read(&mut buf).await.unwrap_or(0);
                 kept.lock().unwrap().push(buf[..n].to_vec());
@@ -214,7 +227,12 @@ async fn rig_with_config(device: Device, way: Way, configure: impl FnOnce(&Paths
             if way == Way::Refused {
                 return Err(std::io::ErrorKind::ConnectionRefused.into());
             }
-            TcpStream::connect(at).await
+            let socket = TcpStream::connect(at).await?;
+            if !banner.is_empty() {
+                // The banner is already waiting when the VPN answers the app.
+                assert_eq!(socket.peek(&mut [0]).await?, 1);
+            }
+            Ok(socket)
         })
     });
     let roots = rustls::RootCertStore::empty();
@@ -253,7 +271,11 @@ const CHOSEN: Device = Device {
 
 /// Connects, sends `hello`, and waits for the server's four bytes.
 async fn answered(rig: &mut Rig, hello: &[u8]) -> Vec<u8> {
-    let handle = rig.app.connect(SERVER);
+    answered_on(rig, SERVER, hello).await
+}
+
+async fn answered_on(rig: &mut Rig, server: &str, hello: &[u8]) -> Vec<u8> {
+    let handle = rig.app.connect(server);
     rig.app.until(|app| app.socket(handle).may_send()).await;
     rig.app.socket(handle).send_slice(hello).unwrap();
     let mut got = Vec::new();
