@@ -60,6 +60,8 @@ type Pins = HashMap<String, HashMap<String, u64>>;
 
 /// How long a host is taken as pinned, in seconds: 30 days.
 const KEEP: u64 = 30 * 24 * 3600;
+/// Distinct fresh pins needed to infer that a VPN app rejects the user CA.
+const UNTRUSTED_APP_HOSTS: usize = 3;
 /// The most hosts remembered for one app. An app pins a handful; this is
 /// reached only by one that means to fill the table, and then its own
 /// oldest are forgotten: what is remembered of other apps is not its to
@@ -79,12 +81,58 @@ const MAX_SILENT_PER_PACKAGE: usize = 256;
 /// its connection passes on and no other app loses pin progress.
 const MAX_SILENT: usize = 1024;
 
+enum Trust {
+    Accepted,
+    Untrusted(u64),
+}
+
+#[derive(Default)]
+struct AppTrust {
+    packages: HashMap<String, Trust>,
+}
+
+impl AppTrust {
+    fn remember(&mut self, package: &str, trust: Trust, now: u64) {
+        if let Some(current) = self.packages.get_mut(package) {
+            *current = trust;
+            return;
+        }
+        if self.packages.len() >= MAX_APPS_WITH_PAGES {
+            self.packages
+                .retain(|_, trust| !matches!(trust, Trust::Untrusted(when) if !fresh(*when, now)));
+        }
+        if self.packages.len() < MAX_APPS_WITH_PAGES {
+            self.packages.insert(package.to_owned(), trust);
+        }
+    }
+
+    fn pinned(&mut self, package: &str, hosts: &HashMap<String, u64>, now: u64) {
+        if matches!(self.packages.get(package), Some(Trust::Accepted)) {
+            return;
+        }
+        let count = hosts
+            .values()
+            .filter(|&&when| fresh(when, now))
+            .take(UNTRUSTED_APP_HOSTS)
+            .count();
+        if count == UNTRUSTED_APP_HOSTS {
+            self.remember(package, Trust::Untrusted(now), now);
+        }
+    }
+
+    fn is_untrusted(&self, package: &str, now: u64) -> bool {
+        matches!(self.packages.get(package), Some(Trust::Untrusted(when)) if fresh(*when, now))
+    }
+}
+
 pub struct Policy {
     /// The apps that have made a request showing a page, since the start.
     /// Kept in memory only: an app is known again by its next page.
     apps_with_pages: Mutex<HashSet<String>>,
     /// When each was found, in seconds since the epoch.
     pinned: Mutex<Pins>,
+    /// VPN-only evidence from this run. Taken after `pinned` where both are held.
+    app_trust: Option<Mutex<AppTrust>>,
     /// Connections in a row that completed the handshake and then closed
     /// at once without a request: how a pin checked after the handshake
     /// looks.
@@ -203,6 +251,7 @@ impl Policy {
         Self {
             apps_with_pages: Mutex::default(),
             pinned: Mutex::new(by_package),
+            app_trust: None,
             silent: Mutex::default(),
             retries: Mutex::default(),
             retries_full: AtomicBool::new(false),
@@ -212,6 +261,13 @@ impl Policy {
             writing: Mutex::default(),
             changed: Notify::new(),
         }
+    }
+
+    /// Allows a live rejection to trigger app-wide HTTPS passthrough in VPN mode.
+    /// Saved pins alone cannot establish that an app rejects the user CA.
+    pub fn with_untrusted_app_fallback(mut self) -> Self {
+        self.app_trust.get_or_insert_with(Mutex::default);
+        self
     }
 
     /// A request of `package` showed a page.
@@ -288,6 +344,13 @@ impl Policy {
     /// Why a connection of `package` to `host` is not to be decrypted with
     /// URL filtering on, if it is not.
     fn kept_encrypted(&self, package: &str, host: &str, exclusions: &Exclusions) -> Option<Reason> {
+        if self
+            .app_trust
+            .as_ref()
+            .is_some_and(|trust| trust.lock().unwrap().is_untrusted(package, now()))
+        {
+            return Some(Reason::Untrusted);
+        }
         if exclusions.covers(package, host) {
             return Some(Reason::Excluded);
         }
@@ -386,7 +449,16 @@ impl Policy {
     /// it is decrypted again. Returns whether anything was forgotten.
     pub fn forget(&self, package: &str, host: Option<&str>) -> bool {
         let matches = |p: &str, h: &str| p == package && host.is_none_or(|host| host == h);
-        let forgotten = forget_pins(&mut self.pinned.lock().unwrap(), package, host);
+        let forgotten = {
+            let mut pinned = self.pinned.lock().unwrap();
+            let mut forgotten = forget_pins(&mut pinned, package, host);
+            if host.is_none()
+                && let Some(trust) = &self.app_trust
+            {
+                forgotten |= trust.lock().unwrap().packages.remove(package).is_some();
+            }
+            forgotten
+        };
         self.silent
             .lock()
             .unwrap()
@@ -456,6 +528,12 @@ impl Policy {
     /// decrypted before the host was pinned may be another client of the
     /// app's, which does not check its pins.
     pub fn spoke(&self, package: &str, host: &str, ticket: Option<u64>) {
+        if let Some(trust) = &self.app_trust {
+            trust
+                .lock()
+                .unwrap()
+                .remember(package, Trust::Accepted, now());
+        }
         self.silent
             .lock()
             .unwrap()
@@ -481,6 +559,13 @@ impl Policy {
         pinned.retain(|package, _| packages.contains(package.as_str()));
         if pinned.len() != before {
             self.changed.notify_one();
+        }
+        if let Some(trust) = &self.app_trust {
+            trust
+                .lock()
+                .unwrap()
+                .packages
+                .retain(|package, _| packages.contains(package.as_str()));
         }
         self.silent
             .lock()
@@ -509,6 +594,9 @@ impl Policy {
             for host in expired {
                 own.remove(&host);
             }
+        }
+        if let Some(trust) = &self.app_trust {
+            trust.lock().unwrap().pinned(package, own, now);
         }
         self.changed.notify_one();
         new
@@ -589,6 +677,157 @@ mod tests {
     fn policy() -> (Policy, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         (Policy::open(dir.path().join("pinned")), dir)
+    }
+
+    const REJECTED_HOSTS: [&str; 3] = ["a.example", "b.example", "c.example"];
+
+    fn reject_three_hosts(policy: &Policy, package: &str) {
+        for host in REJECTED_HOSTS {
+            policy.rejected(package, host);
+        }
+    }
+
+    fn next_host(policy: &Policy, package: &str) -> Option<Reason> {
+        policy.kept_encrypted(
+            package,
+            "next.example",
+            &Exclusions::default().assume_ready(),
+        )
+    }
+
+    #[test]
+    fn three_distinct_vpn_pins_keep_other_hosts_encrypted_and_apply_domain_rules() {
+        let (policy, _dir) = policy();
+        let policy = policy.with_untrusted_app_fallback();
+        let filters = filters("||ads.example^\n@@||ads.example/downloads/$image\n");
+        let decide = |package, host| {
+            policy.decide_named(
+                package,
+                host,
+                filters.for_app(package),
+                &Exclusions::default().assume_ready(),
+                &Allow::default(),
+                false,
+            )
+        };
+        assert_eq!(decide("com.app", "ads.example"), Verdict::Mitm);
+        for _ in 0..3 {
+            policy.rejected("com.app", "a.example");
+        }
+        policy.rejected("com.app", "b.example");
+        for _ in 1..SILENT_LIMIT {
+            assert!(!policy.closed_silent("com.app", "c.example"));
+        }
+        assert_eq!(decide("com.app", "next.example"), Verdict::Mitm);
+        assert!(policy.closed_silent("com.app", "c.example"));
+        assert_eq!(
+            decide("com.app", "next.example"),
+            Verdict::Passthrough(Reason::Untrusted)
+        );
+        assert_eq!(decide("com.app", "ads.example"), Verdict::Block);
+        assert_eq!(decide("com.other", "ads.example"), Verdict::Mitm);
+    }
+
+    #[test]
+    fn a_vpn_app_that_accepts_decryption_keeps_inspection_for_unpinned_hosts() {
+        let (policy, _dir) = policy();
+        let policy = policy.with_untrusted_app_fallback();
+        policy.spoke("com.browser", "accepted.example", None);
+        reject_three_hosts(&policy, "com.browser");
+        assert_eq!(next_host(&policy, "com.browser"), None);
+
+        reject_three_hosts(&policy, "com.app");
+        assert_eq!(next_host(&policy, "com.app"), Some(Reason::Untrusted));
+        // An already decrypting connection can still send its first request.
+        policy.spoke("com.app", "accepted.example", None);
+        assert_eq!(next_host(&policy, "com.app"), None);
+        policy.rejected("com.app", "another.example");
+        assert_eq!(next_host(&policy, "com.app"), None);
+    }
+
+    #[test]
+    fn forgetting_all_pins_resets_vpn_app_trust() {
+        let (policy, _dir) = policy();
+        let policy = policy.with_untrusted_app_fallback();
+        reject_three_hosts(&policy, "com.app");
+        assert!(policy.forget("com.app", Some("a.example")));
+        assert_eq!(next_host(&policy, "com.app"), Some(Reason::Untrusted));
+        assert!(policy.forget("com.app", None));
+        assert_eq!(next_host(&policy, "com.app"), None);
+
+        policy.spoke("com.app", "accepted.example", None);
+        assert!(policy.forget("com.app", None));
+        reject_three_hosts(&policy, "com.app");
+        assert_eq!(next_host(&policy, "com.app"), Some(Reason::Untrusted));
+    }
+
+    #[test]
+    fn keeping_only_selected_apps_prunes_vpn_app_trust() {
+        let (policy, _dir) = policy();
+        let policy = policy.with_untrusted_app_fallback();
+        policy.spoke("com.browser", "accepted.example", None);
+        reject_three_hosts(&policy, "com.app");
+        reject_three_hosts(&policy, "com.kept");
+        policy.keep_only(&BTreeSet::from(["com.kept"]));
+        assert_eq!(next_host(&policy, "com.app"), None);
+        assert_eq!(next_host(&policy, "com.kept"), Some(Reason::Untrusted));
+        reject_three_hosts(&policy, "com.browser");
+        assert_eq!(next_host(&policy, "com.browser"), Some(Reason::Untrusted));
+    }
+
+    #[test]
+    fn saved_pins_require_a_live_rejection_to_trigger_vpn_app_fallback() {
+        let (policy, dir) = policy();
+        reject_three_hosts(&policy, "com.app");
+        reject_three_hosts(&policy, "com.browser");
+        policy.write().unwrap();
+        let policy = Policy::open(dir.path().join("pinned")).with_untrusted_app_fallback();
+        assert_eq!(next_host(&policy, "com.app"), None);
+        assert!(!policy.rejected("com.app", "a.example"));
+        assert_eq!(next_host(&policy, "com.app"), Some(Reason::Untrusted));
+        policy.spoke("com.browser", "accepted.example", None);
+        assert!(!policy.rejected("com.browser", "a.example"));
+        assert_eq!(next_host(&policy, "com.browser"), None);
+    }
+
+    #[test]
+    fn root_still_judges_each_pin_separately_after_three_rejections() {
+        let (policy, _dir) = policy();
+        reject_three_hosts(&policy, "com.app");
+        assert_eq!(next_host(&policy, "com.app"), None);
+        assert!(policy.is_pinned("com.app", "a.example"));
+    }
+
+    #[test]
+    fn only_fresh_pins_count_and_vpn_fallback_expires() {
+        let mut trust = AppTrust::default();
+        let mut hosts = HashMap::from([
+            ("a.example".to_owned(), 0),
+            ("b.example".to_owned(), KEEP),
+            ("c.example".to_owned(), KEEP),
+        ]);
+        trust.pinned("com.app", &hosts, KEEP);
+        assert!(!trust.is_untrusted("com.app", KEEP));
+        hosts.insert("a.example".to_owned(), KEEP);
+        trust.pinned("com.app", &hosts, KEEP);
+        assert!(trust.is_untrusted("com.app", 2 * KEEP - 1));
+        assert!(!trust.is_untrusted("com.app", 2 * KEEP));
+    }
+
+    #[test]
+    fn vpn_app_trust_is_bounded_and_expired_entries_free_space() {
+        let mut trust = AppTrust::default();
+        trust.remember("com.expiring", Trust::Untrusted(0), 0);
+        for n in 1..MAX_APPS_WITH_PAGES {
+            trust.remember(&format!("com.app{n}"), Trust::Accepted, 0);
+        }
+        trust.remember("com.extra", Trust::Accepted, KEEP - 1);
+        assert_eq!(trust.packages.len(), MAX_APPS_WITH_PAGES);
+        assert!(!trust.packages.contains_key("com.extra"));
+        trust.remember("com.extra", Trust::Accepted, KEEP);
+        assert_eq!(trust.packages.len(), MAX_APPS_WITH_PAGES);
+        assert!(!trust.packages.contains_key("com.expiring"));
+        assert!(trust.packages.contains_key("com.extra"));
     }
 
     #[test]

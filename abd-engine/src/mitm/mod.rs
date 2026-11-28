@@ -201,9 +201,20 @@ pub struct Records {
 
 impl Records {
     pub fn open(paths: &Paths) -> Self {
+        Self::with_policy(paths, Policy::open(paths.pinned()))
+    }
+
+    pub fn open_vpn(paths: &Paths) -> Self {
+        Self::with_policy(
+            paths,
+            Policy::open(paths.pinned()).with_untrusted_app_fallback(),
+        )
+    }
+
+    fn with_policy(paths: &Paths, policy: Policy) -> Self {
         Self {
             stats: Arc::new(Stats::open(&paths.stats())),
-            policy: Arc::new(Policy::open(paths.pinned())),
+            policy: Arc::new(policy),
             live: Hub::new(),
         }
     }
