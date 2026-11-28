@@ -181,6 +181,11 @@ class EngineHost @Inject internal constructor(
     /** Starts the stack on [tunFd], which the engine now owns; 0 when it started. */
     suspend fun start(tunFd: Int, ipv6: Boolean, dnsServers: List<String>): Int = withContext(ioDispatcher) { api.start(handle(), tunFd, ipv6, dnsServers.toTypedArray()) }
 
+    suspend fun setDnsServers(dnsServers: List<String>): Boolean = withContext(ioDispatcher) {
+        val open = handle
+        open != 0L && api.setDnsServers(open, dnsServers.toTypedArray())
+    }
+
     suspend fun stop() = withContext(ioDispatcher) {
         val open = handle
         if (open != 0L) api.stop(open)
@@ -238,6 +243,8 @@ interface EngineApi {
 
     fun start(handle: Long, tunFd: Int, ipv6: Boolean, dnsServers: Array<String>): Int
 
+    fun setDnsServers(handle: Long, dnsServers: Array<String>): Boolean
+
     fun stop(handle: Long)
 }
 
@@ -260,6 +267,8 @@ internal class NativeEngineApi @Inject constructor() : EngineApi {
     override fun cancel(handle: Long, id: Long) = Engine.cancel(handle, id)
 
     override fun start(handle: Long, tunFd: Int, ipv6: Boolean, dnsServers: Array<String>) = Engine.start(handle, tunFd, ipv6, dnsServers)
+
+    override fun setDnsServers(handle: Long, dnsServers: Array<String>) = Engine.setDnsServers(handle, dnsServers)
 
     override fun stop(handle: Long) = Engine.stop(handle)
 }

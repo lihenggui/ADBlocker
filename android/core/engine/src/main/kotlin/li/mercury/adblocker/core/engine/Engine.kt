@@ -32,6 +32,8 @@ internal object Engine {
 
     external fun start(handle: Long, tunFd: Int, ipv6: Boolean, dnsServers: Array<String>): Int
 
+    external fun setDnsServers(handle: Long, dnsServers: Array<String>): Boolean
+
     external fun stop(handle: Long)
 
     external fun close(handle: Long)

@@ -315,8 +315,8 @@ Installing a certificate is a separate choice.
 
 The VPN receives plain DNS addressed to its virtual resolver. It applies
 domain rules only when Android attributes the query to a selected,
-unpaused app. A blocked address query gets a zero address with a 30-second
-TTL. Other blocked questions receive a successful answer without records.
+unpaused app. A blocked address query gets a zero address with a TTL of
+zero. Other blocked questions receive a successful answer without records.
 Allowed queries go to the underlying network's DNS servers. ADBlocker
 does not store query names. Stats keep counts, and Activity shows a blocked
 name only during a live recording.

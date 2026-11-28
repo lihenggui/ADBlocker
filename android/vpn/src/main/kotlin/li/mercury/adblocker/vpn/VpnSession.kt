@@ -332,9 +332,11 @@ internal class VpnSession(
         val ipv6 = host.ipv6
         val network = host.networkHandle
         val dns = host.dnsServers
-        val networkChanged = ipv6 != routedIpv6 || network != routedNetwork || dns != routedDns
-        if (wanted != routed || (wanted.isNotEmpty() && networkChanged)) {
-            if (!route(wanted, ipv6, dns)) return false
+        val routesChanged = wanted != routed || (wanted.isNotEmpty() && (ipv6 != routedIpv6 || network != routedNetwork))
+        val dnsChanged = wanted.isNotEmpty() && dns != routedDns
+        if (routesChanged || dnsChanged) {
+            val updatedDns = !routesChanged && dns.isNotEmpty() && routedDns.isNotEmpty() && engine.setDnsServers(dns)
+            if (!updatedDns && !route(wanted, ipv6, dns)) return false
             routedNetwork = network
             routedDns = dns
         }

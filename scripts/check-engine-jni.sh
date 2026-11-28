@@ -25,6 +25,8 @@ cargo build --locked -p abd-vpn --lib --target-dir "$target_dir"
 library="$(cd "$target_dir" && pwd)/debug/libabd_vpn.so"
 mkdir "$fixture/classes"
 touch "$fixture/descriptor"
+# A read-write FIFO can be polled like the VPN descriptor and stays idle.
+mkfifo "$fixture/tunnel"
 cat >"$fixture/Engine.java" <<'JAVA'
 package li.mercury.adblocker.core.engine;
 
@@ -42,6 +44,8 @@ public class Engine {
     private native Result command(long handle, String[] args, byte[] input);
     private native long stream(long handle, String[] args, Sink sink);
     private native int start(long handle, int tunFd, boolean ipv6, String[] resolvers);
+    private native boolean setDnsServers(long handle, String[] resolvers);
+    private native void stop(long handle);
     private native void close(long handle);
 
     public static void main(String[] arguments) throws Exception {
@@ -65,6 +69,7 @@ public class Engine {
         check(engine.stream(0, new String[]{"watch", "--json"}, sink) == 0, "closed stream id");
         check(sink.calls == 1 && sink.exit == 1, "closed stream outcome");
         check(engine.start(0, -1, false, new String[0]) == 2, "negative descriptor");
+        check(!engine.setDnsServers(0, new String[]{"192.0.2.53:53"}), "closed DNS update");
 
         engine.rejectDescriptor(0, 9, new String[0]);
 
@@ -101,6 +106,7 @@ public class Engine {
             state = Files.readString(Path.of(dir, "state"));
             check(state.contains("\"filtering_apps\":0"), "inventory callback failure leaves no filtered apps");
             engine.run(handle, "scope", "chosen");
+            engine.checkDnsUpdates(handle);
             engine.checkConcurrentClose(handle, callbacks);
         } finally {
             // A second close of the same ID must be harmless.
@@ -112,10 +118,11 @@ public class Engine {
         try {
             engine.run(reopened, "status", "--json");
             check(engine.command(handle, new String[]{"status"}, null).exit() == 1, "old handle is still closed");
+            check(!engine.setDnsServers(handle, new String[]{"192.0.2.53:53"}), "old handle rejects DNS updates");
         } finally {
             engine.close(reopened);
         }
-        System.out.println("Host JNI failure checks passed");
+        System.out.println("Host JNI checks passed");
     }
 
     private void checkNullInputs(String dir, byte[][] roots, String[] tags, String zone, Callbacks callbacks) {
@@ -134,6 +141,24 @@ public class Engine {
             return;
         }
         throw new AssertionError("null JNI input should raise a Java exception");
+    }
+
+    private void checkDnsUpdates(long handle) {
+        String initial = "192.0.2.53:53";
+        String next = "[fe80::53%4]:53";
+        check(!setDnsServers(handle, new String[]{next}), "DNS update needs a running tunnel");
+        check(start(handle, 5, false, new String[]{initial}) == 0, "start with virtual DNS");
+        try {
+            check(!setDnsServers(handle, null), "null DNS array rejected");
+            check(!setDnsServers(handle, new String[]{next, null}), "null DNS element rejected");
+            check(!setDnsServers(handle, new String[]{"bad", "0.0.0.0:53", "10.120.38.2:53", "192.0.2.53:54", next}),
+                    "no valid DNS endpoint within the first four entries");
+            check(setDnsServers(handle, new String[]{next}), "valid DNS update");
+            check(Files.isSymbolicLink(Path.of("/proc/self/fd/5")), "DNS update kept the descriptor open");
+        } finally {
+            stop(handle);
+        }
+        check(!setDnsServers(handle, new String[]{initial}), "stopped tunnel rejects DNS updates");
     }
 
     private void checkConcurrentClose(long handle, Callbacks callbacks) throws Exception {
@@ -221,7 +246,7 @@ javac -d "$fixture/classes" "$fixture/Engine.java"
 status=0
 java -Xcheck:jni --enable-native-access=ALL-UNNAMED -cp "$fixture/classes" \
     li.mercury.adblocker.core.engine.Engine "$library" abd/testdata/isrg-root-x1.pem "$fixture" \
-    6<"$fixture/descriptor" 7<"$fixture/descriptor" 8<"$fixture/descriptor" 9<"$fixture/descriptor" \
+    5<>"$fixture/tunnel" 6<"$fixture/descriptor" 7<"$fixture/descriptor" 8<"$fixture/descriptor" 9<"$fixture/descriptor" \
     >"$fixture/jvm.log" 2>&1 || status=$?
 cat "$fixture/jvm.log"
 test "$status" -eq 0
