@@ -303,6 +303,77 @@ async fn an_app_is_not_decrypted_for_asking_while_the_authority_is_not_installed
 }
 
 #[tokio::test]
+async fn vpn_app_fallback_forwards_new_tls_unchanged_and_still_blocks_domains() {
+    use abd_engine::policy::{Reason, Verdict};
+
+    let mut rig = rig_with_config(
+        Device {
+            ca_installed: true,
+            ..CHOSEN
+        },
+        Way::Answered,
+        |paths| {
+            std::fs::create_dir_all(paths.exclusions()).unwrap();
+            for list in ["banks", "sensitive", "android", "firefox", "issues"] {
+                let url = format!(
+                    "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/{list}.txt"
+                );
+                let name = abd_engine::update::file_name(&url);
+                std::fs::write(paths.exclusions().join(name), "excluded.example\n").unwrap();
+            }
+            std::fs::write(
+                paths.rules().join("list.txt"),
+                "||blocked.test^\n@@||blocked.test/downloads/$image\n",
+            )
+            .unwrap();
+        },
+    )
+    .await;
+    let engine = rig.engine.clone();
+    let policy = &engine.ctx.services.policy;
+    let lists = &engine.ctx.lists;
+    assert!(lists.exclusions.read().unwrap().ready());
+    assert!(
+        engine
+            .ctx
+            .selection
+            .https_inspection_available
+            .load(Relaxed)
+    );
+    let decide = |host| {
+        policy.decide_named(
+            "com.app",
+            host,
+            lists.filters.read().unwrap().for_app("com.app"),
+            &lists.exclusions.read().unwrap(),
+            &lists.allow.read().unwrap(),
+            false,
+        )
+    };
+    assert_eq!(decide("blocked.test"), Verdict::Mitm);
+    for host in ["a.example", "b.example", "c.example"] {
+        assert!(policy.rejected("com.app", host));
+    }
+    assert_eq!(
+        decide("allowed.test"),
+        Verdict::Passthrough(Reason::Untrusted)
+    );
+    let sent = hello("allowed.test");
+    assert_eq!(answered(&mut rig, &sent).await, b"pong");
+    let blocked = rig.app.connect(SERVER);
+    rig.app.until(|app| app.socket(blocked).may_send()).await;
+    rig.app
+        .socket(blocked)
+        .send_slice(&hello("blocked.test"))
+        .unwrap();
+    rig.app
+        .until(|app| app.socket(blocked).state() == tcp::State::Closed)
+        .await;
+    assert_eq!(*rig.received.lock().unwrap(), [sent]);
+    assert_eq!(rig.connects.load(Relaxed), 1);
+}
+
+#[tokio::test]
 async fn a_connection_that_is_nobody_s_or_the_system_s_is_reset() {
     for owner in [None, Some(1000)] {
         let mut rig = rig(Device {

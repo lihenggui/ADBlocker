@@ -589,8 +589,11 @@ communicate through the [JNI interface](engine-jni.md).
 - The VPN carries IPv6 only when its underlying network supports it.
   Otherwise Android can reject an IPv6 connection immediately.
 - Nothing is decrypted unless the user has installed the authority's
-  certificate in the user store and URL filtering is on. Apps that trust
-  only the system's certificates are filtered by host name.
+  certificate in the user store and URL filtering is on. A live rejection
+  triggers domain-only HTTPS filtering once an app has three fresh pinned
+  hosts and has yet to send a decrypted request in this engine run. The
+  app-wide decision is kept in memory for up to 30 days. Forgetting all
+  pins for the app lets the engine try decrypting again.
 - For a selected, unpaused app, a recognized QUIC Initial receives an
   ICMP port-unreachable response even when it uses an alternative port.
   Clients that retry over TCP use the ordinary HTTPS path. The relay also

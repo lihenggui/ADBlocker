@@ -20,7 +20,8 @@
 //! authority put among the certificates the device trusts. Without root
 //! nothing else can make an app trust it, so an app is decrypted only
 //! where the user did that and asked for decryption as well; until then
-//! every app has its hosts judged and nothing more.
+//! every app has its hosts judged and nothing more. An app that repeatedly
+//! rejects the authority falls back to domain filtering for HTTPS.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::SocketAddr;
@@ -153,7 +154,7 @@ impl Engine {
         let authority = ca::Authority::open(&paths.ca()).context("the authority")?;
         let dirs = [paths.lists(), paths.rules()];
         let filters = filter::Filters::load_cached(&[&dirs[0], &dirs[1]], &paths.cache())?;
-        let records = Records::open(&paths);
+        let records = Records::open_vpn(&paths);
         if let Err(error) = pins::take_requests(&records.policy, &paths.forget()) {
             log(&format!(
                 "pins: pending removals could not be applied: {error}"
@@ -263,8 +264,7 @@ impl Engine {
                 .filter_map(|&package| Some((self.platform.uid_of(package)?, package)))
                 .collect()
         };
-        // Asked for or not, nothing is decrypted for an app that would
-        // not have our certificate: it would refuse us for every host.
+        // The certificate must be installed before any app can accept it.
         // Android is asked before the selection is held, which the UDP
         // relays wait for on the runtime's workers.
         let inspectable = settings.url_filtering && self.platform.ca_installed();
