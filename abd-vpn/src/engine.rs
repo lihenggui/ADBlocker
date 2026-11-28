@@ -24,6 +24,7 @@
 //! rejects the authority falls back to domain filtering for HTTPS.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::future::pending;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -32,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use abd_engine::mitm::{
     self, Ctx, Dial, Hooks, InitialTrust, Ipv6Health, Lists, Origin, Records, SelectionUpdate,
-    SnapshotSelection, Trusting,
+    ServerSpoke, SnapshotSelection, Trusting,
 };
 use abd_engine::paths::Paths;
 use abd_engine::settings::Settings;
@@ -84,7 +85,7 @@ struct Made {
 
 /// The connections made so, for the engine to take when it connects for
 /// the app: each by the number its app's connection was given.
-type Ready = Arc<Mutex<HashMap<u32, TcpStream>>>;
+type Ready = Arc<Mutex<HashMap<u32, Arc<TcpStream>>>>;
 
 /// The most connections made and not yet taken by a connection of an app,
 /// and how long one is kept for it: an app that began to connect and went
@@ -118,10 +119,26 @@ fn dial(connect: Connect, ready: Ready) -> Dial {
         let connect = connect.clone();
         Box::pin(async move {
             match made {
-                Some(server) => Ok(server),
+                // The engine has finished or cancelled its peek before dialing.
+                Some(server) => Arc::try_unwrap(server)
+                    .map_err(|_| std::io::Error::other("the pre-connected socket is still held")),
                 None => connect(origin.dst()).await,
             }
         })
+    })
+}
+
+fn server_spoke(ready: Ready) -> ServerSpoke {
+    Box::new(move |origin| {
+        let server = ready.lock().unwrap().get(&origin.mark()).cloned()?;
+        Some(Box::pin(async move {
+            let spoke = matches!(server.peek(&mut [0]).await, Ok(n) if n > 0);
+            drop(server);
+            if !spoke {
+                // Let the client peek or the splice handle a closed socket.
+                pending().await
+            }
+        }))
     })
 }
 
@@ -169,6 +186,7 @@ impl Engine {
             Hooks {
                 verbose: false,
                 dial,
+                server_spoke: Some(server_spoke(ready.clone())),
                 // VPN certificate availability is published in `apply`.
                 trusted: Box::new(|_| Box::pin(async { Trusting::Yes })),
             },
@@ -341,7 +359,11 @@ impl Engine {
                         // Never 0, which is the number of a connection that
                         // has none made for it.
                         let number = engine.last.fetch_add(1, Relaxed).wrapping_add(1).max(1);
-                        engine.ready.lock().unwrap().insert(number, made.server);
+                        engine
+                            .ready
+                            .lock()
+                            .unwrap()
+                            .insert(number, Arc::new(made.server));
                         (made.uid, number)
                     }
                     None => (tcp_owner(&engine.platform, app, server).await, 0),

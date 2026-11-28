@@ -48,6 +48,7 @@ mod csp;
 mod hls;
 mod removeheader;
 mod removeparam;
+mod server_first;
 mod urltransform;
 
 const HOST: &str = "site.test";
@@ -101,6 +102,7 @@ struct Setup {
     /// An HTTPS destination port represented by the test server's socket.
     https_destination: Option<u16>,
     additional_name: Option<&'static str>,
+    server_spoke: Option<ServerSpoke>,
 }
 
 impl Default for Setup {
@@ -121,6 +123,7 @@ impl Default for Setup {
             plaintext_destination: None,
             https_destination: Some(443),
             additional_name: None,
+            server_spoke: None,
         }
     }
 }
@@ -355,6 +358,7 @@ async fn rig(setup: Setup) -> Rig {
         },
         hooks: Hooks {
             verbose: false,
+            server_spoke: setup.server_spoke,
             dial: Box::new(move |origin| {
                 dialed.fetch_add(1, Relaxed);
                 Box::pin(async move {

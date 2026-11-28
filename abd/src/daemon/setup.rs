@@ -154,6 +154,7 @@ fn context(
                     origin.uid(),
                 ))
             }),
+            server_spoke: None,
             trusted: {
                 let mounts = mounts.clone();
                 Box::new(move |uid| {

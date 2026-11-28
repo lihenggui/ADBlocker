@@ -125,6 +125,13 @@ The first message in a TLS connection, the ClientHello, can contain the
 host name. The daemon peeks at this message without consuming it, so it
 can still forward the original bytes.
 
+In VPN mode, a connection on a port other than 80 or 443 can be forwarded
+as soon as the already connected server sends a banner and the app has yet
+to speak. This lets protocols such as SSH and SMTP start without waiting
+for the ClientHello timeout. The engine gives the app's first bytes time
+to cross the tunnel. If a ClientHello has started, the engine waits for
+the rest within the usual timeout.
+
 The daemon forwards the original connection when the first TLS record
 contains only part of the ClientHello, the name is missing, or the user
 has allowed the site. Otherwise, it first checks whether a rule blocks
