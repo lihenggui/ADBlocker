@@ -491,6 +491,7 @@ fn a_fatal_udp_write_tells_the_app_that_the_vpn_failed() {
 fn the_vpn_is_filtered_from_start_to_stop_and_can_be_started_again() {
     let (session, _, _dir) = session();
     session.command(&["app", "add", "com.app"], b"");
+    let upstream = vec!["192.0.2.53:53".parse().unwrap()];
     for _ in 0..2 {
         let (system, ours) = UnixDatagram::pair().unwrap();
         system
@@ -500,6 +501,7 @@ fn the_vpn_is_filtered_from_start_to_stop_and_can_be_started_again() {
             .start(ours.into(), false, Vec::new(), Box::new(|_| {}))
             .unwrap();
         assert!(said(&session.command(&["status", "--json"], b"")).contains("\"running\":true"));
+        assert!(!session.set_dns_servers(upstream.clone()));
 
         check_udp_round_trip(&system);
 
@@ -508,6 +510,47 @@ fn the_vpn_is_filtered_from_start_to_stop_and_can_be_started_again() {
         // The descriptor is closed: nothing is there to send to.
         assert!(system.send(b"anyone?").is_err());
     }
+}
+
+#[test]
+fn the_running_tunnel_keeps_its_udp_flow_when_dns_servers_change() {
+    let (session, _, _dir) = session();
+    let (system, ours) = UnixDatagram::pair().unwrap();
+    let server = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let deadline = Some(Duration::from_secs(5));
+    system.set_read_timeout(deadline).unwrap();
+    server.set_read_timeout(deadline).unwrap();
+    let initial = "192.0.2.53:53".parse().unwrap();
+    let replacement = "198.51.100.53:53".parse().unwrap();
+    assert!(!session.set_dns_servers(vec![initial]));
+    session
+        .start(ours.into(), false, vec![initial], Box::new(|_| {}))
+        .unwrap();
+
+    let client = "10.0.0.2:40000".parse().unwrap();
+    let destination = server.local_addr().unwrap();
+    let outbound = crate::datagram::packet(client, destination, b"hello", MTU).unwrap();
+    let mut packet = [0u8; MTU];
+    system.send(&outbound).unwrap();
+    let (n, peer) = server.recv_from(&mut packet).unwrap();
+    assert_eq!(&packet[..n], b"hello");
+
+    assert!(!session.set_dns_servers(Vec::new()));
+    assert!(session.set_dns_servers(vec![replacement]));
+    server.send_to(b"reply", peer).unwrap();
+    let n = system.recv(&mut packet).unwrap();
+    assert_eq!(
+        crate::datagram::parse(&packet[..n]).unwrap().payload,
+        b"reply"
+    );
+    system.send(&outbound).unwrap();
+    assert_eq!(
+        server.recv_from(&mut packet).unwrap(),
+        (b"hello".len(), peer)
+    );
+
+    session.stop();
+    assert!(!session.set_dns_servers(vec![initial]));
 }
 
 #[test]

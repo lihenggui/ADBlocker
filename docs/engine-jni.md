@@ -25,6 +25,7 @@ Declared in `li.mercury.adblocker.core.engine.Engine`:
 | `stream(handle: Long, args: Array<String>, sink: LineSink): Long` | Runs `watch --json` or `update --json [--list <url>]`. Returns a stream id. |
 | `cancel(handle: Long, id: Long)` | Ends a stream, as closing standard input ends it under root. |
 | `start(handle: Long, tunFd: Int, ipv6: Boolean, dnsServers: Array<String>): Int` | Takes the TUN file descriptor and starts the stack. Returns 0, or an exit code. |
+| `setDnsServers(handle: Long, dnsServers: Array<String>): Boolean` | Updates upstream resolvers for running virtual DNS without replacing the TUN. Returns true if the list was accepted. |
 | `stop(handle: Long)` | Stops the stack and closes the descriptor. |
 | `close(handle: Long)` | Releases the engine at process end. |
 
@@ -47,6 +48,11 @@ Declared in `li.mercury.adblocker.core.engine.Engine`:
   `dnsServers` lists numeric port-53 endpoints from the default network's
   `LinkProperties` in resolver order. The engine reads up to four endpoints. Formats include
   `192.0.2.53:53` and `[fe80::53%4]:53` (numeric IPv6 scope ID).
+- `setDnsServers` reads the same endpoint formats and applies the same
+  four-entry limit. It returns false for a closed handle, invalid JNI
+  inputs, a stack without a running virtual resolver or a list with no
+  valid endpoints. An unchanged list keeps its connected sockets.
+  In-flight queries can finish using the previous list.
 - `Result(exit: Int, stdout: ByteArray, stderr: ByteArray)`. Exit status and
   output are those of `abd`: 0 on success, 2 for a malformed command, 1 for
   any other error, and the JSON in `testdata/protocol/`.
@@ -131,9 +137,11 @@ What `VpnService.Builder` sets:
 - `setMetered(false)`.
 
 Changes to the selected apps, underlying network, IPv6 availability or
-resolver list rebuild the VPN. Pausing an app needs no new VPN. The engine
-passes its traffic through and resumes filtering when the pause expires.
-Protected sockets use Android's default underlying network.
+presence of virtual DNS rebuild the VPN. With virtual DNS already active,
+a change to the upstream resolver list updates it in place. If the engine
+rejects that update, the app rebuilds the VPN. Pausing an app needs no new
+VPN. The engine passes its traffic through and resumes filtering when the
+pause expires. Protected sockets use Android's default underlying network.
 
 The virtual resolver serves UDP and TCP port 53. It uses the owner lookup
 before applying host rules and passes allowed or unattributed questions

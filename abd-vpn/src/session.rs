@@ -35,6 +35,7 @@ use rustls::pki_types::pem::PemObject as _;
 use tokio::io::{AsyncBufReadExt as _, BufReader, DuplexStream};
 use tokio::sync::{Semaphore, oneshot, watch};
 
+use crate::dns::Resolver;
 use crate::engine::Engine;
 use crate::fd::Fd;
 use crate::log::log;
@@ -71,6 +72,7 @@ struct RunningTunnel {
     stop: oneshot::Sender<()>,
     task: tokio::task::JoinHandle<()>,
     ipv6: bool,
+    dns: Option<Arc<Resolver>>,
 }
 
 pub struct Session {
@@ -407,6 +409,7 @@ impl Session {
         let engine = self.engine.clone();
         let (stop, asked) = oneshot::channel();
         let dns = engine.dns(resolvers);
+        let tunnel_dns = dns.clone();
         let task = self.runtime().spawn(async move {
             let pauses = async {
                 let mut ends = engine.apply_at();
@@ -430,7 +433,7 @@ impl Session {
                     reach: Some(engine.reach()),
                     protect: engine.protect(),
                     policy: engine.udp_policy(),
-                    dns,
+                    dns: tunnel_dns,
                 }) => {
                     if let Err(error) = &ended {
                         // Its kind only, which can name no host or app.
@@ -443,8 +446,24 @@ impl Session {
                 _ = asked => {}
             }
         });
-        *self.tunnel.lock().unwrap() = Some(RunningTunnel { stop, task, ipv6 });
+        *self.tunnel.lock().unwrap() = Some(RunningTunnel {
+            stop,
+            task,
+            ipv6,
+            dns,
+        });
         Ok(())
+    }
+
+    /// Replaces the upstream servers of a running virtual resolver.
+    pub fn set_dns_servers(&self, resolvers: Vec<SocketAddr>) -> bool {
+        self.running(|tunnel| {
+            tunnel
+                .dns
+                .as_ref()
+                .is_some_and(|dns| dns.set_upstream(resolvers))
+        })
+        .unwrap_or(false)
     }
 
     /// Stops filtering and closes the VPN's descriptor. Returns once that

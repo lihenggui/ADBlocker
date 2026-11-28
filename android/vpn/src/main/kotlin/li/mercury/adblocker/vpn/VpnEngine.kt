@@ -38,6 +38,9 @@ internal interface VpnEngine {
      */
     suspend fun start(tunFd: Int, ipv6: Boolean, dnsServers: List<String>): Int
 
+    /** Updates the upstream servers if virtual DNS is already running. */
+    suspend fun setDnsServers(dnsServers: List<String>): Boolean
+
     suspend fun <T> withPersonalAppSnapshot(apps: List<PersonalAppIdentity>, refresh: suspend () -> T): T
 
     /** Stops the stack and closes its descriptor; returns once both are done. Nothing if none runs. */
@@ -54,6 +57,8 @@ internal class HostEngine @Inject constructor(private val host: EngineHost) : Vp
         }
 
     override suspend fun start(tunFd: Int, ipv6: Boolean, dnsServers: List<String>): Int = host.start(tunFd, ipv6, dnsServers)
+
+    override suspend fun setDnsServers(dnsServers: List<String>): Boolean = host.setDnsServers(dnsServers)
 
     override suspend fun <T> withPersonalAppSnapshot(apps: List<PersonalAppIdentity>, refresh: suspend () -> T): T = host.withPersonalAppSnapshot(apps, refresh)
 

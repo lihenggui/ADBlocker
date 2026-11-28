@@ -18,18 +18,13 @@ package li.mercury.adblocker.vpn
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
-import li.mercury.adblocker.core.engine.PersonalAppIdentity
-import li.mercury.adblocker.core.engine.VpnBinding
 import li.mercury.adblocker.core.model.AppSelections
-import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteredApp
@@ -37,9 +32,12 @@ import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.VpnState
-import li.mercury.adblocker.core.testing.TestVpnAppRepository
+import li.mercury.adblocker.vpn.VpnSessionFixture.Companion.NEWS
+import li.mercury.adblocker.vpn.VpnSessionFixture.Companion.NOW
+import li.mercury.adblocker.vpn.VpnSessionFixture.Companion.OWN
+import li.mercury.adblocker.vpn.VpnSessionFixture.Companion.SHOP
+import li.mercury.adblocker.vpn.VpnSessionFixture.Companion.status
 import java.time.Duration
-import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -48,139 +46,8 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VpnSessionTest {
-    /** The system's side of the VPN: what was built, shown and stopped. */
-    private class FakeHost : VpnHost {
-        val installed = mutableMapOf<String, Int>()
-        val built = mutableListOf<Set<String>>()
-        override fun personalAppIdentities(): List<PersonalAppIdentity> {
-            inventories++
-            return installed.filter { (key, uid) -> key != OWN && uid in 10_000..19_999 }
-                .map { (key, uid) -> PersonalAppIdentity(key, uid, setOf(key)) }
-        }
-
-        var inventories = 0
-        var listAccess = false
-
-        override fun appListAccess() = listAccess
-
-        val closed = mutableListOf<Int>()
-        val shown = mutableListOf<Shown?>()
-        val finished = mutableListOf<Int>()
-        val interruptions = mutableListOf<Boolean>()
-        var revokedNotices = 0
-        var givesDescriptor = true
-        var isPrepared = true
-        private var nextFd = 100
-
-        override var alwaysOn = false
-        override var lockdown = false
-        override var networkHandle: Long? = 1L
-        override var dnsServers: List<String> = emptyList()
-        val builtWithVirtualDns = mutableListOf<Boolean>()
-        override var ipv6 = true
-        val builtIpv6 = mutableListOf<Boolean>()
-
-        override fun uidOf(packageName: String): Int? = installed[packageName]
-
-        override fun establish(apps: Set<String>, ipv6: Boolean, virtualDns: Boolean): Int? {
-            built += apps
-            builtIpv6 += ipv6
-            builtWithVirtualDns += virtualDns
-            return if (givesDescriptor) nextFd++ else null
-        }
-
-        override fun close(fd: Int) {
-            closed += fd
-        }
-
-        override fun protect(fd: Int) = true
-
-        override fun prepared() = isPrepared
-
-        override fun show(shown: Shown?) {
-            this.shown += shown
-        }
-
-        override fun filteringEnded(interrupted: Boolean) {
-            interruptions += interrupted
-        }
-
-        override fun noticeRevoked() {
-            revokedNotices++
-        }
-
-        override fun finish(startId: Int) {
-            finished += startId
-        }
-    }
-
-    /** The engine's stack: which descriptor it runs, if any. */
-    private class FakeEngine : VpnEngine {
-        override suspend fun available() = true
-        override var binding: VpnBinding? = null
-        val started = mutableListOf<Int>()
-        val startedDns = mutableListOf<List<String>>()
-        var running: Int? = null
-        var stops = 0
-        var answer = 0
-        var throwsOnStart = false
-
-        /** Holds [stop] until it completes, as an engine that takes time to let go. */
-        var stopGate: CompletableDeferred<Unit>? = null
-
-        /** Runs while the engine stops, as a stack that ends meanwhile would tell. */
-        var whileStopping: (() -> Unit)? = null
-
-        override suspend fun start(tunFd: Int, ipv6: Boolean, dnsServers: List<String>): Int {
-            if (throwsOnStart) throw IllegalStateException("the engine could not open")
-            started += tunFd
-            startedDns += dnsServers
-            if (answer == 0) running = tunFd
-            return answer
-        }
-
-        override suspend fun <T> withPersonalAppSnapshot(apps: List<PersonalAppIdentity>, refresh: suspend () -> T): T = refresh()
-
-        override suspend fun stop() {
-            stopGate?.await()
-            if (running != null) whileStopping?.invoke()
-            stops++
-            running = null
-        }
-    }
-
-    private class Vpn(test: TestScope) {
-        val host = FakeHost()
-        val engine = FakeEngine()
-        val running = RunningVpn()
-        val method = MutableStateFlow(FilterMethod.Vpn)
-        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        val apps = TestVpnAppRepository(status(paused = false, resumeAt = null))
-        var reloads = 0
-        var wallClockOffsetMs = 0L
-
-        val session = VpnSession(
-            host = host,
-            engine = engine,
-            vpnApps = apps,
-            reload = { reloads++ },
-            method = method,
-            changes = changes,
-            running = running,
-            ownPackage = OWN,
-            scope = test.backgroundScope,
-            now = { NOW.plusMillis(test.testScheduler.currentTime + wallClockOffsetMs) },
-        )
-
-        val state get() = running.status.value.state
-
-        fun choose(vararg packages: String) {
-            apps.chosen = packages.map { FilteredApp(it, FilterLevel.Full, pausedUntil = null) }
-        }
-    }
-
     /** Tells the session of a change, as DataChanges does, and lets it act on it. */
-    private suspend fun TestScope.changed(vpn: Vpn) {
+    private suspend fun TestScope.changed(vpn: VpnSessionFixture) {
         runCurrent()
         vpn.changes.emit(Unit)
         runCurrent()
@@ -188,7 +55,7 @@ class VpnSessionTest {
 
     @Test
     fun givenTheVpnIsRunning_whenTheStatusReadFails_thenTheNotificationDoesNotClaimFilteringIsActive() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -210,7 +77,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAnEstablishedVpn_whenTheServiceIsDestroyed_thenTheInterruptionIsRecorded() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -222,7 +89,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAnEstablishedVpn_whenStoppedOrRevoked_thenThereIsNoInterruption() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -238,7 +105,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAllPersonalApps_whenAnExclusionOrInstallationChanges_thenOnlyEligibleAppsAreRouted() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001, OWN to 10_000, "android" to 1_000)
         vpn.apps.selections = AppSelections(FilteringScope.All)
         vpn.apps.appsFailure = AbdException.CommandFailed("app list") // All apps uses the personal inventory directly.
@@ -258,7 +125,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAllPersonalApps_whenOnlyTheNetworkOrASettingChanges_thenThePackagesAreNotInventoriedAgain() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001)
         vpn.apps.selections = AppSelections(FilteringScope.All)
         vpn.session.start(1)
@@ -283,7 +150,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAllPersonalAppsWithTheAppListWithheld_whenTheListIsAllowed_thenTheNextRefreshRoutesTheAppsItShows() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.apps.selections = AppSelections(FilteringScope.All)
         vpn.session.start(1)
         // Nothing to route while the system shows no personal app: no VPN, never one for every app.
@@ -302,7 +169,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAllPersonalApps_whenTheVpnEndsAndStartsAgain_thenThePackagesAreInventoriedAgain() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001)
         vpn.apps.selections = AppSelections(FilteringScope.All)
         vpn.session.start(1)
@@ -317,7 +184,7 @@ class VpnSessionTest {
 
     @Test
     fun onlyTheChosenAppsThatAreInstalledAreRoutedAndNeverThisApp() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS, SHOP, OWN, "com.example.uninstalled")
         vpn.host.installed += mapOf(NEWS to 10_001, SHOP to 10_002, OWN to 10_000)
         vpn.session.start(1)
@@ -329,7 +196,7 @@ class VpnSessionTest {
 
     @Test
     fun givenOnlyAWorkApp_whenTheVpnStarts_thenThePersonalInstanceIsNeverRouted() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed[NEWS] = 10_001
         vpn.apps.chosen = listOf(FilteredApp(NEWS, FilterLevel.Full, pausedUntil = null, profileSerial = 37))
         vpn.session.start(1)
@@ -339,7 +206,7 @@ class VpnSessionTest {
 
     @Test
     fun givenARootSharedGroup_whenTheVpnStarts_thenTheGroupIsNeverResolvedAsAPackage() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         val group = "@com.example.suite"
         vpn.host.installed[group] = 10_001
         vpn.apps.chosen = listOf(FilteredApp(group, FilterLevel.Full, pausedUntil = null))
@@ -351,7 +218,7 @@ class VpnSessionTest {
     @Test
     fun noVpnIsBuiltWhileNoAppIsChosen() = runTest {
         // A VPN that allows no app would take the traffic of every app.
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(OWN)
         vpn.host.installed[OWN] = 10_000
         vpn.session.start(1)
@@ -363,7 +230,7 @@ class VpnSessionTest {
 
     @Test
     fun anAppChosenLaterBuildsTheVpnThen() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
         vpn.choose(NEWS)
@@ -374,7 +241,7 @@ class VpnSessionTest {
 
     @Test
     fun aChangeToTheChosenAppsBuildsTheVpnAgain() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001, SHOP to 10_002)
         vpn.choose(NEWS)
         vpn.session.start(1)
@@ -388,7 +255,7 @@ class VpnSessionTest {
 
     @Test
     fun givenABuildIsCancelledWhileTheOldStackStops_whenTheStackHasStopped_thenTheNewDescriptorIsStillHandedToTheEngine() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001, SHOP to 10_002)
         vpn.choose(NEWS)
         vpn.session.start(1)
@@ -410,7 +277,7 @@ class VpnSessionTest {
 
     @Test
     fun pausingAnAppOrChangingItsModeBuildsNothing() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001, SHOP to 10_002)
         vpn.choose(NEWS, SHOP)
         vpn.session.start(1)
@@ -427,7 +294,7 @@ class VpnSessionTest {
 
     @Test
     fun aPackageInstalledOrRemovedHasTheEngineReadThePackagesFirst() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS, SHOP)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -440,7 +307,7 @@ class VpnSessionTest {
 
     @Test
     fun anAppInstalledAgainUnderAnotherUidBuildsTheVpnAgain() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -452,26 +319,27 @@ class VpnSessionTest {
 
     @Test
     fun theVpnCarriesIpv6OnlyWhileTheNetworkBeneathHasIt() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.host.ipv6 = false
+        val initial = listOf("192.0.2.53:53")
+        val replacement = listOf("[2001:db8::53]:53")
+        vpn.host.dnsServers = initial
         vpn.session.start(1)
         vpn.host.ipv6 = true
-        vpn.session.networkChanged()
-        advanceTimeBy(500)
-        runCurrent()
-        // Unchanged: nothing is built again.
-        vpn.session.networkChanged()
-        advanceTimeBy(500)
-        runCurrent()
+        vpn.host.dnsServers = replacement
+        linkChanged(vpn)
+        linkChanged(vpn)
         assertEquals(listOf(false, true), vpn.host.builtIpv6)
+        assertEquals(listOf(initial, replacement), vpn.engine.startedDns)
+        assertTrue(vpn.engine.dnsUpdates.isEmpty())
         assertEquals(VpnState.On, vpn.state)
     }
 
     @Test
     fun aNetworkChangeBuildsNoVpnForNoApp() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.session.start(1)
         vpn.host.ipv6 = false
         vpn.session.networkChanged()
@@ -482,25 +350,29 @@ class VpnSessionTest {
 
     @Test
     fun aNewUnderlyingNetworkReplacesUdpFlowsEvenWithTheSameAddressFamilies() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
+        val initial = listOf("192.0.2.53:53")
+        val replacement = listOf("198.51.100.53:53")
+        vpn.host.dnsServers = initial
         vpn.session.start(1)
+        val stops = vpn.engine.stops
         vpn.host.networkHandle = 2L
-        vpn.session.networkChanged()
-        advanceTimeBy(500)
-        runCurrent()
+        vpn.host.dnsServers = replacement
+        linkChanged(vpn)
         assertEquals(listOf(true, true), vpn.host.builtIpv6)
-        vpn.session.networkChanged()
-        advanceTimeBy(500)
-        runCurrent()
+        assertEquals(listOf(initial, replacement), vpn.engine.startedDns)
+        assertEquals(stops + 1, vpn.engine.stops)
+        assertTrue(vpn.engine.dnsUpdates.isEmpty())
+        linkChanged(vpn)
         assertEquals(2, vpn.host.built.size)
         vpn.session.stop()
     }
 
     @Test
     fun givenTheDefaultNetworkIsLost_whenAReplacementArrivesWithinTheDebounce_thenOnlyTheReplacementIsRouted() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -526,30 +398,74 @@ class VpnSessionTest {
     }
 
     @Test
-    fun givenNewResolvers_whenLinkPropertiesChange_thenTheEngineReceivesTheNewList() = runTest {
-        val vpn = Vpn(this)
+    fun givenVirtualDns_whenOnlyResolversChange_thenTheStackKeepsRunning() = runTest {
+        val vpn = VpnSessionFixture(this)
+        vpn.choose(NEWS)
+        vpn.host.installed[NEWS] = 10_001
+        val initial = listOf("192.0.2.53:53", "[2001:db8::53]:53")
+        val replacement = listOf("198.51.100.53:53")
+        vpn.host.dnsServers = initial
+        vpn.session.start(1)
+        val stops = vpn.engine.stops
+        vpn.host.dnsServers = replacement
+        linkChanged(vpn)
+        linkChanged(vpn)
+
+        assertEquals(listOf(replacement), vpn.engine.dnsUpdates)
+        assertEquals(listOf(true), vpn.host.builtWithVirtualDns)
+        assertEquals(listOf(initial), vpn.engine.startedDns)
+        assertEquals(stops, vpn.engine.stops)
+        assertEquals(100, vpn.engine.running)
+    }
+
+    @Test
+    fun givenTheVpnIsRunning_whenVirtualDnsIsAddedAndRemoved_thenBothChangesRebuildTheTunnel() = runTest {
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
-        vpn.host.dnsServers = listOf("192.0.2.53:53", "[2001:db8::53]:53")
+        val stops = vpn.engine.stops
+        val resolvers = listOf("192.0.2.53:53")
+        vpn.host.dnsServers = resolvers
+        linkChanged(vpn)
+        vpn.host.dnsServers = emptyList()
+        linkChanged(vpn)
+
+        assertEquals(listOf(false, true, false), vpn.host.builtWithVirtualDns)
+        assertEquals(listOf(emptyList(), resolvers, emptyList()), vpn.engine.startedDns)
+        assertEquals(stops + 2, vpn.engine.stops)
+        assertTrue(vpn.engine.dnsUpdates.isEmpty())
+    }
+
+    @Test
+    fun givenVirtualDns_whenTheEngineRejectsAResolverUpdate_thenTheTunnelRebuilds() = runTest {
+        val vpn = VpnSessionFixture(this)
+        vpn.choose(NEWS)
+        vpn.host.installed[NEWS] = 10_001
+        val initial = listOf("192.0.2.53:53")
+        val replacement = listOf("198.51.100.53:53")
+        vpn.host.dnsServers = initial
+        vpn.session.start(1)
+        val stops = vpn.engine.stops
+        vpn.engine.acceptsDnsUpdates = false
+        vpn.host.dnsServers = replacement
+        linkChanged(vpn)
+
+        assertEquals(listOf(replacement), vpn.engine.dnsUpdates)
+        assertEquals(listOf(true, true), vpn.host.builtWithVirtualDns)
+        assertEquals(listOf(initial, replacement), vpn.engine.startedDns)
+        assertEquals(stops + 1, vpn.engine.stops)
+    }
+
+    private fun TestScope.linkChanged(vpn: VpnSessionFixture) {
         vpn.session.networkChanged()
         advanceTimeBy(500)
         runCurrent()
-        vpn.host.dnsServers = listOf("198.51.100.53:53")
-        vpn.session.networkChanged()
-        advanceTimeBy(500)
-        runCurrent()
-        assertEquals(listOf(false, true, true), vpn.host.builtWithVirtualDns)
-        assertEquals(
-            listOf(emptyList(), listOf("192.0.2.53:53", "[2001:db8::53]:53"), listOf("198.51.100.53:53")),
-            vpn.engine.startedDns,
-        )
-        vpn.session.stop()
     }
 
     @Test
     fun theLastAppTakenOutTakesTheVpnDown() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -563,7 +479,7 @@ class VpnSessionTest {
 
     @Test
     fun revokedStopsTheEngineAndTellsTheUserOnce() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(3)
@@ -578,7 +494,7 @@ class VpnSessionTest {
 
     @Test
     fun theEngineStoppingByItselfFailsTheVpnAndStopsTheService() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -593,7 +509,7 @@ class VpnSessionTest {
     @Test
     fun theEngineStoppingOnceAnotherVpnAppTookOverIsARevoke() = runTest {
         // The stack ends as soon as the system takes the VPN, before onRevoke comes.
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -607,7 +523,7 @@ class VpnSessionTest {
 
     @Test
     fun theOldStackEndingWhileTheVpnIsBuiltAgainIsNoFailure() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001, SHOP to 10_002)
         vpn.choose(NEWS)
         vpn.session.start(1)
@@ -622,7 +538,7 @@ class VpnSessionTest {
 
     @Test
     fun anEngineThatDoesNotStartEndsTheVpn() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.engine.answer = 1
@@ -636,7 +552,7 @@ class VpnSessionTest {
 
     @Test
     fun aDescriptorTheEngineNeverTookIsClosed() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.engine.throwsOnStart = true
@@ -647,7 +563,7 @@ class VpnSessionTest {
 
     @Test
     fun noDescriptorOnceConsentIsGoneIsARevoke() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.host.givesDescriptor = false
@@ -659,7 +575,7 @@ class VpnSessionTest {
 
     @Test
     fun chosenAppsThatCannotBeReadAtTheStartEndTheVpn() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.apps.appsFailure = AbdException.CommandFailed("app list")
         vpn.session.start(1)
         assertEquals(VpnState.Failed, vpn.state)
@@ -669,7 +585,7 @@ class VpnSessionTest {
 
     @Test
     fun givenUnreadableSelections_whenTheVpnStarts_thenItFailsWithoutRoutingApps() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.apps.selectionsFailure = AbdException.CommandFailed("app selections")
@@ -684,7 +600,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAnActiveVpn_whenItsSelectionBecomesUnreadable_thenTheStackAndServiceStop() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -701,7 +617,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAnUnrecognizedStart_whenTheVpnIsIdle_thenItStopsTheService() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         var stopped = false
 
         vpn.session.unrecognizedStart(1) { stopped = true }
@@ -712,7 +628,7 @@ class VpnSessionTest {
 
     @Test
     fun givenAnUnrecognizedStart_whenTheVpnIsActive_thenItKeepsRunningAndFinishesWithTheLatestId() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -726,7 +642,7 @@ class VpnSessionTest {
 
     @Test
     fun aRunningVpnThatCannotReadTheChosenAppsGoesOnAsItIs() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -738,7 +654,7 @@ class VpnSessionTest {
 
     @Test
     fun theVpnDoesNotStartForTheRootModule() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.method.value = FilterMethod.Root
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
@@ -750,7 +666,7 @@ class VpnSessionTest {
 
     @Test
     fun choosingTheRootModuleStopsTheVpn() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -764,7 +680,7 @@ class VpnSessionTest {
 
     @Test
     fun stoppingEndsTheVpnAndTheServiceOfTheLatestStart() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.session.start(1)
@@ -779,7 +695,7 @@ class VpnSessionTest {
 
     @Test
     fun alwaysOnAndLockdownAreReported() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.host.alwaysOn = true
         vpn.host.lockdown = true
         vpn.choose(NEWS)
@@ -795,7 +711,7 @@ class VpnSessionTest {
 
     @Test
     fun aPauseIsShownUntilItEnds() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         val resumeAt = NOW.plus(Duration.ofMinutes(60))
@@ -812,7 +728,7 @@ class VpnSessionTest {
 
     @Test
     fun givenASleepPastThePauseDeadline_whenTheScreenTurnsOn_thenTheNotificationReadsTheCurrentStatus() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.choose(NEWS)
         vpn.host.installed[NEWS] = 10_001
         vpn.apps.daemonStatus = status(paused = true, resumeAt = NOW.plusSeconds(60))
@@ -830,7 +746,7 @@ class VpnSessionTest {
 
     @Test
     fun givenTheClockMovesBack_whenTheOldPauseTimerWakes_thenItWaitsForTheNewDeadline() = runTest {
-        val vpn = Vpn(this)
+        val vpn = VpnSessionFixture(this)
         vpn.apps.daemonStatus = status(paused = true, resumeAt = NOW.plusSeconds(60))
         vpn.session.start(1)
         runCurrent()
@@ -845,27 +761,5 @@ class VpnSessionTest {
         advanceTimeBy(30_000)
         runCurrent()
         assertEquals(Shown(apps = 0, status = ReadState.Available(vpn.apps.daemonStatus)), vpn.host.shown.last())
-    }
-
-    private companion object {
-        const val OWN = "li.mercury.adblocker"
-        const val NEWS = "com.example.news"
-        const val SHOP = "com.example.shop"
-        val NOW: Instant = Instant.parse("2026-11-19T12:00:00Z")
-
-        fun status(paused: Boolean, resumeAt: Instant?) = DaemonStatus(
-            running = true,
-            pid = null,
-            startedAt = null,
-            version = null,
-            apps = null,
-            rules = null,
-            hostRules = null,
-            exclusions = null,
-            paused = paused,
-            resumeAt = resumeAt,
-            ipv6 = null,
-            listsUpdated = null,
-        )
     }
 }

@@ -36,6 +36,8 @@ class ServiceVpnControllerTest {
 
         override suspend fun start(tunFd: Int, ipv6: Boolean, dnsServers: List<String>): Int = error("not started by the controller")
 
+        override suspend fun setDnsServers(dnsServers: List<String>): Boolean = error("DNS not updated by the controller")
+
         override suspend fun <T> withPersonalAppSnapshot(apps: List<PersonalAppIdentity>, refresh: suspend () -> T): T = error("snapshot not used by the controller")
 
         override suspend fun stop() = error("not stopped by the controller")

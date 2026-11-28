@@ -18,7 +18,7 @@ mod upstream;
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use abd_engine::dns::{self, HEADER, Question};
@@ -46,7 +46,7 @@ const IPV4_UDP_HEADERS: usize = 20 + 8;
 const IPV6_UDP_HEADERS: usize = 40 + 8;
 
 pub(crate) struct Resolver {
-    upstream: Vec<UdpResolver>,
+    upstream: RwLock<Arc<[UdpResolver]>>,
     ctx: Arc<Ctx>,
     platform: Arc<dyn Platform>,
     connect: Connect,
@@ -61,6 +61,35 @@ impl Resolver {
         connect: Connect,
         protect: Protect,
     ) -> Option<Arc<Self>> {
+        let servers = Self::valid_servers(upstream);
+        (!servers.is_empty()).then(|| {
+            Arc::new(Self {
+                upstream: RwLock::new(servers.into_iter().map(UdpResolver::new).collect()),
+                ctx,
+                platform,
+                connect,
+                protect,
+            })
+        })
+    }
+
+    pub(crate) fn set_upstream(&self, upstream: Vec<SocketAddr>) -> bool {
+        let servers = Self::valid_servers(upstream);
+        if servers.is_empty() {
+            return false;
+        }
+        let mut current = self.upstream.write().unwrap();
+        if !current
+            .iter()
+            .map(|server| server.address)
+            .eq(servers.iter().copied())
+        {
+            *current = servers.into_iter().map(UdpResolver::new).collect();
+        }
+        true
+    }
+
+    fn valid_servers(upstream: Vec<SocketAddr>) -> Vec<SocketAddr> {
         let mut servers = Vec::new();
         for addr in upstream {
             if addr.port() == DNS
@@ -72,15 +101,7 @@ impl Resolver {
                 servers.push(addr);
             }
         }
-        (!servers.is_empty()).then(|| {
-            Arc::new(Self {
-                upstream: servers.into_iter().map(UdpResolver::new).collect(),
-                ctx,
-                platform,
-                connect,
-                protect,
-            })
-        })
+        servers
     }
 
     fn virtual_address(addr: SocketAddr) -> bool {
@@ -121,7 +142,9 @@ impl Resolver {
         udp_mtu: Option<usize>,
         question: &Question<'_>,
     ) -> Option<Vec<u8>> {
-        for target in &self.upstream {
+        // An update can drop the old sockets once their queries have finished.
+        let upstream = self.upstream.read().unwrap().clone();
+        for target in upstream.iter() {
             let forwarded = timeout(RESOLVER_TIME, async {
                 if let Some(mtu) = udp_mtu {
                     target
@@ -250,10 +273,30 @@ async fn frame(socket: &mut TcpStream) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::fd::RawFd;
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    #[derive(Default)]
+    struct Device(AtomicUsize);
+
+    impl Platform for Device {
+        fn owner(&self, _: i32, _: SocketAddr, _: SocketAddr) -> Option<u32> {
+            Some(10001)
+        }
+        fn uid_of(&self, _: &str) -> Option<u32> {
+            Some(10001)
+        }
+        fn ca_installed(&self) -> bool {
+            false
+        }
+        fn protect(&self, _: RawFd) -> bool {
+            self.0.fetch_add(1, Relaxed);
+            false
+        }
+    }
 
     #[tokio::test]
     async fn a_shared_dns_socket_matches_both_id_and_question_and_keeps_the_client_ids() {
-        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
         use tokio::net::UdpSocket;
 
         let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -303,28 +346,6 @@ mod tests {
 
     #[tokio::test]
     async fn virtual_dns_uses_host_rules_even_when_an_address_rule_blocks_its_endpoint() {
-        use std::os::fd::RawFd;
-        use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-        use tokio::net::UdpSocket;
-
-        struct Device(AtomicUsize);
-        impl Platform for Device {
-            fn owner(&self, _: i32, _: SocketAddr, _: SocketAddr) -> Option<u32> {
-                Some(10001)
-            }
-            fn uid_of(&self, _: &str) -> Option<u32> {
-                Some(10001)
-            }
-            fn ca_installed(&self) -> bool {
-                false
-            }
-            fn protect(&self, _: RawFd) -> bool {
-                self.0.fetch_add(1, Relaxed);
-                false
-            }
-        }
-
-        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         let dir = tempfile::tempdir().unwrap();
         let paths = abd_engine::paths::Paths::new(dir.path());
         std::fs::create_dir_all(paths.rules()).unwrap();
@@ -334,13 +355,11 @@ mod tests {
         )
         .unwrap();
         std::fs::write(paths.apps(), "com.app\n").unwrap();
-        let device = Arc::new(Device(AtomicUsize::new(0)));
+        let device = Arc::new(Device::default());
         let engine =
             crate::engine::Engine::open(dir.path(), rustls::RootCertStore::empty(), device.clone())
                 .unwrap();
-        let mut resolver = engine.dns(vec!["192.0.2.53:53".parse().unwrap()]).unwrap();
-        Arc::get_mut(&mut resolver).unwrap().upstream =
-            vec![UdpResolver::new(server.local_addr().unwrap())];
+        let resolver = engine.dns(vec!["192.0.2.53:53".parse().unwrap()]).unwrap();
 
         let (mut client, tun) = crate::fake::app_and_channels();
         let mtu = crate::fake::MTU;
@@ -381,9 +400,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn new_queries_use_the_replacement_while_pending_queries_keep_their_resolvers() {
+        use std::sync::Mutex;
+        use tokio::sync::Notify;
+
+        let first = "192.0.2.53:53".parse().unwrap();
+        let fallback = "[2001:db8::53%4]:53".parse().unwrap();
+        let replacement = "198.51.100.53:53".parse().unwrap();
+        let invalid = "10.120.38.2:53".parse().unwrap();
+        let entered = Arc::new(Notify::new());
+        let resume = Arc::new(Notify::new());
+        let attempts = Arc::new(Mutex::new(Vec::new()));
+        let connect: Connect = {
+            let (entered, resume, attempts) = (entered.clone(), resume.clone(), attempts.clone());
+            Arc::new(move |address| {
+                attempts.lock().unwrap().push(address);
+                let (entered, resume) = (entered.clone(), resume.clone());
+                Box::pin(async move {
+                    if address == first {
+                        entered.notify_one();
+                        resume.notified().await;
+                    }
+                    Err(io::ErrorKind::ConnectionRefused.into())
+                })
+            })
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let engine = crate::engine::Engine::open_with(
+            dir.path(),
+            rustls::RootCertStore::empty(),
+            Arc::new(Device::default()),
+            connect,
+        )
+        .unwrap();
+        let resolver = engine.dns(vec![first, fallback]).unwrap();
+        let before = resolver.upstream.read().unwrap().clone();
+        assert!(!resolver.set_upstream(vec![invalid]));
+        assert!(resolver.set_upstream(vec![first, first, invalid, fallback]));
+        assert!(Arc::ptr_eq(&before, &resolver.upstream.read().unwrap()));
+
+        let query = query(1);
+        let question = Question::parse(&query, false).unwrap();
+        let old_query = resolver.forward(&query, None, &question);
+        let swap = async {
+            entered.notified().await;
+            assert!(resolver.set_upstream(vec![replacement]));
+            assert!(!Arc::ptr_eq(&before, &resolver.upstream.read().unwrap()));
+            assert!(resolver.forward(&query, None, &question).await.is_none());
+            resume.notify_one();
+        };
+        let (answer, ()) = timeout(RESOLVER_TIME, async { tokio::join!(old_query, swap) })
+            .await
+            .unwrap();
+        assert!(answer.is_none());
+        assert_eq!(*attempts.lock().unwrap(), [first, replacement, fallback]);
+    }
+
+    #[tokio::test]
     async fn only_an_active_attributed_query_is_blocked_and_upstream_failure_tries_the_next_server()
     {
-        use std::os::fd::RawFd;
         use std::sync::Mutex;
         use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 

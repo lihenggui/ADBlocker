@@ -30,7 +30,7 @@ use std::sync::{Arc, Mutex};
 
 use jni::errors::{Error, Result, ThrowRuntimeExAndDefault};
 use jni::objects::{Global, JByteArray, JObject, JObjectArray, JString, JValue};
-use jni::sys::{jint, jlong};
+use jni::sys::{jboolean, jint, jlong};
 use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
 
 use crate::log::log;
@@ -243,6 +243,13 @@ fn string_elements(
     Ok(all)
 }
 
+fn dns_servers(env: &mut Env, resolvers: &JObjectArray<JString>) -> Result<Vec<SocketAddr>> {
+    Ok(string_elements(env, resolvers, "resolvers", MAX_RESOLVERS)?
+        .iter()
+        .filter_map(|addr| addr.parse().ok())
+        .collect())
+}
+
 fn certificates(env: &mut Env, roots: &JObjectArray<JByteArray>) -> Result<Vec<Vec<u8>>> {
     required(roots.as_ref(), "roots")?;
     let mut certificates = Vec::new();
@@ -402,7 +409,7 @@ pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_start<'l>(
     _this: JObject<'l>,
     handle: jlong,
     tun_fd: jint,
-    ipv6: jni::sys::jboolean,
+    ipv6: jboolean,
     resolvers: JObjectArray<'l, JString<'l>>,
 ) -> jint {
     if tun_fd < 0 {
@@ -416,10 +423,7 @@ pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_start<'l>(
     };
     let started = env
         .with_env(|env| -> Result<bool> {
-            let servers = string_elements(env, &resolvers, "resolvers", MAX_RESOLVERS)?
-                .iter()
-                .filter_map(|addr| addr.parse::<SocketAddr>().ok())
-                .collect();
+            let servers = dns_servers(env, &resolvers)?;
             let android = opened.android.clone();
             match opened.session.start(
                 tun,
@@ -436,6 +440,24 @@ pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_start<'l>(
         })
         .resolve::<jni::errors::LogErrorAndDefault>();
     jint::from(!started)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_setDnsServers<'l>(
+    mut env: EnvUnowned<'l>,
+    _this: JObject<'l>,
+    handle: jlong,
+    resolvers: JObjectArray<'l, JString<'l>>,
+) -> jboolean {
+    let Some(opened) = opened(handle) else {
+        return false;
+    };
+    env.with_env(|env| -> Result<jboolean> {
+        Ok(opened
+            .session
+            .set_dns_servers(dns_servers(env, &resolvers)?))
+    })
+    .resolve::<jni::errors::LogErrorAndDefault>()
 }
 
 #[unsafe(no_mangle)]

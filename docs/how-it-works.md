@@ -607,11 +607,11 @@ communicate through the [JNI interface](engine-jni.md).
 Android sends DNS to a virtual resolver in the VPN subnet. The engine
 handles UDP and TCP port 53 there, using Android's socket owner lookup.
 It uses the same host rules and trusted-site exceptions as for visible
-TLS names. A or AAAA blocks get a 30-second zero-address answer. HTTPS,
-SVCB and other blocked questions get NOERROR with no records. Each allowed
-query goes to a resolver from the network's link properties through a
-protected socket. The engine checks the transaction ID and question
-before relaying the reply. If a resolver fails, it tries the next one.
+TLS names. A or AAAA blocks get a zero-address answer with a TTL of zero.
+HTTPS, SVCB and other blocked questions get NOERROR with no records.
+Each allowed query goes to a resolver from the network's link properties
+through a protected socket. The engine checks the transaction ID and
+question before relaying the reply. If a resolver fails, it tries the next one.
 
 The engine resets TCP 853 to the virtual resolver, so Android's automatic
 Private DNS probes can retry in plain DNS. Strict Private DNS and app DoH

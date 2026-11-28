@@ -29,8 +29,8 @@ use crate::platform::{Protect, protect_socket};
 
 type Pending = Mutex<HashMap<[u8; 2], Reply>>;
 
-/// A tunnel owns its resolver sockets. Changing the Android network
-/// replaces the tunnel and drops the sockets and their pending queries.
+/// A tunnel owns its resolver sockets. An upstream list change replaces
+/// the sockets after pending queries finish. A tunnel rebuild drops both.
 pub(super) struct UdpResolver {
     pub(super) address: SocketAddr,
     connection: AsyncMutex<Option<Arc<Connected>>>,
