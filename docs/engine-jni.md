@@ -122,13 +122,23 @@ What `VpnService.Builder` sets:
 
 - MTU 9000. The engine ends the apps' TCP connections itself, so the
   MTU of the path beyond does not apply to them.
-- One IPv4 address, with the route `0.0.0.0/0`.
-- One IPv6 address, with the route `::/0`, only while the network beneath
-  reaches the internet over IPv6: it has a global address and a default
-  route. Without IPv6 in the VPN, the system answers the chosen apps' IPv6
+- One IPv4 address and routes covering IPv4 except for the ranges below.
+- One IPv6 address and routes covering IPv6 except for the ranges below,
+  only while the underlying network has a global IPv6 address and a default
+  IPv6 route. Without IPv6 in the VPN, the system answers the chosen apps' IPv6
   connections as unreachable at once, and they use IPv4. The engine would
   refuse them too, each after trying to connect onward; the system does so
   without the try.
+- Link-local (`169.254.0.0/16`, `fe80::/10`), multicast
+  (`224.0.0.0/4`, `ff00::/8`) and limited broadcast
+  (`255.255.255.255/32`) stay outside the tunnel for mDNS, SSDP and other
+  local discovery. Android 13 and later use default routes with explicit
+  exclusions. Android 10–12 add the exact set of CIDRs that covers the
+  remaining addresses. Private IPv4 and IPv6 unique-local unicast ranges
+  remain routed through the VPN, including its virtual DNS addresses.
+  Android also creates a connected IPv6 link-local route for the TUN
+  interface itself. IPv6 discovery scoped to the underlying interface
+  uses that interface.
 - `addAllowedApplication` for each chosen app, and for nothing else.
 - With underlying resolvers, `addDnsServer("10.120.38.2")` on the
   `10.120.38.0/30` subnet. With IPv6, also

@@ -24,6 +24,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.IpPrefix
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -99,11 +100,21 @@ class AdblockerVpnService : VpnService() {
                 .setSession(applicationInfo.loadLabel(packageManager).toString())
                 .setMtu(MTU)
                 .addAddress(IPV4_ADDRESS, if (virtualDns) 30 else 32)
-                .addRoute("0.0.0.0", 0)
                 .setMetered(false)
             // Without IPv6 in the VPN, the system answers the chosen apps'
             // IPv6 connections as unreachable at once, and they use IPv4.
-            if (ipv6) builder.addAddress(IPV6_ADDRESS, if (virtualDns) 126 else 128).addRoute("::", 0)
+            if (ipv6) builder.addAddress(IPV6_ADDRESS, if (virtualDns) 126 else 128)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                builder.addRoute("0.0.0.0", 0)
+                VpnRoutes.excludedIpv4.forEach { builder.excludeRoute(IpPrefix(it.address, it.length)) }
+                if (ipv6) {
+                    builder.addRoute("::", 0)
+                    VpnRoutes.excludedIpv6.forEach { builder.excludeRoute(IpPrefix(it.address, it.length)) }
+                }
+            } else {
+                VpnRoutes.includedIpv4.forEach { builder.addRoute(it.address, it.length) }
+                if (ipv6) VpnRoutes.includedIpv6.forEach { builder.addRoute(it.address, it.length) }
+            }
             if (virtualDns) {
                 builder.addDnsServer(IPV4_DNS)
                 if (ipv6) builder.addDnsServer(IPV6_DNS)
