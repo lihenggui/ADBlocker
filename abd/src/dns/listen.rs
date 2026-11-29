@@ -22,11 +22,13 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::fd::AsFd as _;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use abd_engine::dns;
+use abd_engine::dns_config::DnsMode;
+use abd_engine::dns_upstream;
 use abd_engine::mitm::{Ctx, Origin};
 use anyhow::Context as _;
 use socket2::{Domain, Protocol, Socket, Type};
@@ -227,12 +229,17 @@ async fn accept(host: Arc<dyn Host>, streams: Arc<Slots>, listener: TcpListener)
     }
 }
 
+/// Consecutive encrypted DNS failures before Root lookup capture ends and
+/// restores the device's normal resolver path.
+const MAX_ENCRYPTED_FAILURES: u32 = 8;
+
 /// The system a lookup is served with.
 pub(super) struct System {
     ctx: Arc<Ctx>,
     replies: Mutex<ReplySockets>,
     stop: Arc<Notify>,
     gave_up: AtomicBool,
+    encrypted_failures: Arc<AtomicU32>,
 }
 
 impl System {
@@ -242,6 +249,7 @@ impl System {
             replies: Mutex::default(),
             stop,
             gave_up: AtomicBool::new(false),
+            encrypted_failures: Arc::new(AtomicU32::new(0)),
         }
     }
 }
@@ -315,6 +323,58 @@ impl Host for System {
             eprintln!("dns     {uid} blocked {host}");
         }
         Some(answer)
+    }
+
+    fn filter_reply(&self, uid: u32, query: &[u8], reply: &[u8]) -> Option<Vec<u8>> {
+        let question = dns::Question::parse(query, false)?;
+        dns::filter_reply(&self.ctx, uid, &question, reply, TTL)
+    }
+
+    fn encrypted_query(&self, origin: Origin, query: &[u8]) -> Option<serve::EncryptedReply> {
+        let cfg = self.ctx.dns_config();
+        if cfg.mode == DnsMode::System {
+            return None;
+        }
+        // Only apply custom encrypted DNS to actively filtered apps so paused
+        // or deselected apps on existing streams keep their original resolver.
+        if !self
+            .ctx
+            .selection
+            .apps
+            .read()
+            .unwrap()
+            .contains_key(&origin.uid())
+        {
+            return None;
+        }
+        let roots = self.ctx.system_roots();
+        let req = query.to_vec();
+        let failures = self.encrypted_failures.clone();
+        let stop = self.stop.clone();
+        Some(Box::pin(async move {
+            let reply = dns_upstream::query(&cfg, roots, &req, move |addr| {
+                capture::connect_as(addr, origin.mark(), origin.uid())
+            })
+            .await;
+            match reply {
+                Some(mut answer) => {
+                    failures.store(0, Relaxed);
+                    // Prevent Android's per-network netd cache from serving a
+                    // selected app's custom resolver answer to unselected apps.
+                    dns::zero_ttls(&mut answer);
+                    Some(answer)
+                }
+                None => {
+                    if failures.fetch_add(1, Relaxed) + 1 >= MAX_ENCRYPTED_FAILURES {
+                        eprintln!(
+                            "dns: encrypted upstream unreachable; ending lookup capture to restore DNS"
+                        );
+                        stop.notify_one();
+                    }
+                    None
+                }
+            }
+        }))
     }
 
     fn udp_owner(&self, client: SocketAddr, server: SocketAddr) -> Option<(u32, Option<u32>)> {

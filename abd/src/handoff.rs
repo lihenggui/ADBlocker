@@ -27,7 +27,8 @@ use crate::paths::Paths;
 
 const CHECKPOINT: &str = "handoff";
 const FORMAT_V3: &[u8] = b"abd handoff 3\n";
-const FORMAT: &[u8] = b"abd handoff 4\n";
+const FORMAT_V4: &[u8] = b"abd handoff 4\n";
+const FORMAT: &[u8] = b"abd handoff 5\n";
 const TOKEN_LEN: usize = 36;
 const MISSING: u32 = u32::MAX;
 
@@ -92,6 +93,8 @@ fn open_checkpoint(checkpoint: &Path) -> Result<Option<([u8; TOKEN_LEN], u8, Fil
     file.read_exact(&mut format)?;
     file.read_exact(&mut token)?;
     let version = if format == FORMAT {
+        5
+    } else if format == FORMAT_V4 {
         4
     } else if format == FORMAT_V3 {
         3
@@ -116,6 +119,7 @@ fn save(paths: &Paths, file: &mut File, token: &[u8]) -> Result<()> {
             paths.https_exclusions(),
             abd_engine::exclusions::MAX_USER_FILE,
         ),
+        (paths.dns(), abd_engine::dns_config::MAX_FILE),
     ] {
         match files::read_bytes(&path, limit) {
             Ok(bytes) => {
@@ -161,6 +165,11 @@ fn restore(paths: &Paths, version: u8, file: &mut File, lock: &files::Lock) -> R
     } else {
         None
     };
+    let dns = if version >= 5 {
+        load_entry(file, abd_engine::dns_config::MAX_FILE)?
+    } else {
+        None
+    };
     ensure!(file.read(&mut [0])? == 0, "invalid root handoff checkpoint");
 
     for (path, bytes) in [
@@ -170,6 +179,7 @@ fn restore(paths: &Paths, version: u8, file: &mut File, lock: &files::Lock) -> R
         (paths.apps(), apps.as_deref()),
         (paths.app_policy(), app_policy.as_deref()),
         (paths.https_exclusions(), https_exclusions.as_deref()),
+        (paths.dns(), dns.as_deref()),
         (paths.settings(), settings.as_deref()),
     ] {
         if let Some(bytes) = bytes {

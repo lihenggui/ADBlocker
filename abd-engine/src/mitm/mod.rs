@@ -44,6 +44,7 @@ use crate::allow::Allow;
 use crate::app_policy::AppPolicies;
 use crate::apps::{PER_USER_RANGE, PERSONAL_APP_UIDS};
 use crate::clienthello::{self, Hello, Peeked};
+use crate::dns_config::DnsConfig;
 use crate::exclusions::{Exclusions, UserExclusions};
 use crate::filter::{AddressDecision, AppFilters, Filters};
 use crate::limits::{self, Limits};
@@ -182,6 +183,8 @@ pub struct Selection {
     pub cosmetic: AtomicBool,
     /// Per-app HTTPS and cosmetic filtering overrides.
     pub app_policies: RwLock<Arc<AppPolicies>>,
+    /// Upstream DNS and DNS blocking configuration.
+    pub dns: RwLock<Arc<DnsConfig>>,
 }
 
 impl Selection {
@@ -367,8 +370,10 @@ impl Ctx {
             AppPolicies::try_load(&paths.app_policy()).context("reading app policies")?;
         let user_exclusions = UserExclusions::try_load(&paths.https_exclusions())
             .context("reading HTTPS exclusions")?;
+        let dns = DnsConfig::try_load(&paths.dns()).context("reading DNS config")?;
         *self.lists.allow.write().unwrap() = Arc::new(allow);
         *self.selection.app_policies.write().unwrap() = Arc::new(app_policies);
+        *self.selection.dns.write().unwrap() = Arc::new(dns);
         if !self
             .lists
             .exclusions
@@ -402,6 +407,14 @@ impl Ctx {
                 .read()
                 .unwrap()
                 .cosmetic_enabled(package)
+    }
+
+    pub fn dns_config(&self) -> Arc<DnsConfig> {
+        self.selection.dns.read().unwrap().clone()
+    }
+
+    pub fn system_roots(&self) -> Arc<rustls::RootCertStore> {
+        self.services.tls.roots()
     }
 
     pub fn publish_selection(

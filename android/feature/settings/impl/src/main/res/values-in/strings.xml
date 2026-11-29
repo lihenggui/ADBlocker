@@ -164,4 +164,16 @@
     <string name="feature_settings_backup_exported">Setelan diekspor</string>
     <string name="feature_settings_backup_imported">Setelan diimpor</string>
     <string name="feature_settings_backup_imported_skipped">Setelan diimpor (%1$d aplikasi tidak tersedia dilewati)</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">DNS upstream &amp; pemblokiran</string>
+    <string name="feature_settings_dns_mode_system">DNS sistem</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">Nama host atau URL HTTPS</string>
+    <string name="feature_settings_dns_bootstrap_label">IP bootstrap (dipisahkan koma)</string>
+    <string name="feature_settings_dns_block_mode">Respons diblokir</string>
+    <string name="feature_settings_dns_cname">Bongkar pelacak CNAME</string>
+    <string name="feature_settings_dns_block_dot_853">Blokir DNS-over-TLS langsung dari aplikasi (port 853)</string>
+    <string name="feature_settings_dns_save">Simpan</string>
+    <string name="feature_settings_dns_saved">Pengaturan DNS disimpan</string>
 </resources>

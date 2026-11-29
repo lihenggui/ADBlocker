@@ -32,6 +32,7 @@ import li.mercury.adblocker.core.data.protocol.parseAppSelections
 import li.mercury.adblocker.core.data.protocol.parseApps
 import li.mercury.adblocker.core.data.protocol.parseBackupImport
 import li.mercury.adblocker.core.data.protocol.parseCheck
+import li.mercury.adblocker.core.data.protocol.parseDnsConfig
 import li.mercury.adblocker.core.data.protocol.parseLists
 import li.mercury.adblocker.core.data.protocol.parseOverview
 import li.mercury.adblocker.core.data.protocol.parsePinned
@@ -50,6 +51,7 @@ import li.mercury.adblocker.core.model.AppSelections
 import li.mercury.adblocker.core.model.BackupImportSummary
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
+import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilteredApp
 import li.mercury.adblocker.core.model.FilteringScope
@@ -164,6 +166,10 @@ interface AbdClient {
     suspend fun exportBackup(): String = ""
 
     suspend fun importBackup(json: String): BackupImportSummary = BackupImportSummary(0, 0, 0)
+
+    suspend fun dnsConfig(): DnsConfig = DnsConfig()
+
+    suspend fun setDnsConfig(config: DnsConfig) {}
 
     suspend fun addList(url: String)
 
@@ -340,6 +346,30 @@ internal class DefaultAbdClient @Inject constructor(
 
     override suspend fun importBackup(json: String): BackupImportSummary = writes.mutex.withLock {
         parseBackupImport(abd("backup", "import", "--json", label = "backup import", input = json))
+    }
+
+    override suspend fun dnsConfig(): DnsConfig = parseDnsConfig(abd("dns", "--json", label = "dns"))
+
+    override suspend fun setDnsConfig(config: DnsConfig) {
+        val args = buildList {
+            add("dns")
+            add("set")
+            add("--mode")
+            add(config.mode.name.lowercase())
+            if (config.mode != li.mercury.adblocker.core.model.DnsMode.System) {
+                add("--server")
+                add(config.server.orEmpty())
+                add("--bootstrap")
+                add(config.bootstrap.joinToString(","))
+            }
+            add("--block-mode")
+            add(config.blockResponse.name.lowercase())
+            add("--cname")
+            add(if (config.cnameUncloaking) "on" else "off")
+            add("--block-dot-853")
+            add(if (config.blockDot853) "on" else "off")
+        }
+        write(*args.toTypedArray(), label = "dns set")
     }
 
     override suspend fun addList(url: String) = write("list", "add", url, label = "list add")

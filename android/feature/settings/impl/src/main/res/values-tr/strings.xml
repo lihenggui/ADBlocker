@@ -166,4 +166,16 @@
     <string name="feature_settings_backup_exported">Ayarlar dışa aktarıldı</string>
     <string name="feature_settings_backup_imported">Ayarlar içe aktarıldı</string>
     <string name="feature_settings_backup_imported_skipped">Ayarlar içe aktarıldı (%1$d kullanılamayan uygulama atlandı)</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">Yukarı akış DNS ve engelleme</string>
+    <string name="feature_settings_dns_mode_system">Sistem DNS</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">Sunucu ana bilgisayar adı veya HTTPS URL</string>
+    <string name="feature_settings_dns_bootstrap_label">Önyükleme IP adresleri (virgülle ayrılmış)</string>
+    <string name="feature_settings_dns_block_mode">Engellenen yanıt</string>
+    <string name="feature_settings_dns_cname">CNAME izleyicilerini açığa çıkar</string>
+    <string name="feature_settings_dns_block_dot_853">Uygulamaların doğrudan DNS-over-TLS bağlantısını engelle (bağlantı noktası 853)</string>
+    <string name="feature_settings_dns_save">Kaydet</string>
+    <string name="feature_settings_dns_saved">DNS ayarları kaydedildi</string>
 </resources>

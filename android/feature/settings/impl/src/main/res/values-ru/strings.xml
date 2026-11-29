@@ -170,4 +170,16 @@
     <string name="feature_settings_backup_exported">Настройки экспортированы</string>
     <string name="feature_settings_backup_imported">Настройки импортированы</string>
     <string name="feature_settings_backup_imported_skipped">Настройки импортированы (пропущено недоступных приложений: %1$d)</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">Вышестоящий DNS и блокировка</string>
+    <string name="feature_settings_dns_mode_system">Системный DNS</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">Имя хоста или HTTPS URL сервера</string>
+    <string name="feature_settings_dns_bootstrap_label">IP начальной загрузки (через запятую)</string>
+    <string name="feature_settings_dns_block_mode">Ответ при блокировке</string>
+    <string name="feature_settings_dns_cname">Раскрывать CNAME-трекеры</string>
+    <string name="feature_settings_dns_block_dot_853">Блокировать прямой DNS-over-TLS приложений (порт 853)</string>
+    <string name="feature_settings_dns_save">Сохранить</string>
+    <string name="feature_settings_dns_saved">Настройки DNS сохранены</string>
 </resources>

@@ -29,7 +29,7 @@ use crate::{android, mounts, rules, trust, watch};
 pub(super) struct Reconciler<'a> {
     ctx: &'a mitm::Ctx,
     paths: &'a Paths,
-    rules: CaptureRules,
+    pub(super) rules: CaptureRules,
     mounts: Arc<mounts::Mounts>,
     pub(super) starts: Option<watch::Starts>,
     pub(super) packages: std::io::Result<watch::Packages>,
@@ -147,8 +147,12 @@ impl<'a> Reconciler<'a> {
         count: usize,
         paused: usize,
     ) -> Result<()> {
+        let block_dot_853 = self.ctx.dns_config().block_dot_853;
         let applied = set_capture(&self.ctx.selection.apps, |uids| {
-            tokio::task::block_in_place(|| self.rules.set(uids, families, owners))
+            tokio::task::block_in_place(|| {
+                self.rules.set_block_dot_853(block_dot_853);
+                self.rules.set(uids, families, owners)
+            })
         });
         match &applied {
             Ok(()) if paused > 0 => eprintln!("filtering {count} apps, {paused} paused"),

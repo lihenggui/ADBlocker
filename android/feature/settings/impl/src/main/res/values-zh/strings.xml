@@ -164,4 +164,16 @@
     <string name="feature_settings_backup_exported">配置已导出</string>
     <string name="feature_settings_backup_imported">配置已导入</string>
     <string name="feature_settings_backup_imported_skipped">配置已导入（已跳过 %1$d 个不可用应用）</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">上游 DNS 与拦截</string>
+    <string name="feature_settings_dns_mode_system">系统 DNS</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">服务器主机名或 HTTPS 地址</string>
+    <string name="feature_settings_dns_bootstrap_label">引导 IP（逗号分隔）</string>
+    <string name="feature_settings_dns_block_mode">拦截响应方式</string>
+    <string name="feature_settings_dns_cname">反 CNAME 伪装追踪拦截</string>
+    <string name="feature_settings_dns_block_dot_853">拦截应用直连 DNS-over-TLS（853 端口）</string>
+    <string name="feature_settings_dns_save">保存</string>
+    <string name="feature_settings_dns_saved">DNS 设置已保存</string>
 </resources>

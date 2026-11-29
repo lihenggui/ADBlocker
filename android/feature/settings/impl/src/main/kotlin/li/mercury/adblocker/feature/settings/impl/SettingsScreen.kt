@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.ThemeMode
@@ -88,6 +89,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
         onExportLogs = { logs.launch("adblocker-log.txt") },
         onExportBackup = { backupExport.launch("adblocker-backup.json") },
         onImportBackup = { backupImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
+        onSaveDnsConfig = viewModel::saveDnsConfig,
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
         onForgetPin = viewModel::forgetPinned,
@@ -126,6 +128,7 @@ internal fun SettingsScreen(
     modifier: Modifier = Modifier,
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onSaveDnsConfig: (DnsConfig) -> Unit = {},
     onFilteringScope: (FilteringScope) -> Unit = {},
     onCosmetic: (Boolean) -> Unit = {},
     onForgetPin: (packageName: String, host: String?) -> Unit = { _, _ -> },
@@ -135,6 +138,7 @@ internal fun SettingsScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var choosingInterval by rememberSaveable { mutableStateOf(false) }
     var showingPinned by rememberSaveable { mutableStateOf(false) }
+    var showingDns by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val openCosmeticSecurity = { context.openLink(SECURITY_URL) }
     val data = state.userData
@@ -169,6 +173,7 @@ internal fun SettingsScreen(
             )
 
             AppListSettingsRows(service, data.showSystemApps, onFilteringScope, onShowSystemApps)
+            DnsSettingsSection(service.dnsConfig, service.busy) { showingDns = true }
 
             if (!usesVpn) {
                 RootHttpsRows(service, onUrlFiltering, onCosmetic, openCosmeticSecurity)
@@ -182,6 +187,9 @@ internal fun SettingsScreen(
     val pinned = service.pinned.valueOrNull
     if (showingPinned && !pinned.isNullOrEmpty()) {
         PinnedSheet(pinned, service.pinnedLabels, onForget = onForgetPin, onForgetAll = onForgetAllPins) { showingPinned = false }
+    }
+    if (showingDns) {
+        DnsSheet(service.dnsConfig, !data.capabilities.usesVpn, onSaveDnsConfig) { showingDns = false }
     }
 }
 
