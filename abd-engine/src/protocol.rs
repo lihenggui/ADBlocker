@@ -120,6 +120,10 @@ pub struct App {
     pub paused_until: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unavailable_reason: Option<AppEligibility>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub https_enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cosmetic_enabled: Option<bool>,
 }
 
 /// Kernel eligibility reported by the root app resolver.
@@ -248,11 +252,15 @@ pub fn app_levels(
     now: u64,
 ) -> Vec<App> {
     let pauses = Pauses::read(&paths.pauses(), now);
+    let policies = crate::app_policy::AppPolicies::load(&paths.app_policy());
     let mut apps: Vec<App> = selected
         .iter()
         .filter_map(|&token| {
             let identity = apps::Identity::parse(token)?;
-            let cannot = if identity
+            let policy = policies.get(token);
+            let cannot = if !policy.https {
+                Some("app_https_off")
+            } else if identity
                 .profile_serial
                 .is_some_and(|s| !trusted_profiles.contains(&s))
             {
@@ -269,6 +277,8 @@ pub fn app_levels(
                 },
                 paused_until: pauses.app(token),
                 unavailable_reason: None,
+                https_enabled: (!policy.https).then_some(false),
+                cosmetic_enabled: (!policy.cosmetic).then_some(false),
             })
         })
         .collect();
@@ -386,6 +396,15 @@ pub fn allow(paths: &Paths) -> Vec<String> {
         .hosts()
         .map(str::to_owned)
         .collect()
+}
+
+/// `abd https-exclusion list --json`.
+pub fn https_exclusions(paths: &Paths) -> Result<Vec<String>> {
+    Ok(
+        crate::exclusions::UserExclusions::try_load(&paths.https_exclusions())
+            .context("reading HTTPS exclusions")?
+            .list(),
+    )
 }
 
 #[cfg(test)]
@@ -1182,5 +1201,52 @@ mod tests {
         )
         .await;
         assert_eq!(out, sample("watch.jsonl").into_bytes());
+    }
+
+    #[test]
+    fn https_exclusions_json_and_per_app_policy_levels_match_contract() {
+        let (_dir, paths) = data();
+        crate::exclusions::UserExclusions::edit(&paths.https_exclusions(), "bank.example", true)
+            .unwrap();
+        crate::exclusions::UserExclusions::edit(
+            &paths.https_exclusions(),
+            "!override.example",
+            true,
+        )
+        .unwrap();
+        let expected: Value = serde_json::from_str(&sample("https-exclusions.json")).unwrap();
+        assert_eq!(value(https_exclusions(&paths).unwrap()), expected);
+
+        std::fs::write(paths.apps(), "com.example.bank\ncom.example.news\n").unwrap();
+        crate::app_policy::AppPolicies::set(
+            &paths.app_policy(),
+            "com.example.bank",
+            crate::app_policy::Key::Https,
+            false,
+        )
+        .unwrap();
+        crate::app_policy::AppPolicies::set(
+            &paths.app_policy(),
+            "com.example.news",
+            crate::app_policy::Key::Cosmetic,
+            false,
+        )
+        .unwrap();
+        let listed = apps(&paths, ON, None, &BTreeSet::new(), NOW);
+        let bank = listed
+            .iter()
+            .find(|a| a.package == "com.example.bank")
+            .unwrap();
+        assert_eq!(bank.effective.https.level, "hosts");
+        assert_eq!(bank.effective.https.reason, Some("app_https_off"));
+        assert_eq!(bank.https_enabled, Some(false));
+        assert_eq!(bank.cosmetic_enabled, None);
+        let news = listed
+            .iter()
+            .find(|a| a.package == "com.example.news")
+            .unwrap();
+        assert_eq!(news.effective.https.level, "full");
+        assert_eq!(news.https_enabled, None);
+        assert_eq!(news.cosmetic_enabled, Some(false));
     }
 }

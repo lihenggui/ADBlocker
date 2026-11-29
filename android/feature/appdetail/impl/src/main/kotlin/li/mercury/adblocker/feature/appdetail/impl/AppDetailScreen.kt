@@ -122,6 +122,8 @@ fun AppDetailScreen(
         state = state,
         onBack = onBack,
         onFilterChange = viewModel::setFiltered,
+        onHttpsChange = viewModel::setHttpsEnabled,
+        onCosmeticChange = viewModel::setCosmeticEnabled,
         onPause = viewModel::pause,
         onResume = viewModel::resume,
         onTogglePins = viewModel::togglePinned,
@@ -152,6 +154,8 @@ internal fun AppDetailScreen(
     modifier: Modifier = Modifier,
     onOpenHttps: () -> Unit = {},
     onOpenWorkHttps: () -> Unit = {},
+    onHttpsChange: (Boolean) -> Unit = {},
+    onCosmeticChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -192,7 +196,7 @@ internal fun AppDetailScreen(
                 state.loading -> LoadingIndicator()
                 state.failure != null -> FailureView(state.failure, onRetry)
                 state.entry == null -> Placeholder(AdbIcons.Apps, stringResource(R.string.feature_appdetail_not_installed))
-                else -> Details(state, state.entry, onFilterChange, onPause, onResume, onTogglePins, onForget, onOpenActivity, onOpenHttps, onOpenWorkHttps)
+                else -> Details(state, state.entry, onFilterChange, onHttpsChange, onCosmeticChange, onPause, onResume, onTogglePins, onForget, onOpenActivity, onOpenHttps, onOpenWorkHttps)
             }
         }
     }
@@ -203,6 +207,8 @@ private fun Details(
     state: AppDetailUiState,
     entry: AppEntry,
     onFilterChange: (Boolean) -> Unit,
+    onHttpsChange: (Boolean) -> Unit,
+    onCosmeticChange: (Boolean) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onTogglePins: () -> Unit,
@@ -253,6 +259,10 @@ private fun Details(
             RevealNotNull(workNote) { Note(AdbIcons.Info, it) }
             // Turning filtering on or off brings what limits it, or takes it away.
             RevealNotNull(levelNote(state, entry, onOpenHttps, onOpenWorkHttps)) { Note(it.icon, it.text, it.action, it.onAction) }
+            val filter = entry.filter
+            if (entry.isFiltered && filter != null) {
+                AppOverrides(filter, onHttpsChange, onCosmeticChange)
+            }
         }
         SectionHeader(stringResource(R.string.feature_appdetail_blocked))
         // The counts are read after the page: they fade in where the note was.
@@ -412,6 +422,8 @@ private fun levelNote(state: AppDetailUiState, entry: AppEntry, onOpenHttps: () 
         needsCertificate -> NoteContent(AdbIcons.Lock, R.string.feature_appdetail_level_needs_certificate, R.string.feature_appdetail_set_up_https, onOpenHttps)
 
         reason == LevelReason.UrlFilteringOff -> NoteContent(AdbIcons.Info, R.string.feature_appdetail_level_url_filtering_off)
+
+        reason == LevelReason.AppHttpsOff -> NoteContent(AdbIcons.Info, R.string.feature_appdetail_level_app_https_off)
 
         reason == LevelReason.ExclusionsPending -> NoteContent(AdbIcons.Info, R.string.feature_appdetail_exclusions_pending)
 

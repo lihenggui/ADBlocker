@@ -188,7 +188,7 @@ fn still_inspectable(ctx: &Ctx, peer: &Peer) -> Option<Reason> {
         ..
     } = peer;
     let exclusions = ctx.lists.exclusions.read().unwrap();
-    if !ctx.can_inspect_https(ctx.selection.url_filtering.load(Relaxed))
+    if !ctx.can_inspect_https(ctx.app_https_enabled(package))
         || !ctx.is_package(origin.uid, package)
     {
         Some(Reason::DomainOnly)

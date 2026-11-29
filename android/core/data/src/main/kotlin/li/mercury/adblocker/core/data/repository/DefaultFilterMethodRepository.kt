@@ -235,25 +235,38 @@ internal class DefaultFilterMethodRepository(
         carry(wanted.cosmetic, current.cosmetic, to::setCosmetic)
     }
 
+    private data class AppOverride(val https: Boolean, val cosmetic: Boolean)
+
     private data class Configuration(
         val apps: AppSelections,
         val lists: Map<String, Boolean>,
         val rules: String,
         val trusted: Set<String>,
+        val httpsExclusions: Set<String>,
+        val appOverrides: Map<String, AppOverride>,
         val https: HttpsPreferences,
     )
+
+    private suspend fun personalOverrides(client: AbdClient): Map<String, AppOverride> = client.apps()
+        .filter { it.profileSerial == null && SavedAppKey(it.appKey).isTransferablePersonalPackage }
+        .associate { it.appKey to AppOverride(it.httpsEnabled, it.cosmeticEnabled) }
+        .filterValues { !it.https || !it.cosmetic }
 
     private suspend fun configuration(client: AbdClient) = Configuration(
         apps = client.appSelections(),
         lists = client.lists().associate { it.url to it.enabled },
         rules = client.userRules(),
         trusted = client.allowList().toSet(),
+        httpsExclusions = client.httpsExclusions().toSet(),
+        appOverrides = personalOverrides(client),
         https = client.status().httpsPreferences(),
     )
 
     private suspend fun writeRootConfiguration(to: AbdClient, wanted: Configuration, had: Configuration) {
         // The new apps are joined only after their filtering settings are ready.
         carryHttps(to, wanted.https, had.https) { it() }
+        carryHttpsExclusions(to, wanted.httpsExclusions, had.httpsExclusions)
+        carryAppOverrides(to, wanted.appOverrides, had.appOverrides)
         for (host in wanted.trusted - had.trusted) to.allow(host)
         for (url in wanted.lists.keys - had.lists.keys) to.addList(url)
         for ((url, enabled) in wanted.lists) {
@@ -262,6 +275,25 @@ internal class DefaultFilterMethodRepository(
         if (wanted.rules != had.rules) to.setUserRules(wanted.rules)
         for (url in had.lists.keys - wanted.lists.keys) to.removeList(url)
         for (host in had.trusted - wanted.trusted) to.disallow(host)
+    }
+
+    private suspend fun carryHttpsExclusions(to: AbdClient, wanted: Set<String>, had: Set<String>) {
+        // Add exclusions before removing old entries so a host is never briefly exposed.
+        for (entry in wanted - had) to.addHttpsExclusion(entry)
+        for (entry in had - wanted) {
+            val opposite = if (entry.startsWith('!')) entry.substring(1) else "!$entry"
+            if (opposite !in wanted) to.removeHttpsExclusion(entry)
+        }
+    }
+
+    private suspend fun carryAppOverrides(to: AbdClient, wanted: Map<String, AppOverride>, had: Map<String, AppOverride>) {
+        val keys = wanted.keys + had.keys
+        for (app in keys) {
+            val w = wanted[app] ?: AppOverride(https = true, cosmetic = true)
+            val h = had[app] ?: AppOverride(https = true, cosmetic = true)
+            if (w.https != h.https) to.setAppHttps(app, w.https)
+            if (w.cosmetic != h.cosmetic) to.setAppCosmetic(app, w.cosmetic)
+        }
     }
 
     // Only personal selections take part in a method handoff. The module
@@ -386,12 +418,15 @@ internal class DefaultFilterMethodRepository(
         val lists: List<FilterList>?,
         val rules: String?,
         val trusted: List<String>?,
+        val httpsExclusions: Set<String>?,
+        val appOverrides: Map<String, AppOverride>?,
         val https: HttpsPreferences,
     ) {
         val personal = apps.chosen.filter { SavedAppKey(it).isTransferablePersonalPackage }
         val hasChoices: Boolean
             get() = personal.isNotEmpty() || apps.excluded.isNotEmpty() || apps.scope == FilteringScope.All ||
-                !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
+                !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || !httpsExclusions.isNullOrEmpty() ||
+                !appOverrides.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
                 lists.orEmpty().any { !it.enabled || !FilterCatalog.canBeDefault(it.url) }
     }
 
@@ -410,6 +445,8 @@ internal class DefaultFilterMethodRepository(
             lists = suspendRunCatching { from.lists() }.getOrNull(),
             rules = suspendRunCatching { from.userRules() }.getOrNull(),
             trusted = suspendRunCatching { from.allowList() }.getOrNull(),
+            httpsExclusions = suspendRunCatching { from.httpsExclusions().toSet() }.getOrNull(),
+            appOverrides = suspendRunCatching { personalOverrides(from) }.getOrNull(),
             https = status.httpsPreferences(),
         )
     }
@@ -432,6 +469,16 @@ internal class DefaultFilterMethodRepository(
         val urlPart = VpnTransferPart.UrlFiltering
         carryHttps(to, carried.https, current.httpsPreferences(), onMissing = { written.failed += urlPart }) { write ->
             each(urlPart, write)
+        }
+        carried.httpsExclusions?.let { wanted ->
+            read(urlPart) { to.httpsExclusions().toSet() }?.let { had ->
+                each(urlPart) { carryHttpsExclusions(to, wanted, had) }
+            }
+        }
+        carried.appOverrides?.let { wanted ->
+            read(urlPart) { personalOverrides(to) }?.let { had ->
+                each(urlPart) { carryAppOverrides(to, wanted, had) }
+            }
         }
 
         val trustedPart = VpnTransferPart.TrustedSites

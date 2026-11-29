@@ -155,4 +155,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">Danh sách loại trừ HTTPS chưa sẵn sàng. Chỉ lọc theo tên miền.</string>
     <string name="feature_filters_exclusions_failed">Không cập nhật được một số danh sách loại trừ HTTPS. Vẫn dùng các bản đã lưu.</string>
+    <string name="feature_filters_https_exclusions">Loại trừ HTTPS</string>
+    <string name="feature_filters_https_exclusions_text">Kết nối đến các tên miền này vẫn được mã hóa nhưng vẫn áp dụng chặn tên miền. Thêm tiền tố ! để ghi đè loại trừ mặc định.</string>
+    <string name="feature_filters_add_https_exclusion">Thêm loại trừ HTTPS</string>
+    <string name="feature_filters_remove_https_exclusion">Xóa %1$s khỏi loại trừ HTTPS</string>
+    <string name="feature_filters_https_excluded">Đã cập nhật loại trừ HTTPS cho %1$s</string>
+    <string name="feature_filters_https_exclusions_unavailable">Loại trừ HTTPS không khả dụng với phiên bản dịch vụ lọc này.</string>
 </resources>

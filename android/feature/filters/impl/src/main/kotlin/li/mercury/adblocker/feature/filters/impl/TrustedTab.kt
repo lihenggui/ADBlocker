@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.LocalCompactWindow
 import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
@@ -45,7 +46,12 @@ import li.mercury.adblocker.core.ui.pageMargin
 import li.mercury.adblocker.core.ui.segmentedItems
 
 @Composable
-internal fun TrustedTab(state: FiltersUiState, actions: FiltersActions, onAdd: () -> Unit) {
+internal fun TrustedTab(
+    state: FiltersUiState,
+    actions: FiltersActions,
+    onAdd: () -> Unit,
+    onAddHttpsExclusion: () -> Unit = {},
+) {
     val margin = pageMargin(LocalCompactWindow.current)
     val motion = MaterialTheme.motionScheme
     LazyColumn(contentPadding = PaddingValues(start = margin, end = margin, top = 12.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
@@ -69,7 +75,63 @@ internal fun TrustedTab(state: FiltersUiState, actions: FiltersActions, onAdd: (
                 Text(stringResource(R.string.feature_filters_add_trusted))
             }
         }
+        item(key = "https-header") {
+            SectionHeader(
+                stringResource(R.string.feature_filters_https_exclusions),
+                Modifier.animatedRow(this, motion).padding(top = 16.dp),
+                trailing = state.httpsExclusions.valueOrNull?.size?.toString(),
+            )
+        }
+        item(key = "https-text") {
+            Text(
+                stringResource(R.string.feature_filters_https_exclusions_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.animatedRow(this, motion).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
+        when (val exclusions = state.httpsExclusions) {
+            is ReadState.Available -> {
+                segmentedItems(exclusions.value, key = { "https-$it" }) { index, count, entry ->
+                    HttpsExclusionRow(entry, index, count, actions.removeHttpsExclusion)
+                }
+                item(key = "add-https") {
+                    FilledTonalButton(onClick = onAddHttpsExclusion, modifier = Modifier.animatedRow(this, motion).padding(top = 16.dp)) {
+                        Icon(AdbIcons.Add, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.feature_filters_add_https_exclusion))
+                    }
+                }
+            }
+
+            is ReadState.Unavailable -> item(key = "https-unavailable") {
+                Text(
+                    stringResource(R.string.feature_filters_https_exclusions_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.animatedRow(this, motion).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+
+            ReadState.Pending -> Unit
+        }
     }
+}
+
+@Composable
+private fun HttpsExclusionRow(entry: String, index: Int, count: Int, onRemove: (String) -> Unit) {
+    SegmentedItem(
+        index = index,
+        count = count,
+        headline = entry,
+        headlineStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        leading = { Icon(AdbIcons.Lock, contentDescription = null, Modifier.size(20.dp)) },
+        trailing = {
+            IconButton(onClick = { onRemove(entry) }) {
+                Icon(AdbIcons.Delete, contentDescription = stringResource(R.string.feature_filters_remove_https_exclusion, isolateLtr(entry)))
+            }
+        },
+    )
 }
 
 /** Trusted hosts, in monospace as hosts are everywhere in the app. */

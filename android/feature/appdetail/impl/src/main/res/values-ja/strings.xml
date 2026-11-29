@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">ブロック件数を取得できません</string>
     <string name="feature_appdetail_pinned_checking">確認中…</string>
     <string name="feature_appdetail_pinned_unavailable">ドメインを読み取れませんでした</string>
+    <string name="feature_appdetail_filtering_options">フィルタリング設定</string>
+    <string name="feature_appdetail_https_filtering">HTTPS フィルタリング</string>
+    <string name="feature_appdetail_https_filtering_text">対象の HTTPS 通信を復号して URL フィルタリングを適用します</string>
+    <string name="feature_appdetail_cosmetic">ページ要素を非表示</string>
+    <string name="feature_appdetail_cosmetic_text">復号されたページに要素非表示ルールとスクリプトレットを適用します</string>
+    <string name="feature_appdetail_level_app_https_off">このアプリの HTTPS フィルタリングはオフです。ドメイン単位のみブロックされます。</string>
 </resources>

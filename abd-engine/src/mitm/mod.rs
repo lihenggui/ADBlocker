@@ -41,9 +41,10 @@ use anyhow::{Context as _, Result};
 use tokio::net::TcpStream;
 
 use crate::allow::Allow;
+use crate::app_policy::AppPolicies;
 use crate::apps::{PER_USER_RANGE, PERSONAL_APP_UIDS};
 use crate::clienthello::{self, Hello, Peeked};
-use crate::exclusions::Exclusions;
+use crate::exclusions::{Exclusions, UserExclusions};
 use crate::filter::{AddressDecision, AppFilters, Filters};
 use crate::limits::{self, Limits};
 use crate::live::Hub;
@@ -179,6 +180,8 @@ pub struct Selection {
     pub https_inspection_available: AtomicBool,
     /// Whether what the lists name is hidden on decrypted pages (`cosmetic.rs`).
     pub cosmetic: AtomicBool,
+    /// Per-app HTTPS and cosmetic filtering overrides.
+    pub app_policies: RwLock<Arc<AppPolicies>>,
 }
 
 impl Selection {
@@ -355,8 +358,45 @@ impl Ctx {
             Settings::try_read(&paths.settings(), Settings::UNSAID).context("reading settings")?;
         let pauses = Pauses::load(&paths.pauses(), now).context("reading pauses")?;
         let allow = Allow::try_load(&paths.allow()).context("reading trusted sites")?;
+        let app_policies =
+            AppPolicies::try_load(&paths.app_policy()).context("reading app policies")?;
+        let user_exclusions = UserExclusions::try_load(&paths.https_exclusions())
+            .context("reading HTTPS exclusions")?;
         *self.lists.allow.write().unwrap() = Arc::new(allow);
+        *self.selection.app_policies.write().unwrap() = Arc::new(app_policies);
+        if !self
+            .lists
+            .exclusions
+            .read()
+            .unwrap()
+            .user_eq(&user_exclusions)
+        {
+            let mut exclusions = self.lists.exclusions.write().unwrap();
+            if !exclusions.user_eq(&user_exclusions) {
+                *exclusions = Arc::new(exclusions.with_user(user_exclusions));
+            }
+        }
         Ok((settings, pauses))
+    }
+
+    pub fn app_https_enabled(&self, package: &str) -> bool {
+        self.selection.url_filtering.load(Relaxed)
+            && self
+                .selection
+                .app_policies
+                .read()
+                .unwrap()
+                .https_enabled(package)
+    }
+
+    pub fn app_cosmetic_enabled(&self, package: &str) -> bool {
+        self.selection.cosmetic.load(Relaxed)
+            && self
+                .selection
+                .app_policies
+                .read()
+                .unwrap()
+                .cosmetic_enabled(package)
     }
 
     pub fn publish_selection(
@@ -580,7 +620,7 @@ pub async fn conduct(ctx: Arc<Ctx>, app: TcpStream, origin: Origin) -> Result<()
         }
         AddressDecision::NoMatch => {}
     }
-    let url_filtering = ctx.selection.url_filtering.load(Relaxed);
+    let app_https = ctx.app_https_enabled(&package);
     // Port 80 can also carry TLS or another protocol. Classify the
     // connection without consuming it, and leave opaque streams alone.
     let first = if origin.dst.port() == 80 {
@@ -602,7 +642,7 @@ pub async fn conduct(ctx: Arc<Ctx>, app: TcpStream, origin: Origin) -> Result<()
     // be taken for pinned. An app whose hosts only are judged is never
     // decrypted, and so never asked.
     let opaque = first.as_ref().is_some_and(|p| !matches!(p, Peeked::Tls(_)));
-    let trusting = if !ctx.can_inspect_https(url_filtering) || !exclusions_ready || opaque {
+    let trusting = if !ctx.can_inspect_https(app_https) || !exclusions_ready || opaque {
         Trusting::No
     } else {
         (ctx.hooks.trusted)(origin.uid).await
@@ -619,7 +659,7 @@ pub async fn conduct(ctx: Arc<Ctx>, app: TcpStream, origin: Origin) -> Result<()
             return splice(&ctx, app, origin).await;
         }
     };
-    inspect_tls(ctx, app, origin, package, trusting, hello, url_filtering).await
+    inspect_tls(ctx, app, origin, package, trusting, hello, app_https).await
 }
 
 async fn inspect_tls(

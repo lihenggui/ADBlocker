@@ -13,7 +13,6 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering::Relaxed;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full};
@@ -46,7 +45,7 @@ impl MatchedRequest<'_> {
                 kind,
                 RequestKind::Assumed | RequestKind::Known("document" | "subdocument")
             )
-            && self.shared.ctx.selection.cosmetic.load(Relaxed)
+            && self.shared.ctx.app_cosmetic_enabled(&self.shared.package)
         {
             plan.body.html = filters.html_rules(
                 self.host,
@@ -107,7 +106,7 @@ pub(super) fn hiding_for(
     let whole_page = matches!(kind, "document" | "subdocument")
         && req.method() == hyper::Method::GET
         && permits_body_rewrite(req);
-    (shared.https.is_some() && whole_page && shared.ctx.selection.cosmetic.load(Relaxed))
+    (shared.https.is_some() && whole_page && shared.ctx.app_cosmetic_enabled(&shared.package))
         .then(|| filters.hiding(url))
         .filter(|hiding| hiding.any())
 }

@@ -77,6 +77,24 @@ pub(super) fn run(
             Pauses::change(&paths.pauses(), clock::now(), |p| p.resume_app(name))?;
             changed(host)
         }
+        ["app", "https", name, state @ ("on" | "off")] => {
+            crate::app_policy::AppPolicies::set(
+                &paths.app_policy(),
+                name,
+                crate::app_policy::Key::Https,
+                *state == "on",
+            )?;
+            changed(host)
+        }
+        ["app", "cosmetic", name, state @ ("on" | "off")] => {
+            crate::app_policy::AppPolicies::set(
+                &paths.app_policy(),
+                name,
+                crate::app_policy::Key::Cosmetic,
+                *state == "on",
+            )?;
+            changed(host)
+        }
         _ => unknown(args),
     }
 }

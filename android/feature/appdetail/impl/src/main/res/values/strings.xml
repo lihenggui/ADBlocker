@@ -73,4 +73,10 @@
     <string name="feature_appdetail_counts_unavailable">Block counts unavailable</string>
     <string name="feature_appdetail_pinned_checking">Checking…</string>
     <string name="feature_appdetail_pinned_unavailable">Couldn’t read domains</string>
+    <string name="feature_appdetail_filtering_options">Filtering options</string>
+    <string name="feature_appdetail_https_filtering">HTTPS filtering</string>
+    <string name="feature_appdetail_https_filtering_text">Decrypt eligible HTTPS traffic to filter URLs</string>
+    <string name="feature_appdetail_cosmetic">Hide page elements</string>
+    <string name="feature_appdetail_cosmetic_text">Apply cosmetic rules and scriptlets on decrypted pages</string>
+    <string name="feature_appdetail_level_app_https_off">HTTPS filtering is off for this app. Only whole domains are blocked.</string>
 </resources>

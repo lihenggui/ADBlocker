@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">無法取得封鎖次數</string>
     <string name="feature_appdetail_pinned_checking">正在檢查…</string>
     <string name="feature_appdetail_pinned_unavailable">無法讀取網域</string>
+    <string name="feature_appdetail_filtering_options">過濾選項</string>
+    <string name="feature_appdetail_https_filtering">HTTPS 過濾</string>
+    <string name="feature_appdetail_https_filtering_text">解密符合條件的 HTTPS 流量以依網址過濾</string>
+    <string name="feature_appdetail_cosmetic">隱藏網頁元素</string>
+    <string name="feature_appdetail_cosmetic_text">在已解密頁面套用元素隱藏規則與腳本片段</string>
+    <string name="feature_appdetail_level_app_https_off">此應用程式的 HTTPS 過濾已關閉，僅依網域封鎖。</string>
 </resources>

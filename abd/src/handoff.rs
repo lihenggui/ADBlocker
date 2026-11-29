@@ -26,7 +26,7 @@ use anyhow::{Result, bail, ensure};
 use crate::paths::Paths;
 
 const CHECKPOINT: &str = "handoff";
-const FORMAT: &[u8] = b"abd handoff 3\n";
+const FORMAT: &[u8] = b"abd handoff 4\n";
 const TOKEN_LEN: usize = 36;
 const MISSING: u32 = u32::MAX;
 
@@ -106,6 +106,11 @@ fn save(paths: &Paths, file: &mut File, token: &[u8]) -> Result<()> {
         (paths.allow(), allow::MAX_FILE),
         (paths.settings(), settings::MAX_SIZE),
         (paths.apps(), abd_engine::apps::MAX_FILE),
+        (paths.app_policy(), abd_engine::app_policy::MAX_FILE),
+        (
+            paths.https_exclusions(),
+            abd_engine::exclusions::MAX_USER_FILE,
+        ),
     ] {
         match files::read_bytes(&path, limit) {
             Ok(bytes) => {
@@ -141,6 +146,8 @@ fn restore(paths: &Paths, file: &mut File, lock: &files::Lock) -> Result<()> {
     let allow = load_entry(file, allow::MAX_FILE)?;
     let settings = load_entry(file, settings::MAX_SIZE)?;
     let apps = load_entry(file, abd_engine::apps::MAX_FILE)?;
+    let app_policy = load_entry(file, abd_engine::app_policy::MAX_FILE)?;
+    let https_exclusions = load_entry(file, abd_engine::exclusions::MAX_USER_FILE)?;
     ensure!(file.read(&mut [0])? == 0, "invalid root handoff checkpoint");
 
     for (path, bytes) in [
@@ -148,6 +155,8 @@ fn restore(paths: &Paths, file: &mut File, lock: &files::Lock) -> Result<()> {
         (paths.user_rules(), rules.as_deref()),
         (paths.allow(), allow.as_deref()),
         (paths.apps(), apps.as_deref()),
+        (paths.app_policy(), app_policy.as_deref()),
+        (paths.https_exclusions(), https_exclusions.as_deref()),
         (paths.settings(), settings.as_deref()),
     ] {
         if let Some(bytes) = bytes {

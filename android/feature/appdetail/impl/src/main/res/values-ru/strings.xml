@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">Число блокировок недоступно</string>
     <string name="feature_appdetail_pinned_checking">Проверка…</string>
     <string name="feature_appdetail_pinned_unavailable">Не удалось прочитать список доменов</string>
+    <string name="feature_appdetail_filtering_options">Параметры фильтрации</string>
+    <string name="feature_appdetail_https_filtering">Фильтрация HTTPS</string>
+    <string name="feature_appdetail_https_filtering_text">Расшифровывать подходящий HTTPS-трафик для фильтрации по URL</string>
+    <string name="feature_appdetail_cosmetic">Скрытие элементов страниц</string>
+    <string name="feature_appdetail_cosmetic_text">Применять косметические правила и скриптлеты на расшифрованных страницах</string>
+    <string name="feature_appdetail_level_app_https_off">Фильтрация HTTPS для этого приложения отключена. Блокируются только домены целиком.</string>
 </resources>

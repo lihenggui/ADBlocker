@@ -155,4 +155,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">Pengecualian HTTPS belum siap. Penyaringan hanya berdasarkan domain.</string>
     <string name="feature_filters_exclusions_failed">Beberapa daftar pengecualian HTTPS tidak dapat diperbarui. Salinan yang tersimpan masih digunakan.</string>
+    <string name="feature_filters_https_exclusions">Pengecualian HTTPS</string>
+    <string name="feature_filters_https_exclusions_text">Koneksi ke domain ini tetap terenkripsi sementara pemblokiran domain tetap berlaku. Awali dengan ! untuk menimpa pengecualian bawaan.</string>
+    <string name="feature_filters_add_https_exclusion">Tambah pengecualian HTTPS</string>
+    <string name="feature_filters_remove_https_exclusion">Hapus %1$s dari pengecualian HTTPS</string>
+    <string name="feature_filters_https_excluded">Pengecualian HTTPS diperbarui untuk %1$s</string>
+    <string name="feature_filters_https_exclusions_unavailable">Pengecualian HTTPS tidak tersedia pada versi layanan penyaringan ini.</string>
 </resources>

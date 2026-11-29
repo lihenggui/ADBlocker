@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">Jumlah pemblokiran tidak tersedia</string>
     <string name="feature_appdetail_pinned_checking">Memeriksa…</string>
     <string name="feature_appdetail_pinned_unavailable">Tidak dapat membaca domain</string>
+    <string name="feature_appdetail_filtering_options">Opsi penyaringan</string>
+    <string name="feature_appdetail_https_filtering">Penyaringan HTTPS</string>
+    <string name="feature_appdetail_https_filtering_text">Dekripsi lalu lintas HTTPS yang memenuhi syarat untuk menyaring URL</string>
+    <string name="feature_appdetail_cosmetic">Sembunyikan elemen halaman</string>
+    <string name="feature_appdetail_cosmetic_text">Terapkan aturan kosmetik dan scriptlet pada halaman yang didekripsi</string>
+    <string name="feature_appdetail_level_app_https_off">Penyaringan HTTPS nonaktif untuk aplikasi ini. Hanya seluruh domain yang diblokir.</string>
 </resources>

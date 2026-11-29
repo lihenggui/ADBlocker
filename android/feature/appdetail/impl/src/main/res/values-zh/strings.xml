@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">拦截数不可用</string>
     <string name="feature_appdetail_pinned_checking">正在检查…</string>
     <string name="feature_appdetail_pinned_unavailable">无法读取域名</string>
+    <string name="feature_appdetail_filtering_options">过滤选项</string>
+    <string name="feature_appdetail_https_filtering">HTTPS 过滤</string>
+    <string name="feature_appdetail_https_filtering_text">解密符合条件的 HTTPS 流量以按网址过滤</string>
+    <string name="feature_appdetail_cosmetic">隐藏页面元素</string>
+    <string name="feature_appdetail_cosmetic_text">在已解密页面应用元素隐藏规则与脚本片段</string>
+    <string name="feature_appdetail_level_app_https_off">此应用的 HTTPS 过滤已关闭，仅按域名拦截。</string>
 </resources>
