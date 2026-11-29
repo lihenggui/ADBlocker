@@ -350,6 +350,7 @@ async fn rig(setup: Setup) -> Rig {
             https_inspection_available: AtomicBool::new(true),
             cosmetic: AtomicBool::new(settings.cosmetic),
             app_policies: RwLock::default(),
+            dns: RwLock::default(),
         },
         services: Services {
             tls,

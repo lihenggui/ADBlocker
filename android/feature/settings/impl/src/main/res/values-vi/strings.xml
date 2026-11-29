@@ -164,4 +164,16 @@
     <string name="feature_settings_backup_exported">Đã xuất cài đặt</string>
     <string name="feature_settings_backup_imported">Đã nhập cài đặt</string>
     <string name="feature_settings_backup_imported_skipped">Đã nhập cài đặt (đã bỏ qua %1$d ứng dụng không khả dụng)</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">DNS thượng nguồn &amp; chặn</string>
+    <string name="feature_settings_dns_mode_system">DNS hệ thống</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">Tên máy chủ hoặc URL HTTPS</string>
+    <string name="feature_settings_dns_bootstrap_label">IP khởi động (ngăn cách bằng dấu phẩy)</string>
+    <string name="feature_settings_dns_block_mode">Phản hồi bị chặn</string>
+    <string name="feature_settings_dns_cname">Bóc tách trình theo dõi CNAME</string>
+    <string name="feature_settings_dns_block_dot_853">Chặn DNS-over-TLS trực tiếp của ứng dụng (cổng 853)</string>
+    <string name="feature_settings_dns_save">Lưu</string>
+    <string name="feature_settings_dns_saved">Đã lưu cài đặt DNS</string>
 </resources>

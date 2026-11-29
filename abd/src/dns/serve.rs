@@ -53,11 +53,24 @@ const STREAM_TIME: Duration = Duration::from_secs(60);
 /// Datagrams from the server that answer something else, before giving up.
 const MAX_STRAYS: usize = 8;
 
+/// Future resolving an upstream encrypted DNS query (DoT/DoH).
+pub(super) type EncryptedReply = Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send>>;
+
 /// What serving a lookup needs from the system: the engine's judgement,
 /// and the kernel's sockets and answers. The tests have one of their own.
 pub(super) trait Host: Send + Sync + 'static {
     /// The answer to `query` of the app of `uid` if the rules block it.
     fn blocked(&self, uid: u32, query: &[u8]) -> Option<Vec<u8>>;
+    /// Inspects an upstream DNS reply for CNAME cloaking; returns a synthesized
+    /// block response if a CNAME target is blocked for `uid`.
+    fn filter_reply(&self, _uid: u32, _query: &[u8], _reply: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    /// Resolves `query` over configured DoT/DoH when encrypted upstream DNS is
+    /// enabled, returning `None` in system-DNS mode.
+    fn encrypted_query(&self, _origin: Origin, _query: &[u8]) -> Option<EncryptedReply> {
+        None
+    }
     /// The UID and fwmark of the UDP socket at `client` sending to `server`.
     fn udp_owner(&self, client: SocketAddr, server: SocketAddr) -> Option<(u32, Option<u32>)>;
     fn tcp_owner(&self, client: SocketAddr, server: SocketAddr) -> Option<u32>;
@@ -199,15 +212,37 @@ pub(super) async fn datagram(
     };
     let answer = match host.blocked(uid, &query) {
         Some(answer) => answer,
-        None => match forward(&*host, &origin, &query).await {
-            Ok(answer) => answer,
-            Err(error) => {
-                if host.verbose() {
-                    eprintln!("dns     {uid} {server}: {error}");
+        None => {
+            let (upstream, from_encrypted) = match host.encrypted_query(origin, &query) {
+                Some(fut) => match fut.await {
+                    Some(answer) => (answer, true),
+                    None => match dns::servfail(&query) {
+                        Some(sf) => (sf, false),
+                        None => return,
+                    },
+                },
+                None => match forward(&*host, &origin, &query).await {
+                    Ok(answer) => (answer, false),
+                    Err(error) => {
+                        if host.verbose() {
+                            eprintln!("dns     {uid} {server}: {error}");
+                        }
+                        return;
+                    }
+                },
+            };
+            let filtered = host
+                .filter_reply(uid, &query, &upstream)
+                .unwrap_or(upstream);
+            if from_encrypted && filtered.len() > dns::edns_udp_size(&query) {
+                match dns::Question::parse(&query, false) {
+                    Some(q) => q.local_answer(0, true),
+                    None => filtered,
                 }
-                return;
+            } else {
+                filtered
             }
-        },
+        }
     };
     match host.reply(server, client, &answer) {
         Ok(()) => {}
@@ -278,9 +313,20 @@ async fn converse(host: &dyn Host, origin: &Origin, mut app: TcpStream) -> io::R
         }
         let answer = match host.blocked(origin.uid(), &query) {
             Some(answer) => answer,
-            None => timeout(UPSTREAM_TIME, ask(host, origin, &mut server, &query))
-                .await
-                .map_err(|_| io::ErrorKind::TimedOut)??,
+            None => {
+                let upstream = match host.encrypted_query(*origin, &query) {
+                    Some(fut) => match fut.await {
+                        Some(answer) => answer,
+                        None => dns::servfail(&query)
+                            .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut))?,
+                    },
+                    None => timeout(UPSTREAM_TIME, ask(host, origin, &mut server, &query))
+                        .await
+                        .map_err(|_| io::ErrorKind::TimedOut)??,
+                };
+                host.filter_reply(origin.uid(), &query, &upstream)
+                    .unwrap_or(upstream)
+            }
         };
         timeout(UPSTREAM_TIME, dns::write_frame(&mut app, &answer))
             .await

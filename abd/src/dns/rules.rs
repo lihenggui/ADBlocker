@@ -136,6 +136,10 @@ impl Rules {
         self.v6 = v6;
     }
 
+    pub(super) fn has_v6(&self) -> bool {
+        self.v6
+    }
+
     fn wanted(&self, uids: &BTreeSet<u32>, families: Families) -> BTreeSet<Rule> {
         let v6 = self.v6 && families == Families::DualStack;
         let ranges = uid_ranges(uids);

@@ -57,6 +57,7 @@ import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.DaemonStatus
+import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
@@ -104,6 +105,7 @@ data class ServiceInfo(
     /** Whether the app may show notifications: the VPN's, with its pause action. */
     val notificationsAllowed: Boolean = true,
     val pinnedLabels: Map<String, String> = emptyMap(),
+    val dnsConfig: DnsConfig = DnsConfig(),
 )
 
 data class SettingsUiState(
@@ -168,6 +170,7 @@ class SettingsViewModel @Inject constructor(
         val vpnAvailable = installation.module == ModuleState.NotInstalled && suspendRunCatching { vpn.engineAvailable() }.getOrDefault(false)
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
+        val dns = suspendRunCatching { daemon.dnsConfig() }.getOrDefault(service.value.dnsConfig)
         service.update {
             installation.applyTo(it).copy(
                 status = statusAfterRead(it.status, status, revision),
@@ -175,6 +178,7 @@ class SettingsViewModel @Inject constructor(
                 vpnAvailable = vpnAvailable,
                 pinned = pinned,
                 pinnedLabels = labels,
+                dnsConfig = dns,
             )
         }
     }
@@ -209,6 +213,7 @@ class SettingsViewModel @Inject constructor(
         val status = readSection { daemon.status() }
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
+        val dns = suspendRunCatching { daemon.dnsConfig() }.getOrDefault(service.value.dnsConfig)
         val installed = withContext(io) { https.certificateInstalled() }
         val notifications = platform.notificationsAllowed()
         // An installation left by a cancelled switch is removed from here.
@@ -218,6 +223,7 @@ class SettingsViewModel @Inject constructor(
             (installation?.applyTo(it) ?: it.copy(module = null, installedByApp = null, stagedInManager = false)).copy(
                 status = statusAfterRead(it.status, status, revision),
                 rootManager = rootManager,
+                dnsConfig = dns,
                 pinned = pinned,
                 certificateInstalled = installed,
                 notificationsAllowed = notifications,
@@ -464,6 +470,12 @@ class SettingsViewModel @Inject constructor(
     fun exportBackup(uri: Uri) = busy {
         diagnostics.exportBackup(uri)
         messages.show(UiMessage(R.string.feature_settings_backup_exported))
+    }
+
+    fun saveDnsConfig(config: DnsConfig) = busy {
+        daemon.setDnsConfig(config)
+        service.update { it.copy(dnsConfig = config) }
+        messages.show(UiMessage(R.string.feature_settings_dns_saved))
     }
 
     fun importBackup(uri: Uri) = busy {

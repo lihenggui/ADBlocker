@@ -18,6 +18,7 @@ package li.mercury.adblocker.core.data.repository
 
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.model.DaemonStatus
+import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
 import javax.inject.Inject
 
@@ -43,6 +44,11 @@ interface DaemonRepository {
 
     /** Discards events currently held in the in-memory activity buffer. */
     suspend fun clearActivityBuffer() {}
+
+    /** Upstream DNS and DNS blocking configuration. */
+    suspend fun dnsConfig(): DnsConfig = DnsConfig()
+
+    suspend fun setDnsConfig(config: DnsConfig) {}
 }
 
 internal class AbdDaemonRepository @Inject constructor(
@@ -60,6 +66,10 @@ internal class AbdDaemonRepository @Inject constructor(
     override suspend fun setActivityBuffer(on: Boolean) = changes.changing { abd.setActivityBuffer(on) }
 
     override suspend fun clearActivityBuffer() = abd.clearActivityBuffer()
+
+    override suspend fun dnsConfig(): DnsConfig = abd.dnsConfig()
+
+    override suspend fun setDnsConfig(config: DnsConfig) = changes.changing { abd.setDnsConfig(config) }
 
     override suspend fun pause(minutes: Int?) = changes.changing { abd.pause(minutes) }
 

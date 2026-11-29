@@ -24,6 +24,7 @@
 mod allow;
 mod app;
 mod backup;
+mod dns;
 mod https_exclusion;
 mod lists;
 mod pause;
@@ -197,11 +198,15 @@ pub(crate) fn run_with_defaults(
         ["app", ..] => app::run,
         ["pause" | "resume", ..] => pause::run,
         [
-            "scope" | crate::settings::URL_FILTERING | crate::settings::COSMETIC,
+            "scope"
+            | crate::settings::URL_FILTERING
+            | crate::settings::COSMETIC
+            | crate::settings::ACTIVITY_BUFFER,
             ..,
         ] => settings::run,
         ["allow", ..] => allow::run,
         ["backup", ..] => backup::run,
+        ["dns", ..] => dns::run,
         ["https-exclusion", ..] => https_exclusion::run,
         ["list" | "lists", ..] => lists::run,
         ["rules", ..] => rules::run,

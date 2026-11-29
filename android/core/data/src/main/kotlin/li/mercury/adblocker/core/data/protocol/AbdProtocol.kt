@@ -37,6 +37,9 @@ import li.mercury.adblocker.core.model.BackupImportSummary
 import li.mercury.adblocker.core.model.BlockedCount
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
+import li.mercury.adblocker.core.model.DnsBlockMode
+import li.mercury.adblocker.core.model.DnsConfig
+import li.mercury.adblocker.core.model.DnsMode
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilteredApp
@@ -483,4 +486,34 @@ private class BackupImportDto(
 fun parseBackupImport(text: String): BackupImportSummary = reading("backup import") {
     val dto = json.decodeFromString<BackupImportDto>(text)
     BackupImportSummary(dto.lists, dto.rules, dto.apps, dto.skippedApps)
+}
+
+@Serializable
+private class DnsConfigDto(
+    val mode: String = "system",
+    val server: String? = null,
+    val bootstrap: List<String> = emptyList(),
+    @SerialName("block_response") val blockResponse: String = "zero",
+    @SerialName("cname_uncloaking") val cnameUncloaking: Boolean = true,
+    @SerialName("block_dot_853") val blockDot853: Boolean = false,
+)
+
+fun parseDnsConfig(text: String): DnsConfig = reading("dns config") {
+    val dto = json.decodeFromString<DnsConfigDto>(text)
+    DnsConfig(
+        mode = when (dto.mode) {
+            "dot" -> DnsMode.Dot
+            "doh" -> DnsMode.Doh
+            else -> DnsMode.System
+        },
+        server = dto.server,
+        bootstrap = dto.bootstrap,
+        blockResponse = when (dto.blockResponse) {
+            "nxdomain" -> DnsBlockMode.Nxdomain
+            "refused" -> DnsBlockMode.Refused
+            else -> DnsBlockMode.Zero
+        },
+        cnameUncloaking = dto.cnameUncloaking,
+        blockDot853 = dto.blockDot853,
+    )
 }

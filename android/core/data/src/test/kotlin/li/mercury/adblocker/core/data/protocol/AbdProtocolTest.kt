@@ -490,4 +490,15 @@ class AbdProtocolTest {
         assertFalse("ads.example.com" in message, message)
         assertFalse("com.example.news" in message, message)
     }
+
+    @Test
+    fun dnsConfigParsesEncryptedUpstreamAndOptions() {
+        val cfg = parseDnsConfig(case("dns.json"))
+        assertEquals(li.mercury.adblocker.core.model.DnsMode.Doh, cfg.mode)
+        assertEquals("https://cloudflare-dns.com/dns-query", cfg.server)
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), cfg.bootstrap)
+        assertEquals(li.mercury.adblocker.core.model.DnsBlockMode.Nxdomain, cfg.blockResponse)
+        assertTrue(cfg.cnameUncloaking)
+        assertFalse(cfg.blockDot853)
+    }
 }

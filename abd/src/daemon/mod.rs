@@ -132,6 +132,7 @@ impl Daemon<'_> {
                 return ControlFlow::Break(Ok(()));
             }
             () = reconcile::due(&mut self.reconcile.pause_timer, &mut self.reconcile.apps_retry) => self.reconcile.reapply(v6),
+            () = self.reconcile.rules.dns_stopped() => self.reconcile.reapply(v6),
             uid = app_start(&mut self.reconcile.starts) => match uid {
                 Ok(uid) => self.reconcile.on_app_started(uid),
                 Err(error) => {

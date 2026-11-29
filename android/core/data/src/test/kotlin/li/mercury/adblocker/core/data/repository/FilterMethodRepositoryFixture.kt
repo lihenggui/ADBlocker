@@ -136,6 +136,10 @@ internal class FilterMethodRepositoryFixture {
 
                 line == "https-exclusion list --json" -> httpsExclusions.joinToString(",", "[", "]") { "\"$it\"" }
 
+                line == "dns --json" -> """{"mode":"system","server":null,"bootstrap":[],"block_response":"zero","cname_uncloaking":true,"block_dot_853":false}"""
+
+                args.take(2) == listOf("dns", "set") -> ""
+
                 line == "rules get" -> rules
 
                 line == "status --json" -> """{"running":$running,"paused":false,"url_filtering":$urlFiltering,"cosmetic":$cosmetic}"""

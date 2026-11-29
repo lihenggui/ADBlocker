@@ -93,6 +93,10 @@ impl Paths {
     pub fn settings(&self) -> PathBuf {
         self.0.join("settings")
     }
+    /// Upstream DNS and DNS blocking configuration.
+    pub fn dns(&self) -> PathBuf {
+        self.0.join("dns")
+    }
     /// What the running daemon says of itself, for `abd status`.
     pub fn state(&self) -> PathBuf {
         self.0.join("state")

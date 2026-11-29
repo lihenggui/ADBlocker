@@ -29,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use crate::allow::Allow;
 use crate::app_policy::{AppPolicies, AppPolicy};
 use crate::apps::{self, Identity};
+use crate::dns_config::DnsConfig;
 use crate::exclusions::UserExclusions;
 use crate::files;
 use crate::filter;
@@ -57,6 +58,8 @@ pub struct Backup {
     pub allow: Vec<String>,
     #[serde(default)]
     pub https_exclusions: Vec<String>,
+    #[serde(default)]
+    pub dns: DnsConfig,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -99,6 +102,7 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
     let allow = Allow::try_load(&paths.allow()).context("reading trusted sites")?;
     let https_exclusions =
         UserExclusions::try_load(&paths.https_exclusions()).context("reading HTTPS exclusions")?;
+    let dns = DnsConfig::try_load(&paths.dns()).context("reading DNS config")?;
 
     let mut chosen: Vec<String> = apps::named(&apps_text)
         .into_iter()
@@ -131,6 +135,7 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
         user_rules,
         allow: allow.hosts().map(str::to_owned).collect(),
         https_exclusions: https_exclusions.list(),
+        dns,
     })
 }
 
@@ -238,6 +243,7 @@ struct Prepared {
     user_rules: String,
     allow_text: String,
     https_exclusions_text: String,
+    dns_text: String,
     summary: ImportSummary,
 }
 
@@ -270,6 +276,7 @@ fn prepare(
     check_combined_budget(paths, &enabled_urls, backup.user_rules.len())?;
     let allow_text = Allow::format_checked(&backup.allow)?;
     let https_exclusions_text = UserExclusions::format_checked(&backup.https_exclusions)?;
+    let dns_text = backup.dns.format_checked()?;
     let settings_text = format_settings_text(paths, backup.settings);
     let apps_text = format_apps_text(&chosen, &excluded)?;
     let rule_count = backup
@@ -288,6 +295,7 @@ fn prepare(
         user_rules: backup.user_rules,
         allow_text,
         https_exclusions_text,
+        dns_text,
         summary: ImportSummary {
             lists: list_count,
             rules: rule_count,
@@ -489,6 +497,7 @@ fn build_writes(paths: &Paths, prepared: &Prepared) -> Result<Vec<(PathBuf, Vec<
             paths.https_exclusions(),
             prepared.https_exclusions_text.as_bytes().to_vec(),
         ),
+        (paths.dns(), prepared.dns_text.as_bytes().to_vec()),
         (
             paths.app_policy(),
             prepared.app_policy_text.as_bytes().to_vec(),
@@ -622,6 +631,7 @@ mod tests {
             user_rules: String::new(),
             allow: vec![],
             https_exclusions: vec![],
+            dns: DnsConfig::default(),
         };
         let json = serde_json::to_string(&doc).unwrap();
         let summary = import(&paths, &json, |apps| {
@@ -658,6 +668,7 @@ mod tests {
             user_rules: String::new(),
             allow: vec![],
             https_exclusions: vec![],
+            dns: DnsConfig::default(),
         };
         let json = serde_json::to_string(&doc).unwrap();
         assert!(import(&paths, &json, |_| bail!("pm unavailable")).is_err());
