@@ -162,7 +162,7 @@ internal class AbdListsRepository(
     }
 }
 
-private fun queryDisplayName(context: Context, uri: Uri): String? = context.contentResolver
+internal fun queryDisplayName(context: Context, uri: Uri): String? = context.contentResolver
     .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
     ?.use { cursor ->
         if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null

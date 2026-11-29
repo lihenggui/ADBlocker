@@ -29,6 +29,8 @@ pub(crate) struct PageException<'a> {
     pub(crate) content: bool,
     pub(crate) urlblock: bool,
     pub(crate) script: bool,
+    pub(crate) stealth: bool,
+    pub(crate) extension: bool,
     pub(crate) elements: Option<Elements>,
 }
 
@@ -36,8 +38,17 @@ impl<'a> PageException<'a> {
     pub(super) fn read(options: &Options<'a>) -> Option<Self> {
         let (mut document, mut content, mut urlblock) = (false, false, false);
         let (mut element, mut specific, mut generic) = (false, false, false);
-        let mut script = false;
+        let (mut script, mut stealth, mut extension) = (false, false, false);
         for token in options.tokens() {
+            if let Some(modifier) = lookup(token.raw_name)
+                && matches!(
+                    modifier.kind,
+                    ModifierKind::Page(PageModifier::Stealth | PageModifier::Extension)
+                )
+                && token.value.is_some()
+            {
+                return None;
+            }
             match page_modifier(token) {
                 Some(PageModifier::Document) => document = true,
                 Some(PageModifier::Content) => content = true,
@@ -46,6 +57,8 @@ impl<'a> PageException<'a> {
                 Some(PageModifier::Specific) => specific = true,
                 Some(PageModifier::Generic) => generic = true,
                 Some(PageModifier::Script) => script = true,
+                Some(PageModifier::Stealth) => stealth = true,
+                Some(PageModifier::Extension) => extension = true,
                 None => (),
             }
         }
@@ -57,21 +70,23 @@ impl<'a> PageException<'a> {
         } else {
             None
         };
-        (document || content || urlblock || elements.is_some() || script).then_some(Self {
-            pattern: options.pattern,
-            document,
-            content,
-            urlblock,
-            script,
-            elements,
-        })
+        (document || content || urlblock || elements.is_some() || script || stealth || extension)
+            .then_some(Self {
+                pattern: options.pattern,
+                document,
+                content,
+                urlblock,
+                script,
+                stealth,
+                extension,
+                elements,
+            })
     }
 
     pub(crate) fn project(&self, options: impl Iterator<Item = OptionToken<'a>>) -> String {
         let mut projected = format!("{}$document", self.pattern);
         for token in options {
-            // The bare extension flag targets separate userscripts.
-            if page_modifier(token).is_none() && !(self.script && token.raw == "extension") {
+            if page_modifier(token).is_none() {
                 projected.push(',');
                 projected.push_str(token.raw);
             }

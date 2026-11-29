@@ -292,10 +292,19 @@ mod tests {
                     @@||site.test^$jsinject,content\n\
                     @@||site.test^$jsinject,extension\n\
                     @@||site.test^$extension\n\
+                    @@||site.test^$stealth\n\
+                    @@||site.test^$extension=demo\n\
+                    @@||site.test^$stealth,stealth=dpi\n\
+                    ||site.test^$stealth,stealth=dpi\n\
                     site.test#%#window.fixture = '</script>';\n";
         assert_eq!(
             kinds(text),
-            [(6, IssueKind::Inapplicable), (7, IssueKind::Invalid)]
+            [
+                (8, IssueKind::Unsupported),
+                (9, IssueKind::Unsupported),
+                (10, IssueKind::Unsupported),
+                (11, IssueKind::Invalid)
+            ]
         );
     }
 

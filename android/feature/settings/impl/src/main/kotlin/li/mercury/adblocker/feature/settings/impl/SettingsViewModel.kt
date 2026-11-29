@@ -63,9 +63,11 @@ import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ReadState
+import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.model.UpdateInterval
 import li.mercury.adblocker.core.model.UserData
+import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.VpnStatus
 import li.mercury.adblocker.core.ui.MessageQueue
 import li.mercury.adblocker.core.ui.UiMessage
@@ -105,7 +107,9 @@ data class ServiceInfo(
     /** Whether the app may show notifications: the VPN's, with its pause action. */
     val notificationsAllowed: Boolean = true,
     val pinnedLabels: Map<String, String> = emptyMap(),
-    val dnsConfig: DnsConfig = DnsConfig(),
+    val dnsConfig: ReadState<DnsConfig> = ReadState.Pending,
+    val stealthConfig: ReadState<StealthConfig> = ReadState.Pending,
+    val userscripts: ReadState<List<UserscriptSummary>> = ReadState.Pending,
 )
 
 data class SettingsUiState(
@@ -170,7 +174,9 @@ class SettingsViewModel @Inject constructor(
         val vpnAvailable = installation.module == ModuleState.NotInstalled && suspendRunCatching { vpn.engineAvailable() }.getOrDefault(false)
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
-        val dns = suspendRunCatching { daemon.dnsConfig() }.getOrDefault(service.value.dnsConfig)
+        val dns = readSection { daemon.dnsConfig() }
+        val stealth = readSection { daemon.stealthConfig() }
+        val userscripts = readSection { daemon.userscripts() }
         service.update {
             installation.applyTo(it).copy(
                 status = statusAfterRead(it.status, status, revision),
@@ -179,6 +185,8 @@ class SettingsViewModel @Inject constructor(
                 pinned = pinned,
                 pinnedLabels = labels,
                 dnsConfig = dns,
+                stealthConfig = stealth,
+                userscripts = userscripts,
             )
         }
     }
@@ -213,7 +221,9 @@ class SettingsViewModel @Inject constructor(
         val status = readSection { daemon.status() }
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
-        val dns = suspendRunCatching { daemon.dnsConfig() }.getOrDefault(service.value.dnsConfig)
+        val dns = readSection { daemon.dnsConfig() }
+        val stealth = readSection { daemon.stealthConfig() }
+        val userscripts = readSection { daemon.userscripts() }
         val installed = withContext(io) { https.certificateInstalled() }
         val notifications = platform.notificationsAllowed()
         // An installation left by a cancelled switch is removed from here.
@@ -224,6 +234,8 @@ class SettingsViewModel @Inject constructor(
                 status = statusAfterRead(it.status, status, revision),
                 rootManager = rootManager,
                 dnsConfig = dns,
+                stealthConfig = stealth,
+                userscripts = userscripts,
                 pinned = pinned,
                 certificateInstalled = installed,
                 notificationsAllowed = notifications,
@@ -474,8 +486,28 @@ class SettingsViewModel @Inject constructor(
 
     fun saveDnsConfig(config: DnsConfig) = busy {
         daemon.setDnsConfig(config)
-        service.update { it.copy(dnsConfig = config) }
+        service.update { it.copy(dnsConfig = ReadState.Available(config)) }
         messages.show(UiMessage(R.string.feature_settings_dns_saved))
+    }
+
+    fun saveStealthConfig(config: StealthConfig) = busy {
+        daemon.setStealthConfig(config)
+        service.update { it.copy(stealthConfig = ReadState.Available(config)) }
+        messages.show(UiMessage(R.string.feature_settings_stealth_saved))
+    }
+
+    fun importUserscript(uri: Uri) = busy {
+        diagnostics.importUserscript(uri)
+        messages.show(UiMessage(R.string.feature_settings_userscripts_imported))
+    }
+
+    fun setUserscriptEnabled(id: String, enabled: Boolean) = busy {
+        daemon.setUserscriptEnabled(id, enabled)
+    }
+
+    fun removeUserscript(id: String) = busy {
+        daemon.removeUserscript(id)
+        messages.show(UiMessage(R.string.feature_settings_userscripts_removed))
     }
 
     fun importBackup(uri: Uri) = busy {

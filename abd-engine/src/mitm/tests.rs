@@ -50,6 +50,7 @@ mod hls;
 mod removeheader;
 mod removeparam;
 mod server_first;
+mod stealth_userscript;
 mod urltransform;
 
 const HOST: &str = "site.test";
@@ -351,6 +352,8 @@ async fn rig(setup: Setup) -> Rig {
             cosmetic: AtomicBool::new(settings.cosmetic),
             app_policies: RwLock::default(),
             dns: RwLock::default(),
+            stealth: RwLock::default(),
+            userscripts: RwLock::default(),
         },
         services: Services {
             tls,

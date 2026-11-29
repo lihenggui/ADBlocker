@@ -270,22 +270,36 @@ fn rewrite(
     bytes: &[u8],
     headers: &HeaderMap,
     header_charset: Option<&str>,
-    script: &str,
+    script: Option<&str>,
+    extra_scripts: &[String],
     css: Option<&str>,
-) -> Option<(HeaderMap, Vec<u8>)> {
+) -> Option<(HeaderMap, Vec<u8>, bool)> {
     let encoding = encoding(bytes, header_charset.or(head.charset.as_deref()))?;
-    if encoding.is_some_and(|e| !e.is_ascii_compatible())
-        || (encoding != Some(UTF_8) && !script.is_ascii())
-    {
+    if encoding.is_some_and(|e| !e.is_ascii_compatible()) {
         return None;
     }
-    let hash = source(script);
+    let compatible =
+        |code: &str| (encoding == Some(UTF_8) || code.is_ascii()) && safe_raw_text(code);
+    let builtin = script.filter(|code| compatible(code));
+    let extras: Vec<&str> = extra_scripts
+        .iter()
+        .map(String::as_str)
+        .filter(|code| compatible(code))
+        .collect();
+    if builtin.is_none() && extras.is_empty() {
+        return None;
+    }
     let mut changed = headers.clone();
-    rewrite_headers(&mut changed, &hash)?;
+    for code in builtin.into_iter().chain(extras.iter().copied()) {
+        let hash = source(code);
+        rewrite_headers(&mut changed, &hash)?;
+    }
     let mut replaced = bytes[..head.at].to_vec();
-    replaced.extend_from_slice(b"<script>");
-    replaced.extend_from_slice(script.as_bytes());
-    replaced.extend_from_slice(b"</script>");
+    for code in builtin.into_iter().chain(extras.iter().copied()) {
+        replaced.extend_from_slice(b"<script>");
+        replaced.extend_from_slice(code.as_bytes());
+        replaced.extend_from_slice(b"</script>");
+    }
     if let Some(css) = css {
         replaced.extend_from_slice(b"<style>");
         replaced.extend_from_slice(css.as_bytes());
@@ -294,13 +308,13 @@ fn rewrite(
     // Meta policies govern content encountered after their tags. The
     // injection point is before every meta tag that the parser can accept.
     replaced.extend_from_slice(&bytes[head.at..]);
-    Some((changed, replaced))
+    Some((changed, replaced, !extras.is_empty()))
 }
 
 /// Replay the consumed prefix and at most one buffered frame before the
 /// untouched stream. A slow, incomplete or ambiguous head gets CSS only.
 pub(crate) enum Preparation {
-    Injected,
+    Injected { userscripts: bool },
     CssOnly,
     NoHead,
 }
@@ -318,10 +332,23 @@ impl<B: Body<Data = Bytes> + Unpin> Prefix<B> {
         }
     }
 
+    #[cfg(test)]
     pub(crate) async fn prepare(
         &mut self,
         headers: &mut HeaderMap,
         script: &str,
+        css: Option<&str>,
+        rewriting: bool,
+    ) -> Preparation {
+        self.prepare_all(headers, Some(script), &[], css, rewriting)
+            .await
+    }
+
+    pub(crate) async fn prepare_all(
+        &mut self,
+        headers: &mut HeaderMap,
+        script: Option<&str>,
+        extra_scripts: &[String],
         css: Option<&str>,
         rewriting: bool,
     ) -> Preparation {
@@ -376,12 +403,20 @@ impl<B: Body<Data = Bytes> + Unpin> Prefix<B> {
             Place::More if held.len() >= MAX_HELD => Preparation::NoHead,
             _ => Preparation::CssOnly,
         };
-        if let Some((changed, bytes)) =
-            head.and_then(|head| rewrite(head, &held, headers, header_charset, script, css))
-        {
+        if let Some((changed, bytes, userscripts)) = head.and_then(|head| {
+            rewrite(
+                head,
+                &held,
+                headers,
+                header_charset,
+                script,
+                extra_scripts,
+                css,
+            )
+        }) {
             *headers = changed;
             held = bytes;
-            result = Preparation::Injected;
+            result = Preparation::Injected { userscripts };
         }
         if !held.is_empty() {
             self.frames.push_front(Ok(Frame::data(Bytes::from(held))));
@@ -434,7 +469,7 @@ mod tests {
         assert!(matches!(
             body.prepare(&mut headers, script, Some("div{}"), false)
                 .await,
-            Preparation::Injected
+            Preparation::Injected { .. }
         ));
         let hash = source(script);
         assert_eq!(
@@ -497,7 +532,7 @@ mod tests {
         let script = "window.fixture = 42;";
         assert!(matches!(
             body.prepare(&mut headers, script, None, false).await,
-            Preparation::Injected
+            Preparation::Injected { .. }
         ));
         assert_eq!(
             body.collect().await.unwrap().to_bytes(),
@@ -526,7 +561,7 @@ mod tests {
             let script = "window.fixture = 42;";
             assert!(matches!(
                 body.prepare(&mut headers, script, None, false).await,
-                Preparation::Injected
+                Preparation::Injected { .. }
             ));
             assert_eq!(
                 body.collect().await.unwrap().to_bytes(),

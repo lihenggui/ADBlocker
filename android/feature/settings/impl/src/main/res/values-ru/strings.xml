@@ -182,4 +182,23 @@
     <string name="feature_settings_dns_block_dot_853">Блокировать прямой DNS-over-TLS приложений (порт 853)</string>
     <string name="feature_settings_dns_save">Сохранить</string>
     <string name="feature_settings_dns_saved">Настройки DNS сохранены</string>
+    <string name="feature_settings_privacy_section">Приватность и скрипты</string>
+    <string name="feature_settings_stealth_title">Антитрекинг</string>
+    <string name="feature_settings_stealth_off">Выкл.</string>
+    <string name="feature_settings_stealth_active">Активно: %1$d</string>
+    <string name="feature_settings_stealth_summary">Дополнительная защита от HTTP-трекинга для фильтруемого трафика без исключений.</string>
+    <string name="feature_settings_stealth_hide_referer">Скрывать Referer от сторонних сайтов</string>
+    <string name="feature_settings_stealth_strip_params">Удалять параметры отслеживания из URL</string>
+    <string name="feature_settings_stealth_strip_client_data">Удалять заголовок X-Client-Data</string>
+    <string name="feature_settings_stealth_send_gpc">Отправлять Sec-GPC и DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Блокировать сторонние cookie</string>
+    <string name="feature_settings_stealth_saved">Настройки антитрекинга сохранены</string>
+    <string name="feature_settings_userscripts_title">Пользовательские скрипты</string>
+    <string name="feature_settings_userscripts_summary">Локальные скрипты .user.js для подходящих HTTPS-страниц при включённом скрытии элементов. Привилегированные кросс-доменные права отклоняются.</string>
+    <string name="feature_settings_userscripts_empty">Скрипты не установлены</string>
+    <string name="feature_settings_userscripts_count">Включено %1$d из %2$d</string>
+    <string name="feature_settings_userscripts_import">Импортировать файл .user.js</string>
+    <string name="feature_settings_userscripts_remove">Удалить скрипт</string>
+    <string name="feature_settings_userscripts_imported">Скрипт импортирован</string>
+    <string name="feature_settings_userscripts_removed">Скрипт удалён</string>
 </resources>

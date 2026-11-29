@@ -32,7 +32,9 @@ mod query;
 mod render;
 mod rules;
 mod settings;
+mod stealth;
 pub mod update;
+mod userscript;
 
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
@@ -210,6 +212,8 @@ pub(crate) fn run_with_defaults(
         ["https-exclusion", ..] => https_exclusion::run,
         ["list" | "lists", ..] => lists::run,
         ["rules", ..] => rules::run,
+        ["stealth", ..] => stealth::run,
+        ["userscript" | "userscripts", ..] => userscript::run,
         ["status" | "overview" | "stats" | "check" | "pinned", ..] => query::run,
         _ => return unknown(args),
     };

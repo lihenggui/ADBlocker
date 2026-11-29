@@ -176,4 +176,23 @@
     <string name="feature_settings_dns_block_dot_853">拦截应用直连 DNS-over-TLS（853 端口）</string>
     <string name="feature_settings_dns_save">保存</string>
     <string name="feature_settings_dns_saved">DNS 设置已保存</string>
+    <string name="feature_settings_privacy_section">隐私与脚本</string>
+    <string name="feature_settings_stealth_title">隐身防追踪</string>
+    <string name="feature_settings_stealth_off">已关闭</string>
+    <string name="feature_settings_stealth_active">已启用 %1$d 项</string>
+    <string name="feature_settings_stealth_summary">可选的 HTTP 追踪防护，仅应用于被过滤且未被规则排除的流量。</string>
+    <string name="feature_settings_stealth_hide_referer">向第三方隐藏 Referer 来源</string>
+    <string name="feature_settings_stealth_strip_params">移除 URL 追踪参数</string>
+    <string name="feature_settings_stealth_strip_client_data">移除 X-Client-Data 请求头</string>
+    <string name="feature_settings_stealth_send_gpc">发送全球隐私控制（Sec-GPC）与 DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">拦截第三方 Cookie</string>
+    <string name="feature_settings_stealth_saved">隐身防追踪设置已保存</string>
+    <string name="feature_settings_userscripts_title">用户脚本</string>
+    <string name="feature_settings_userscripts_summary">开启页面元素隐藏时，将本地 .user.js 脚本注入匹配的 HTTPS 页面；不接受高危跨域权限声明。</string>
+    <string name="feature_settings_userscripts_empty">未安装用户脚本</string>
+    <string name="feature_settings_userscripts_count">已启用 %1$d/%2$d 个</string>
+    <string name="feature_settings_userscripts_import">导入 .user.js 文件</string>
+    <string name="feature_settings_userscripts_remove">移除用户脚本</string>
+    <string name="feature_settings_userscripts_imported">用户脚本已导入</string>
+    <string name="feature_settings_userscripts_removed">用户脚本已移除</string>
 </resources>

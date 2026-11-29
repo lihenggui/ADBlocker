@@ -39,6 +39,8 @@ pub(crate) enum PageModifier {
     Specific,
     Generic,
     Script,
+    Stealth,
+    Extension,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -137,7 +139,9 @@ use Kind::{
     Action, Address, App, DenyAllow, Destination, Flag, Inapplicable, LegacyRedirect, Noop, Page,
     Redirect, Source, Type, Unsupported,
 };
-use PageModifier::{Content, Document, Element, Generic, Script, Specific, Urlblock};
+use PageModifier::{
+    Content, Document, Element, Extension, Generic, Script, Specific, Stealth, Urlblock,
+};
 use Value::{None as FlagValue, Optional, Required};
 
 static MODIFIERS: &[Modifier] = &[
@@ -209,8 +213,8 @@ static MODIFIERS: &[Modifier] = &[
     modifier(&["ping"], Type(1 << 11), FlagValue),
     modifier(&["popup"], Inapplicable, FlagValue),
     modifier(&["popunder"], Inapplicable, FlagValue),
-    modifier(&["stealth"], Inapplicable, Optional),
-    modifier(&["extension"], Inapplicable, Optional),
+    modifier(&["stealth"], Page(Stealth), FlagValue),
+    modifier(&["extension"], Page(Extension), FlagValue),
     modifier(
         &[NETWORK],
         Address(Compatibility::Only(NETWORK_OPTIONS)),

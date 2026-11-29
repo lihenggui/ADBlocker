@@ -244,18 +244,21 @@ $image,3p,denyallow=cdn77.org|fpbns.net|globalcdn.co|others-cdn.com|rncdn7.com|s
 ! Set-aside modifiers from lists/ubo.txt, line 1421.
 ! expect: inapplicable option:popunder
 *$popunder,domain=realgfporn.com
-! Synthetic Set-aside modifiers example.
-! expect: inapplicable option:stealth
+! Synthetic Page exception modifiers on blocking rules.
+! expect: invalid network-syntax
 ||ads.example^$stealth
-! Set-aside modifiers from live/base-android.txt, line 72270.
-! expect: inapplicable option:stealth
+! Parameterized stealth options from live/base-android.txt, line 72270.
+! expect: unsupported option:stealth
 @@||example.org^$stealth=location|useragent|push|webrtc|1p-cookie|donottrack
-! Synthetic Set-aside modifiers example.
-! expect: inapplicable option:extension
+! Synthetic Page exception modifiers on blocking rules.
+! expect: invalid network-syntax
 ||ads.example^$extension
-! Set-aside modifiers from live/base-android.txt, line 26721.
-! expect: inapplicable option:extension
+! Bare extension exception from live/base-android.txt, line 26721.
+! expect: applied
 @@||example.org^$extension
+! Synthetic bare stealth page exception.
+! expect: applied
+@@||example.org^$stealth
 ! Synthetic Set-aside modifiers example.
 ! expect: unsupported option:header
 ||ads.example^$header=x-tracking
@@ -280,8 +283,8 @@ $image,3p,denyallow=cdn77.org|fpbns.net|globalcdn.co|others-cdn.com|rncdn7.com|s
 ! Synthetic Set-aside modifiers example.
 ! expect: unsupported option:strict1p
 ||ads.example^$strict1p
-! Synthetic Set-aside modifiers example.
-! expect: inapplicable option:extension
+! Synthetic parameterized extension exception example.
+! expect: unsupported option:extension
 @@||example.org^$extension=example
 ! Synthetic Set-aside modifiers example.
 ! expect: invalid option:popup

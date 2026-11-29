@@ -32,6 +32,8 @@ pub(super) struct PageExceptions {
     pub(super) urlblock: Option<Engine>,
     pub(super) element: Option<Engine>,
     pub(super) script: Option<Engine>,
+    pub(super) stealth: Option<Engine>,
+    pub(super) extension: Option<Engine>,
     pub(super) specific: Option<(Engine, Engine)>,
 }
 
@@ -43,6 +45,8 @@ pub(super) struct PageProjections {
     element: String,
     specific: String,
     script: String,
+    stealth: String,
+    extension: String,
 }
 
 pub(super) struct PageSpecs {
@@ -93,6 +97,8 @@ impl PageProjections {
             .chain(page.urlblock.then_some(&mut self.urlblock))
             .chain(page.content.then_some(&mut self.content))
             .chain(page.script.then_some(&mut self.script))
+            .chain(page.stealth.then_some(&mut self.stealth))
+            .chain(page.extension.then_some(&mut self.extension))
         {
             target.push_str(&projected);
             target.push('\n');
@@ -117,6 +123,8 @@ impl PageSpecs {
             element,
             specific,
             script,
+            stealth,
+            extension,
         } = self.projected;
         let specific = self.generic.map(|generic| {
             let options = ParseOptions {
@@ -134,6 +142,8 @@ impl PageSpecs {
             urlblock: (!urlblock.is_empty()).then(|| compile(urlblock, ParseOptions::default())),
             element: (!element.is_empty()).then(|| compile(element, ParseOptions::default())),
             script: (!script.is_empty()).then(|| compile(script, ParseOptions::default())),
+            stealth: (!stealth.is_empty()).then(|| compile(stealth, ParseOptions::default())),
+            extension: (!extension.is_empty()).then(|| compile(extension, ParseOptions::default())),
             specific,
         }
     }
@@ -169,6 +179,30 @@ impl PageExceptions {
 
     pub(super) fn skip_html(&self, url: &str, method: &str) -> bool {
         html::disabled_by(self.response(url, Page::Itself, method))
+    }
+
+    pub(super) fn stealth_disabled(&self, url: &str, page: Page<'_>, method: &str) -> bool {
+        if self.all.is_none() && self.stealth.is_none() {
+            return false;
+        }
+        let matches_target = |target_url: &str, target_method: &str| {
+            RequestRules::request_with_page(target_url, Page::Itself, "document", target_method)
+                .is_some_and(|req| {
+                    Self::matches(self.all.as_ref(), &req)
+                        || Self::matches(self.stealth.as_ref(), &req)
+                })
+        };
+        matches_target(url, method)
+            || matches!(page, Page::Named(source) if matches_target(source.url.as_str(), "GET"))
+    }
+
+    pub(super) fn extension_disabled(&self, url: &str) -> bool {
+        if self.all.is_none() && self.extension.is_none() {
+            return false;
+        }
+        RequestRules::request_with_page(url, Page::Itself, "document", "GET").is_some_and(|req| {
+            Self::matches(self.all.as_ref(), &req) || Self::matches(self.extension.as_ref(), &req)
+        })
     }
 
     pub(super) fn matches(engine: Option<&Engine>, page: &Request) -> bool {

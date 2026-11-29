@@ -19,7 +19,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::header::{
     ACCESS_CONTROL_ALLOW_ORIGIN, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_SECURITY_POLICY,
-    CONTENT_TYPE, HeaderValue, LOCATION,
+    CONTENT_TYPE, ETAG, EXPIRES, HeaderValue, LAST_MODIFIED, LOCATION,
 };
 use hyper::{Request, Response, StatusCode};
 
@@ -99,6 +99,7 @@ pub(super) fn hiding_for(
     filters: &Filters,
     req: &Request<Incoming>,
     url: &str,
+    browser_url: &str,
     kind: &str,
 ) -> Option<Hiding> {
     // With element hiding enabled, ask for eligible documents unpacked
@@ -106,9 +107,28 @@ pub(super) fn hiding_for(
     let whole_page = matches!(kind, "document" | "subdocument")
         && req.method() == hyper::Method::GET
         && permits_body_rewrite(req);
-    (shared.https.is_some() && whole_page && shared.ctx.app_cosmetic_enabled(&shared.package))
-        .then(|| filters.hiding(url))
-        .filter(|hiding| hiding.any())
+    if shared.https.is_none()
+        || url.is_empty()
+        || !whole_page
+        || !shared.ctx.app_cosmetic_enabled(&shared.package)
+    {
+        return None;
+    }
+    let mut hiding = filters.hiding(url);
+    // Check $extension and userscript metadata against the browser's original
+    // URL so an in-place tracking-parameter rewrite never bypasses exclusions.
+    let scope_url = if browser_url.is_empty() {
+        url
+    } else {
+        browser_url
+    };
+    if !filters.extension_disabled(scope_url) && !filters.extension_disabled(url) {
+        hiding.userscripts = shared
+            .ctx
+            .userscripts()
+            .scripts_for(scope_url, kind == "subdocument");
+    }
+    hiding.any().then_some(hiding)
 }
 
 pub(super) async fn hide(
@@ -132,16 +152,38 @@ pub(super) async fn hide(
     let mut body = Prefix::new(body);
     let css = hiding.css.take();
     let mut head_css = css.as_deref();
-    if let Some(script) = hiding.script.take() {
+    let script = hiding.script.take();
+    let userscripts = std::mem::take(&mut hiding.userscripts);
+    if script.is_some() || !userscripts.is_empty() {
         let rewriting = parts
             .extensions
             .remove::<crate::rewrite::HoldsFirstFrame>()
             .is_some();
         match body
-            .prepare(&mut parts.headers, &script, head_css, rewriting)
+            .prepare_all(
+                &mut parts.headers,
+                script.as_deref(),
+                &userscripts,
+                head_css,
+                rewriting,
+            )
             .await
         {
-            Preparation::Injected => head_css = None,
+            Preparation::Injected {
+                userscripts: injected_user,
+            } => {
+                head_css = None;
+                if injected_user {
+                    // Prevent cached pages from replaying a script after it is
+                    // disabled or removed.
+                    parts.headers.remove(ETAG);
+                    parts.headers.remove(LAST_MODIFIED);
+                    parts.headers.remove(EXPIRES);
+                    parts
+                        .headers
+                        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                }
+            }
             Preparation::CssOnly if css.is_none() && !looked_through => {
                 return Response::from_parts(parts, body.boxed());
             }

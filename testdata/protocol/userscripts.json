@@ -1,0 +1,1 @@
+[{"id":"clean-news","name":"Clean News","version":"1.2","description":"Removes sticky banners","enabled":true,"run_at":"document-idle","match_count":1,"bytes":268}]
