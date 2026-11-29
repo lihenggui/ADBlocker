@@ -30,6 +30,7 @@ import li.mercury.adblocker.core.data.protocol.parseAllowList
 import li.mercury.adblocker.core.data.protocol.parseAppEligibility
 import li.mercury.adblocker.core.data.protocol.parseAppSelections
 import li.mercury.adblocker.core.data.protocol.parseApps
+import li.mercury.adblocker.core.data.protocol.parseBackupImport
 import li.mercury.adblocker.core.data.protocol.parseCheck
 import li.mercury.adblocker.core.data.protocol.parseLists
 import li.mercury.adblocker.core.data.protocol.parseOverview
@@ -46,6 +47,7 @@ import li.mercury.adblocker.core.data.transport.EngineTransport
 import li.mercury.adblocker.core.data.transport.RootTransport
 import li.mercury.adblocker.core.data.transport.TransportSource
 import li.mercury.adblocker.core.model.AppSelections
+import li.mercury.adblocker.core.model.BackupImportSummary
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
 import li.mercury.adblocker.core.model.FilterList
@@ -152,6 +154,10 @@ interface AbdClient {
     suspend fun addHttpsExclusion(entry: String) {}
 
     suspend fun removeHttpsExclusion(entry: String) {}
+
+    suspend fun exportBackup(): String = ""
+
+    suspend fun importBackup(json: String): BackupImportSummary = BackupImportSummary(0, 0, 0)
 
     suspend fun addList(url: String)
 
@@ -314,6 +320,12 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun addHttpsExclusion(entry: String) = write("https-exclusion", "add", entry, label = "https-exclusion add")
 
     override suspend fun removeHttpsExclusion(entry: String) = write("https-exclusion", "remove", entry, label = "https-exclusion remove")
+
+    override suspend fun exportBackup(): String = abd("backup", "export", "--json", label = "backup export")
+
+    override suspend fun importBackup(json: String): BackupImportSummary = writes.mutex.withLock {
+        parseBackupImport(abd("backup", "import", "--json", label = "backup import", input = json))
+    }
 
     override suspend fun addList(url: String) = write("list", "add", url, label = "list add")
 

@@ -153,18 +153,28 @@ impl AppPolicies {
         Self::write_locked(file, &policies)
     }
 
-    pub fn replace(file: &Path, entries: BTreeMap<String, AppPolicy>) -> Result<()> {
+    pub fn format_checked(entries: &BTreeMap<String, AppPolicy>) -> Result<String> {
         let mut filtered = BTreeMap::new();
         for (id, policy) in entries {
-            if Identity::parse(&id).is_none() {
+            if Identity::parse(id).is_none() {
                 bail!(Malformed(format!("not an app identity: {id:?}")));
             }
             if !policy.is_default() {
-                filtered.insert(id, policy);
+                filtered.insert(id.clone(), *policy);
             }
         }
+        let text = Self { entries: filtered }.format();
+        if text.len() > MAX_FILE {
+            bail!("per-app policy file exceeds size limit");
+        }
+        Ok(text)
+    }
+
+    pub fn replace(file: &Path, entries: BTreeMap<String, AppPolicy>) -> Result<()> {
+        let text = Self::format_checked(&entries)?;
         let _lock = files::lock(file)?;
-        Self::write_locked(file, &Self { entries: filtered })
+        files::replace_durable(file, text.as_bytes())?;
+        Ok(())
     }
 
     fn write_locked(file: &Path, policies: &Self) -> Result<()> {

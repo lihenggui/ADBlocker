@@ -157,4 +157,11 @@
     <string name="feature_settings_remove_certificate_path">Keamanan &amp; privasi › Keamanan &amp; privasi lain › Enkripsi &amp; kredensial › Kredensial tepercaya › Pengguna › ADBlocker user CA › Uninstal</string>
     <string name="feature_settings_remove_certificate_vary">Nama menu berbeda-beda menurut produsen.</string>
     <string name="feature_settings_remove_certificate_open">Nonaktifkan dan buka setelan</string>
+    <string name="feature_settings_export_backup">Ekspor setelan</string>
+    <string name="feature_settings_export_backup_text">Simpan daftar, aturan, pilihan aplikasi, dan pengecualian sebagai file JSON</string>
+    <string name="feature_settings_import_backup">Impor setelan</string>
+    <string name="feature_settings_import_backup_text">Pulihkan setelan dari cadangan JSON yang diekspor sebelumnya</string>
+    <string name="feature_settings_backup_exported">Setelan diekspor</string>
+    <string name="feature_settings_backup_imported">Setelan diimpor</string>
+    <string name="feature_settings_backup_imported_skipped">Setelan diimpor (%1$d aplikasi tidak tersedia dilewati)</string>
 </resources>

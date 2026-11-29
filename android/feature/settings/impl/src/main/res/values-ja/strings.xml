@@ -158,4 +158,11 @@
     <string name="feature_settings_remove_certificate_path">セキュリティとプライバシー › その他のセキュリティとプライバシー › 暗号化と認証情報 › 信頼できる認証情報 › ユーザー › ADBlocker user CA › アンインストール</string>
     <string name="feature_settings_remove_certificate_vary">メニュー名はメーカーによって異なります。</string>
     <string name="feature_settings_remove_certificate_open">オフにして設定を開く</string>
+    <string name="feature_settings_export_backup">設定をエクスポート</string>
+    <string name="feature_settings_export_backup_text">リスト、ルール、アプリ選択、除外を JSON ファイルに保存します</string>
+    <string name="feature_settings_import_backup">設定をインポート</string>
+    <string name="feature_settings_import_backup_text">以前エクスポートした JSON バックアップから設定を復元します</string>
+    <string name="feature_settings_backup_exported">設定をエクスポートしました</string>
+    <string name="feature_settings_backup_imported">設定をインポートしました</string>
+    <string name="feature_settings_backup_imported_skipped">設定をインポートしました（利用できないアプリ %1$d 件をスキップ）</string>
 </resources>

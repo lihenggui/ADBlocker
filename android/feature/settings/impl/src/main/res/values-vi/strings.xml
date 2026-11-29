@@ -157,4 +157,11 @@
     <string name="feature_settings_remove_certificate_path">Bảo mật và quyền riêng tư › Các chế độ khác về bảo mật và quyền riêng tư › Mã hóa và thông tin xác thực › Thông tin xác thực tin cậy › Người dùng › ADBlocker user CA › Gỡ cài đặt</string>
     <string name="feature_settings_remove_certificate_vary">Tên mục có thể khác tùy theo nhà sản xuất.</string>
     <string name="feature_settings_remove_certificate_open">Tắt và mở cài đặt</string>
+    <string name="feature_settings_export_backup">Xuất cài đặt</string>
+    <string name="feature_settings_export_backup_text">Lưu danh sách, quy tắc, lựa chọn ứng dụng và loại trừ thành tệp JSON</string>
+    <string name="feature_settings_import_backup">Nhập cài đặt</string>
+    <string name="feature_settings_import_backup_text">Khôi phục cài đặt từ bản sao lưu JSON đã xuất trước đó</string>
+    <string name="feature_settings_backup_exported">Đã xuất cài đặt</string>
+    <string name="feature_settings_backup_imported">Đã nhập cài đặt</string>
+    <string name="feature_settings_backup_imported_skipped">Đã nhập cài đặt (đã bỏ qua %1$d ứng dụng không khả dụng)</string>
 </resources>

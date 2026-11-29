@@ -1,0 +1,635 @@
+// Copyright (C) 2026 Mercury Li
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License version 3 as
+// published by the Free Software Foundation.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+//! Local configuration backup export and atomic restore.
+//!
+//! Exports only user choices (settings, app selections, per-app overrides,
+//! subscribed list URLs, custom rules, trusted sites, and HTTPS exclusions).
+//! Never exports device-bound secrets or history (CA private key, pinned
+//! hosts, statistics, or caches).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::path::PathBuf;
+
+use anyhow::{Context as _, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+
+use crate::allow::Allow;
+use crate::app_policy::{AppPolicies, AppPolicy};
+use crate::apps::{self, Identity};
+use crate::exclusions::UserExclusions;
+use crate::files;
+use crate::filter;
+use crate::list_files;
+use crate::list_url;
+use crate::malformed::Malformed;
+use crate::paths::Paths;
+use crate::settings::{self, Scope, Settings};
+use crate::sources;
+use crate::update;
+
+/// Current backup JSON schema version.
+pub const SCHEMA_VERSION: u32 = 1;
+/// Hard ceiling on a serialized backup document (fits a 16 MiB escaped rule file plus settings).
+pub const MAX_BACKUP_BYTES: usize = 32 << 20;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Backup {
+    pub schema_version: u32,
+    pub settings: BackupSettings,
+    pub apps: BackupApps,
+    #[serde(default)]
+    pub app_policy: BTreeMap<String, AppPolicy>,
+    pub sources: Vec<BackupSource>,
+    pub user_rules: String,
+    pub allow: Vec<String>,
+    #[serde(default)]
+    pub https_exclusions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BackupSettings {
+    pub url_filtering: bool,
+    pub cosmetic: bool,
+    pub scope: Scope,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BackupApps {
+    #[serde(default)]
+    pub chosen: Vec<String>,
+    #[serde(default)]
+    pub excluded: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BackupSource {
+    pub url: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ImportSummary {
+    pub lists: usize,
+    pub rules: usize,
+    pub apps: usize,
+    pub skipped_apps: Vec<String>,
+}
+
+/// Read the current user configuration into a portable backup structure.
+pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
+    let settings = Settings::try_read(&paths.settings(), defaults).context("reading settings")?;
+    let apps_text = files::read_text(&paths.apps(), apps::MAX_FILE).context("reading apps")?;
+    let policies = AppPolicies::try_load(&paths.app_policy()).context("reading app policies")?;
+    let configured_sources = sources::configured(paths).context("reading subscriptions")?;
+    let user_rules =
+        files::read_text(&paths.user_rules(), filter::MAX_LIST).context("reading custom rules")?;
+    let allow = Allow::try_load(&paths.allow()).context("reading trusted sites")?;
+    let https_exclusions =
+        UserExclusions::try_load(&paths.https_exclusions()).context("reading HTTPS exclusions")?;
+
+    let mut chosen: Vec<String> = apps::named(&apps_text)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    chosen.sort();
+    let excluded: Vec<String> = apps::excluded(&apps_text)
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let sources_list: Vec<BackupSource> = sources::parse(&configured_sources)
+        .into_iter()
+        .map(|s| BackupSource {
+            url: s.url,
+            enabled: s.enabled,
+        })
+        .collect();
+
+    Ok(Backup {
+        schema_version: SCHEMA_VERSION,
+        settings: BackupSettings {
+            url_filtering: settings.url_filtering,
+            cosmetic: settings.cosmetic,
+            scope: settings.scope,
+        },
+        apps: BackupApps { chosen, excluded },
+        app_policy: policies.entries().clone(),
+        sources: sources_list,
+        user_rules,
+        allow: allow.hosts().map(str::to_owned).collect(),
+        https_exclusions: https_exclusions.list(),
+    })
+}
+
+/// Export the current user configuration as bounded JSON.
+pub fn export_json(paths: &Paths, defaults: Settings) -> Result<String> {
+    let exported = export(paths, defaults)?;
+    let json = serde_json::to_string(&exported)?;
+    ensure!(
+        json.len() <= MAX_BACKUP_BYTES,
+        "exported backup exceeds maximum size"
+    );
+    Ok(json)
+}
+
+/// Validate and atomically restore a backup JSON document.
+///
+/// `validate_apps` receives deduplicated personal app identities and must return
+/// only the subset eligible on this device; real inventory/system errors fail
+/// the import instead of silently dropping apps.
+pub fn import(
+    paths: &Paths,
+    raw: &str,
+    validate_apps: impl FnOnce(&[&str]) -> Result<Vec<String>>,
+) -> Result<ImportSummary> {
+    if raw.len() > MAX_BACKUP_BYTES {
+        bail!(Malformed("backup exceeds maximum size".to_owned()));
+    }
+    let backup: Backup =
+        serde_json::from_str(raw).map_err(|e| Malformed(format!("invalid backup JSON: {e}")))?;
+
+    let lock = files::lock(&paths.settings())?;
+    recover_pending_locked(paths)?;
+    let prepared = prepare(paths, backup, validate_apps)?;
+    let writes = build_writes(paths, &prepared)?;
+    let previous = snapshot_previous(&writes)?;
+    let journal = paths.dir().join(RESTORE_JOURNAL);
+    write_restore_journal(&journal, &previous)?;
+    if let Err(err) = apply_writes(&writes) {
+        let _ = rollback_writes(&previous);
+        let _ = files::remove_if_present(&journal);
+        return Err(err);
+    }
+    // Config files are durably committed; remove the rollback journal before
+    // best-effort pruning of unsubscribed list copies so a prune failure never
+    // reverts committed settings after deleting active files.
+    files::remove_if_present(&journal)?;
+    if let Ok(configured) = sources::configured(paths)
+        && let Err(err) =
+            update::prune_unsubscribed(&configured, &paths.lists(), Some(&paths.list_info()), &lock)
+    {
+        eprintln!("backup import: pruning unsubscribed lists failed: {err:#}");
+    }
+    Ok(prepared.summary)
+}
+
+const RESTORE_JOURNAL: &str = "backup-restore.pending";
+
+/// Roll back any interrupted backup restore journal left behind by a crash
+/// or reboot before applying configuration.
+pub fn recover_pending(paths: &Paths) -> Result<()> {
+    let journal = paths.dir().join(RESTORE_JOURNAL);
+    if !journal.exists() {
+        return Ok(());
+    }
+    let _lock = files::lock(&paths.settings())?;
+    recover_pending_locked(paths)
+}
+
+fn recover_pending_locked(paths: &Paths) -> Result<()> {
+    let journal = paths.dir().join(RESTORE_JOURNAL);
+    let raw = match std::fs::read(&journal) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if let Ok(entries) = serde_json::from_slice::<Vec<(String, Option<Vec<u8>>)>>(&raw) {
+        let previous: Vec<(PathBuf, Option<Vec<u8>>)> = entries
+            .into_iter()
+            .map(|(path, data)| (PathBuf::from(path), data))
+            .filter(|(path, _)| path.starts_with(paths.dir()))
+            .collect();
+        let _ = rollback_writes(&previous);
+    }
+    files::remove_if_present(&journal)?;
+    Ok(())
+}
+
+fn write_restore_journal(
+    journal: &std::path::Path,
+    previous: &[(PathBuf, Option<Vec<u8>>)],
+) -> Result<()> {
+    let entries: Vec<(String, Option<&[u8]>)> = previous
+        .iter()
+        .map(|(path, data)| (path.to_string_lossy().into_owned(), data.as_deref()))
+        .collect();
+    let bytes = serde_json::to_vec(&entries)?;
+    files::replace_durable(journal, &bytes).context("writing backup restore journal")
+}
+
+struct Prepared {
+    settings_text: String,
+    apps_text: String,
+    app_policy_text: String,
+    sources_text: String,
+    user_rules: String,
+    allow_text: String,
+    https_exclusions_text: String,
+    summary: ImportSummary,
+}
+
+fn prepare(
+    paths: &Paths,
+    backup: Backup,
+    validate_apps: impl FnOnce(&[&str]) -> Result<Vec<String>>,
+) -> Result<Prepared> {
+    if backup.schema_version != SCHEMA_VERSION {
+        bail!(Malformed(format!(
+            "unsupported backup schema version: {}",
+            backup.schema_version
+        )));
+    }
+    if backup.user_rules.len() > filter::MAX_LIST {
+        bail!(Malformed(
+            "custom rules in backup exceed size limit".to_owned()
+        ));
+    }
+    let (chosen, skipped_apps) = partition_apps(&backup.apps.chosen, validate_apps)?;
+    let excluded = validate_exclusions(&backup.apps.excluded)?;
+    let personal_policy: BTreeMap<String, AppPolicy> = backup
+        .app_policy
+        .into_iter()
+        .filter(|(app, _)| Identity::parse(app).is_none_or(|id| id.profile_serial.is_none()))
+        .collect();
+    let app_policy_text = AppPolicies::format_checked(&personal_policy)?;
+    let (sources_text, list_count, enabled_urls) = prepare_sources(&backup.sources)?;
+    check_combined_budget(paths, &enabled_urls, backup.user_rules.len())?;
+    let allow_text = Allow::format_checked(&backup.allow)?;
+    let https_exclusions_text = UserExclusions::format_checked(&backup.https_exclusions)?;
+    let settings_text = format!(
+        "{} {}\n{} {}\n{} {}\n",
+        settings::URL_FILTERING,
+        on_off(backup.settings.url_filtering),
+        settings::COSMETIC,
+        on_off(backup.settings.cosmetic),
+        settings::SCOPE,
+        match backup.settings.scope {
+            Scope::Chosen => "chosen",
+            Scope::All => "all",
+        }
+    );
+    let mut apps_text = String::new();
+    for app in &chosen {
+        apps_text.push_str(app);
+        apps_text.push('\n');
+    }
+    for app in &excluded {
+        apps_text.push('!');
+        apps_text.push_str(app);
+        apps_text.push('\n');
+    }
+    ensure!(
+        apps_text.len() <= apps::MAX_FILE,
+        "apps section exceeds size limit"
+    );
+    let rule_count = backup
+        .user_rules
+        .lines()
+        .filter(|line| {
+            let trimmed = line.trim();
+            !trimmed.is_empty() && !trimmed.starts_with('!')
+        })
+        .count();
+    Ok(Prepared {
+        settings_text,
+        apps_text,
+        app_policy_text,
+        sources_text,
+        user_rules: backup.user_rules,
+        allow_text,
+        https_exclusions_text,
+        summary: ImportSummary {
+            lists: list_count,
+            rules: rule_count,
+            apps: chosen.len(),
+            skipped_apps,
+        },
+    })
+}
+
+fn on_off(value: bool) -> &'static str {
+    if value { "on" } else { "off" }
+}
+
+fn check_combined_budget(
+    paths: &Paths,
+    enabled_urls: &BTreeSet<String>,
+    user_rules_bytes: usize,
+) -> Result<()> {
+    let mut total = user_rules_bytes as u64;
+    let lists_dir = paths.lists();
+    for url in enabled_urls {
+        let mut counted = false;
+        for name in list_url::copy_names(url) {
+            let path = lists_dir.join(name);
+            match path.metadata() {
+                Ok(meta) => {
+                    total = total.saturating_add(meta.len());
+                    counted = true;
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let _ = counted;
+    }
+    if total > list_files::MAX_LISTS as u64 {
+        bail!(Malformed(format!(
+            "enabled filter lists and custom rules exceed the {} MiB limit",
+            list_files::MAX_LISTS >> 20
+        )));
+    }
+    Ok(())
+}
+
+fn partition_apps(
+    chosen: &[String],
+    validate_apps: impl FnOnce(&[&str]) -> Result<Vec<String>>,
+) -> Result<(Vec<String>, Vec<String>)> {
+    let mut personal = BTreeSet::new();
+    let mut skipped = BTreeSet::new();
+    for app in chosen {
+        let Some(id) = Identity::parse(app) else {
+            bail!(Malformed(format!(
+                "invalid app identity in backup: {app:?}"
+            )));
+        };
+        if id.profile_serial.is_some() {
+            // Work profile serials are device-local; never import them onto another profile.
+            skipped.insert(app.clone());
+        } else {
+            personal.insert(app.clone());
+        }
+    }
+    let refs: Vec<&str> = personal.iter().map(String::as_str).collect();
+    let eligible: BTreeSet<String> = validate_apps(&refs)?.into_iter().collect();
+    let mut kept = BTreeSet::new();
+    for app in personal {
+        if eligible.contains(&app) {
+            kept.insert(app);
+        } else {
+            skipped.insert(app);
+        }
+    }
+    Ok((kept.into_iter().collect(), skipped.into_iter().collect()))
+}
+
+fn validate_exclusions(excluded: &[String]) -> Result<Vec<String>> {
+    let mut out = BTreeSet::new();
+    for app in excluded {
+        let Some(id) = Identity::parse(app) else {
+            bail!(Malformed(format!(
+                "invalid excluded app identity in backup: {app:?}"
+            )));
+        };
+        if id.profile_serial.is_some() {
+            bail!(Malformed(format!(
+                "work app cannot be a personal exclusion: {app:?}"
+            )));
+        }
+        out.insert(app.clone());
+    }
+    Ok(out.into_iter().collect())
+}
+
+fn prepare_sources(list: &[BackupSource]) -> Result<(String, usize, BTreeSet<String>)> {
+    let mut seen = BTreeSet::new();
+    let mut enabled_urls = BTreeSet::new();
+    let mut out = String::new();
+    for entry in list {
+        if !sources::valid(&entry.url) {
+            bail!(Malformed(format!(
+                "invalid subscription URL: {:?}",
+                entry.url
+            )));
+        }
+        if !seen.insert(entry.url.as_str()) {
+            continue;
+        }
+        if !entry.enabled {
+            out.push('#');
+        } else {
+            enabled_urls.insert(entry.url.clone());
+        }
+        out.push_str(&entry.url);
+        out.push('\n');
+    }
+    ensure!(
+        out.len() <= sources::MAX_FILE,
+        "subscriptions section exceeds size limit"
+    );
+    let count = enabled_urls.len();
+    Ok((out, count, enabled_urls))
+}
+
+fn build_writes(paths: &Paths, prepared: &Prepared) -> Result<Vec<(PathBuf, Vec<u8>)>> {
+    Ok(vec![
+        (paths.sources(), prepared.sources_text.as_bytes().to_vec()),
+        (paths.user_rules(), prepared.user_rules.as_bytes().to_vec()),
+        (paths.allow(), prepared.allow_text.as_bytes().to_vec()),
+        (
+            paths.https_exclusions(),
+            prepared.https_exclusions_text.as_bytes().to_vec(),
+        ),
+        (
+            paths.app_policy(),
+            prepared.app_policy_text.as_bytes().to_vec(),
+        ),
+        (paths.apps(), prepared.apps_text.as_bytes().to_vec()),
+        (paths.settings(), prepared.settings_text.as_bytes().to_vec()),
+    ])
+}
+
+fn snapshot_previous(writes: &[(PathBuf, Vec<u8>)]) -> Result<Vec<(PathBuf, Option<Vec<u8>>)>> {
+    let mut prev = Vec::with_capacity(writes.len());
+    for (path, _) in writes {
+        let data = match std::fs::read(path) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e.into()),
+        };
+        prev.push((path.clone(), data));
+    }
+    Ok(prev)
+}
+
+fn apply_writes(writes: &[(PathBuf, Vec<u8>)]) -> Result<()> {
+    for (path, bytes) in writes {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        files::replace_durable(path, bytes)?;
+    }
+    Ok(())
+}
+
+fn rollback_writes(previous: &[(PathBuf, Option<Vec<u8>>)]) -> Result<()> {
+    for (path, bytes) in previous {
+        match bytes {
+            Some(data) => {
+                if let Some(parent) = path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = files::replace_durable(path, data);
+            }
+            None => {
+                let _ = files::remove_if_present(path);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app_policy;
+
+    #[test]
+    fn backup_round_trips_all_user_settings_and_excludes_secrets() {
+        let src = tempfile::tempdir().unwrap();
+        let src_paths = Paths::new(src.path());
+        Settings::set(&src_paths.settings(), settings::URL_FILTERING, "off").unwrap();
+        Settings::set(&src_paths.settings(), settings::COSMETIC, "off").unwrap();
+        Settings::set(&src_paths.settings(), settings::SCOPE, "all").unwrap();
+        std::fs::write(src_paths.apps(), "com.example.news\n!com.example.bank\n").unwrap();
+        AppPolicies::set(
+            &src_paths.app_policy(),
+            "com.example.news",
+            app_policy::Key::Https,
+            false,
+        )
+        .unwrap();
+        std::fs::create_dir_all(src_paths.rules()).unwrap();
+        std::fs::write(src_paths.user_rules(), "||ads.example^\n").unwrap();
+        Allow::edit(&src_paths.allow(), "trusted.example", true).unwrap();
+        UserExclusions::edit(&src_paths.https_exclusions(), "bank.example", true).unwrap();
+        UserExclusions::edit(&src_paths.https_exclusions(), "!override.example", true).unwrap();
+        std::fs::write(src_paths.pinned(), "com.example.news pin.example 100\n").unwrap();
+        std::fs::write(src_paths.stats(), "since 100\n").unwrap();
+
+        let exported = export(&src_paths, Settings::UNSAID).unwrap();
+        let json = serde_json::to_string_pretty(&exported).unwrap();
+        assert!(!json.contains("pin.example"));
+
+        let dst = tempfile::tempdir().unwrap();
+        let dst_paths = Paths::new(dst.path());
+        let summary = import(&dst_paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        assert_eq!(summary.apps, 1);
+        assert_eq!(summary.rules, 1);
+        assert!(summary.skipped_apps.is_empty());
+
+        let re_exported = export(&dst_paths, Settings::UNSAID).unwrap();
+        assert_eq!(re_exported, exported);
+    }
+
+    #[test]
+    fn invalid_backup_leaves_existing_configuration_untouched() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        Allow::edit(&paths.allow(), "kept.example", true).unwrap();
+        let bad = r#"{"schema_version":99,"settings":{"url_filtering":true,"cosmetic":true,"scope":"chosen"},"apps":{},"sources":[],"user_rules":"","allow":[]}"#;
+        assert!(
+            import(&paths, bad, |apps| {
+                Ok(apps.iter().map(|&a| a.to_owned()).collect())
+            })
+            .is_err()
+        );
+        assert_eq!(
+            Allow::load(&paths.allow()).hosts().collect::<Vec<_>>(),
+            vec!["kept.example"]
+        );
+    }
+
+    #[test]
+    fn incompatible_apps_are_skipped_without_failing_import() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let doc = Backup {
+            schema_version: SCHEMA_VERSION,
+            settings: BackupSettings {
+                url_filtering: true,
+                cosmetic: true,
+                scope: Scope::Chosen,
+            },
+            apps: BackupApps {
+                chosen: vec!["com.example.ok".into(), "10:com.example.work".into()],
+                excluded: vec![],
+            },
+            app_policy: BTreeMap::new(),
+            sources: vec![],
+            user_rules: String::new(),
+            allow: vec![],
+            https_exclusions: vec![],
+        };
+        let json = serde_json::to_string(&doc).unwrap();
+        let summary = import(&paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        assert_eq!(summary.apps, 1);
+        assert_eq!(summary.skipped_apps, vec!["10:com.example.work"]);
+    }
+
+    #[test]
+    fn inventory_error_fails_import_instead_of_skipping_apps() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let doc = Backup {
+            schema_version: SCHEMA_VERSION,
+            settings: BackupSettings {
+                url_filtering: true,
+                cosmetic: true,
+                scope: Scope::Chosen,
+            },
+            apps: BackupApps {
+                chosen: vec!["com.example.ok".into()],
+                excluded: vec![],
+            },
+            app_policy: BTreeMap::from([(
+                "10:com.example.work".into(),
+                AppPolicy {
+                    https: false,
+                    cosmetic: true,
+                },
+            )]),
+            sources: vec![],
+            user_rules: String::new(),
+            allow: vec![],
+            https_exclusions: vec![],
+        };
+        let json = serde_json::to_string(&doc).unwrap();
+        assert!(import(&paths, &json, |_| bail!("pm unavailable")).is_err());
+
+        let summary = import(&paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        assert_eq!(summary.apps, 1);
+        assert!(AppPolicies::load(&paths.app_policy()).entries().is_empty());
+    }
+
+    #[test]
+    fn export_includes_default_sources_when_sources_file_is_absent() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let exported = export(&paths, Settings::UNSAID).unwrap();
+        assert!(!exported.sources.is_empty());
+    }
+}

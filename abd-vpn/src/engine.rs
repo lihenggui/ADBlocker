@@ -165,6 +165,11 @@ impl Engine {
         let ready = Ready::default();
         let dial = dial(connect.clone(), ready.clone());
         let paths = Paths::new(dir);
+        if let Err(error) = abd_engine::backup::recover_pending(&paths) {
+            log(&format!(
+                "backup: pending restore recovery failed: {error:#}"
+            ));
+        }
         for dir in [paths.lists(), paths.rules()] {
             std::fs::create_dir_all(dir)?;
         }
@@ -244,6 +249,10 @@ impl Engine {
         exclusions: &BTreeSet<&str>,
     ) -> BTreeMap<u32, String> {
         self.platform.personal_app_identities(exclusions)
+    }
+
+    pub(crate) fn is_eligible_app(&self, package: &str) -> bool {
+        self.platform.uid_of(package).is_some()
     }
 
     /// Reads the chosen apps, the pauses and the settings.

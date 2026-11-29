@@ -49,7 +49,7 @@ pub(crate) fn subscribed(text: &str) -> impl Iterator<Item = &str> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
 }
 
-fn parse(text: &str) -> Vec<Source> {
+pub(crate) fn parse(text: &str) -> Vec<Source> {
     text.lines()
         .map(str::trim)
         .filter_map(|line| match line.strip_prefix('#') {

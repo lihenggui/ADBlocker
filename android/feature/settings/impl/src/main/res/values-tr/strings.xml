@@ -159,4 +159,11 @@
     <string name="feature_settings_remove_certificate_path">Güvenlik ve gizlilik › Daha fazla güvenlik ve gizlilik › Şifreleme ve kimlik bilgileri › Güvenilen kimlik bilgileri › Kullanıcı › ADBlocker user CA › Kaldır</string>
     <string name="feature_settings_remove_certificate_vary">Menü adları üreticiye göre değişir.</string>
     <string name="feature_settings_remove_certificate_open">Kapat ve ayarları aç</string>
+    <string name="feature_settings_export_backup">Ayarları dışa aktar</string>
+    <string name="feature_settings_export_backup_text">Listeleri, kuralları, uygulama seçimlerini ve hariç tutmaları JSON dosyası olarak kaydet</string>
+    <string name="feature_settings_import_backup">Ayarları içe aktar</string>
+    <string name="feature_settings_import_backup_text">Daha önce dışa aktarılan JSON yedeğinden ayarları geri yükle</string>
+    <string name="feature_settings_backup_exported">Ayarlar dışa aktarıldı</string>
+    <string name="feature_settings_backup_imported">Ayarlar içe aktarıldı</string>
+    <string name="feature_settings_backup_imported_skipped">Ayarlar içe aktarıldı (%1$d kullanılamayan uygulama atlandı)</string>
 </resources>

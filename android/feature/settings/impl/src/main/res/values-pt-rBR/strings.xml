@@ -161,4 +161,11 @@
     <string name="feature_settings_remove_certificate_path">Segurança e privacidade › Mais segurança e privacidade › Criptografia e credenciais › Credenciais confiáveis › Usuário › ADBlocker user CA › Desinstalar</string>
     <string name="feature_settings_remove_certificate_vary">Os nomes dos menus variam conforme o fabricante.</string>
     <string name="feature_settings_remove_certificate_open">Desativar e abrir configurações</string>
+    <string name="feature_settings_export_backup">Exportar configurações</string>
+    <string name="feature_settings_export_backup_text">Salva listas, regras, apps escolhidos e exclusões em um arquivo JSON</string>
+    <string name="feature_settings_import_backup">Importar configurações</string>
+    <string name="feature_settings_import_backup_text">Restaura configurações de um backup JSON exportado anteriormente</string>
+    <string name="feature_settings_backup_exported">Configurações exportadas</string>
+    <string name="feature_settings_backup_imported">Configurações importadas</string>
+    <string name="feature_settings_backup_imported_skipped">Configurações importadas (%1$d apps indisponíveis ignorados)</string>
 </resources>

@@ -185,4 +185,11 @@
     <string name="feature_settings_remove_certificate_path">Security &amp; privacy › More security &amp; privacy › Encryption &amp; credentials › Trusted credentials › User › ADBlocker user CA › Remove</string>
     <string name="feature_settings_remove_certificate_vary">Menu names vary by manufacturer.</string>
     <string name="feature_settings_remove_certificate_open">Turn off and open settings</string>
+    <string name="feature_settings_export_backup">Export settings</string>
+    <string name="feature_settings_export_backup_text">Save lists, rules, app choices, and exclusions as a JSON file</string>
+    <string name="feature_settings_import_backup">Import settings</string>
+    <string name="feature_settings_import_backup_text">Restore settings from a previously exported JSON backup</string>
+    <string name="feature_settings_backup_exported">Settings exported</string>
+    <string name="feature_settings_backup_imported">Settings imported</string>
+    <string name="feature_settings_backup_imported_skipped">Settings imported (%1$d unavailable apps skipped)</string>
 </resources>

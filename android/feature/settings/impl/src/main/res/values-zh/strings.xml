@@ -157,4 +157,11 @@
     <string name="feature_settings_remove_certificate_path">安全和隐私 › 更多安全和隐私设置 › 加密与凭据 › 可信凭据 › 用户 › ADBlocker user CA › 移除</string>
     <string name="feature_settings_remove_certificate_vary">菜单名称因设备厂商而异。</string>
     <string name="feature_settings_remove_certificate_open">关闭并打开设置</string>
+    <string name="feature_settings_export_backup">导出配置</string>
+    <string name="feature_settings_export_backup_text">将订阅、规则、应用选择和排除项保存为 JSON 文件</string>
+    <string name="feature_settings_import_backup">导入配置</string>
+    <string name="feature_settings_import_backup_text">从先前导出的 JSON 备份恢复配置</string>
+    <string name="feature_settings_backup_exported">配置已导出</string>
+    <string name="feature_settings_backup_imported">配置已导入</string>
+    <string name="feature_settings_backup_imported_skipped">配置已导入（已跳过 %1$d 个不可用应用）</string>
 </resources>

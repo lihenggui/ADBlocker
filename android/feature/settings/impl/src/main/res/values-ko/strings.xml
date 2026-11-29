@@ -157,4 +157,11 @@
     <string name="feature_settings_remove_certificate_path">보안 및 개인 정보 보호 › 보안 및 개인 정보 보호 더보기 › 암호화 및 사용자 인증 정보 › 신뢰할 수 있는 사용자 인증 정보 › 사용자 › ADBlocker user CA › 제거</string>
     <string name="feature_settings_remove_certificate_vary">제조업체에 따라 메뉴 이름이 다를 수 있습니다.</string>
     <string name="feature_settings_remove_certificate_open">끄고 설정 열기</string>
+    <string name="feature_settings_export_backup">설정 내보내기</string>
+    <string name="feature_settings_export_backup_text">목록, 규칙, 앱 선택 및 제외 항목을 JSON 파일로 저장합니다</string>
+    <string name="feature_settings_import_backup">설정 가져오기</string>
+    <string name="feature_settings_import_backup_text">이전에 내보낸 JSON 백업에서 설정을 복원합니다</string>
+    <string name="feature_settings_backup_exported">설정을 내보냈습니다</string>
+    <string name="feature_settings_backup_imported">설정을 가져왔습니다</string>
+    <string name="feature_settings_backup_imported_skipped">설정을 가져왔습니다(사용할 수 없는 앱 %1$d개 건너뜀)</string>
 </resources>

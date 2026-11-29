@@ -119,7 +119,7 @@ impl UserExclusions {
         Self::write_locked(file, &set)
     }
 
-    pub fn replace(file: &Path, entries: &[String]) -> Result<()> {
+    pub fn format_checked(entries: &[String]) -> Result<String> {
         let mut set = Self::default();
         for raw in entries {
             let Some((host, force_include)) = parse_entry(raw) else {
@@ -133,8 +133,18 @@ impl UserExclusions {
                 set.excluded.insert(host);
             }
         }
+        let text = set.format();
+        if text.len() > MAX_USER_FILE {
+            bail!("HTTPS exclusions file exceeds size limit");
+        }
+        Ok(text)
+    }
+
+    pub fn replace(file: &Path, entries: &[String]) -> Result<()> {
+        let text = Self::format_checked(entries)?;
         let _lock = files::lock(file)?;
-        Self::write_locked(file, &set)
+        files::replace_durable(file, text.as_bytes())?;
+        Ok(())
     }
 
     fn write_locked(file: &Path, set: &Self) -> Result<()> {

@@ -22,6 +22,7 @@
 pub mod allow;
 pub mod app_policy;
 pub mod apps;
+pub mod backup;
 pub mod ca;
 pub mod catalog;
 pub mod cli;
