@@ -212,4 +212,6 @@
     <string name="feature_settings_proxy_bypass_label">IPs oder CIDRs umgehen</string>
     <string name="feature_settings_proxy_udp_fallback">Direkten UDP-Fallback erlauben</string>
     <string name="feature_settings_proxy_saved">Ausgehender Proxy gespeichert</string>
+    <string name="feature_settings_loading">Wird geladen …</string>
+    <string name="feature_settings_setting_unavailable">Nicht verfügbar</string>
 </resources>

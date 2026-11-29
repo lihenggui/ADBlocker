@@ -212,4 +212,6 @@
     <string name="feature_settings_proxy_bypass_label">Atlanacak IP veya CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">Doğrudan UDP yedeklemesine izin ver</string>
     <string name="feature_settings_proxy_saved">Giden vekil sunucu kaydedildi</string>
+    <string name="feature_settings_loading">Yükleniyor…</string>
+    <string name="feature_settings_setting_unavailable">Kullanılamıyor</string>
 </resources>

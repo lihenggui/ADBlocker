@@ -210,4 +210,6 @@
     <string name="feature_settings_proxy_bypass_label">Bỏ qua IP hoặc CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">Cho phép UDP dự phòng trực tiếp</string>
     <string name="feature_settings_proxy_saved">Đã lưu proxy đầu ra</string>
+    <string name="feature_settings_loading">Đang tải…</string>
+    <string name="feature_settings_setting_unavailable">Không khả dụng</string>
 </resources>

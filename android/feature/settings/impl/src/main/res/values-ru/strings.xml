@@ -216,4 +216,6 @@
     <string name="feature_settings_proxy_bypass_label">Исключить IP или CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">Разрешить прямой откат UDP</string>
     <string name="feature_settings_proxy_saved">Настройки прокси сохранены</string>
+    <string name="feature_settings_loading">Загрузка…</string>
+    <string name="feature_settings_setting_unavailable">Недоступно</string>
 </resources>

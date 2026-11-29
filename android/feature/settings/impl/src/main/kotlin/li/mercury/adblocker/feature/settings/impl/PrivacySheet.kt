@@ -69,29 +69,22 @@ internal fun ColumnScope.PrivacySettingsSection(
     busy: Boolean,
     onOpenStealth: () -> Unit,
     onOpenUserscripts: () -> Unit,
+    readContext: SettingReadContext = SettingReadContext(),
 ) {
     val stealthReady = stealth is ReadState.Available
-    val stealthSummary = when (stealth) {
-        ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
-
-        is ReadState.Unavailable -> stringResource(R.string.feature_settings_pinned_unavailable)
-
-        is ReadState.Available -> if (stealth.value.activeCount == 0) {
+    val stealthSummary = settingReadSummary(stealth, readContext) { config ->
+        if (config.activeCount == 0) {
             stringResource(R.string.feature_settings_stealth_off)
         } else {
-            stringResource(R.string.feature_settings_stealth_active, stealth.value.activeCount)
+            stringResource(R.string.feature_settings_stealth_active, config.activeCount)
         }
     }
     val scriptsReady = userscripts is ReadState.Available
-    val scriptsSummary = when (userscripts) {
-        ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
-
-        is ReadState.Unavailable -> stringResource(R.string.feature_settings_pinned_unavailable)
-
-        is ReadState.Available -> if (userscripts.value.isEmpty()) {
+    val scriptsSummary = settingReadSummary(userscripts, readContext) { list ->
+        if (list.isEmpty()) {
             stringResource(R.string.feature_settings_userscripts_empty)
         } else {
-            stringResource(R.string.feature_settings_userscripts_count, userscripts.value.count { it.enabled }, userscripts.value.size)
+            stringResource(R.string.feature_settings_userscripts_count, list.count { it.enabled }, list.size)
         }
     }
     SectionHeader(stringResource(R.string.feature_settings_privacy_section))

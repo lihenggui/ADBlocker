@@ -210,4 +210,6 @@
     <string name="feature_settings_proxy_bypass_label">Pintas IP atau CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">Izinkan cadangan UDP langsung</string>
     <string name="feature_settings_proxy_saved">Proksi keluar disimpan</string>
+    <string name="feature_settings_loading">Memuat…</string>
+    <string name="feature_settings_setting_unavailable">Tidak tersedia</string>
 </resources>

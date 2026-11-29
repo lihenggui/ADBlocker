@@ -210,4 +210,6 @@
     <string name="feature_settings_proxy_bypass_label">우회 IP 또는 CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">직접 UDP 폴백 허용</string>
     <string name="feature_settings_proxy_saved">아웃바운드 프록시가 저장되었습니다</string>
+    <string name="feature_settings_loading">불러오는 중…</string>
+    <string name="feature_settings_setting_unavailable">확인할 수 없음</string>
 </resources>

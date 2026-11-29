@@ -51,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
@@ -183,14 +184,27 @@ internal fun SettingsScreen(
             AppearanceRows(data.themeMode, data.useDynamicColor, onThemeMode, onDynamicColor)
             UpdateRows(data.updateInterval, data.updateOnWifiOnly, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly)
             AppListSettingsRows(service, data.showSystemApps, onFilteringScope, onShowSystemApps)
+            val readContext = if (usesVpn) {
+                SettingReadContext()
+            } else {
+                SettingReadContext(service.module, service.stagedInManager, state.update == ModuleUpdate.Updating)
+            }
             DnsSettingsSection(
                 config = service.dnsConfig,
                 busy = service.busy,
                 onOpen = { activeSheet = SettingsSheet.Dns },
                 proxyConfig = service.proxyConfig.takeIf { usesVpn },
                 onOpenProxy = { activeSheet = SettingsSheet.Proxy },
+                readContext = readContext,
             )
-            PrivacySettingsSection(service.stealthConfig, service.userscripts, service.busy, { activeSheet = SettingsSheet.Stealth }, { activeSheet = SettingsSheet.Userscripts })
+            PrivacySettingsSection(
+                stealth = service.stealthConfig,
+                userscripts = service.userscripts,
+                busy = service.busy,
+                onOpenStealth = { activeSheet = SettingsSheet.Stealth },
+                onOpenUserscripts = { activeSheet = SettingsSheet.Userscripts },
+                readContext = readContext,
+            )
             if (!usesVpn) {
                 RootHttpsRows(service, onUrlFiltering, onCosmetic, openCosmeticSecurity)
                 ModuleService(state, rootActions) { activeSheet = SettingsSheet.Pinned }

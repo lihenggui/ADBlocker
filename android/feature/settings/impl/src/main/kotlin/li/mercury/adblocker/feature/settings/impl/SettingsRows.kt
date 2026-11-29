@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ReadState
@@ -63,6 +64,48 @@ import li.mercury.adblocker.core.ui.isolateLtr
 import li.mercury.adblocker.core.ui.relativeTime
 import li.mercury.adblocker.core.ui.segmentedColors
 import li.mercury.adblocker.core.ui.R as CoreUiR
+
+/** Root-module state used to explain why a daemon-backed setting could not be read. */
+internal data class SettingReadContext(
+    val module: ModuleState? = null,
+    val stagedInManager: Boolean = false,
+    val updating: Boolean = false,
+)
+
+@Composable
+internal fun <T> settingReadSummary(
+    state: ReadState<T>,
+    context: SettingReadContext = SettingReadContext(),
+    available: @Composable (T) -> String,
+): String = when (state) {
+    ReadState.Pending -> stringResource(
+        if (context.updating) R.string.feature_settings_root_updating else R.string.feature_settings_loading,
+    )
+
+    is ReadState.Unavailable -> settingUnavailableSummary(state.failure, context)
+
+    is ReadState.Available -> available(state.value)
+}
+
+@Composable
+internal fun settingUnavailableSummary(
+    failure: LoadFailure,
+    context: SettingReadContext = SettingReadContext(),
+): String = stringResource(
+    when {
+        context.updating -> R.string.feature_settings_root_updating
+
+        failure == LoadFailure.ModuleOutdated && context.module == ModuleState.NeedsRestart && context.stagedInManager ->
+            R.string.feature_settings_root_restart_to_update
+
+        failure == LoadFailure.ModuleOutdated || failure == LoadFailure.ModuleMissing ->
+            R.string.feature_settings_url_filtering_unknown
+
+        failure == LoadFailure.NoRoot -> R.string.feature_settings_root_missing
+
+        else -> R.string.feature_settings_setting_unavailable
+    },
+)
 
 @Composable
 internal fun PinnedHostsRow(index: Int, count: Int, pins: ReadState<List<PinnedHost>>, onShowPins: () -> Unit) {
