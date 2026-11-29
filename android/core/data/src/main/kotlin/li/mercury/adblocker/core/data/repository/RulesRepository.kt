@@ -82,6 +82,13 @@ interface RulesRepository {
     suspend fun trust(host: String)
 
     suspend fun untrust(host: String)
+
+    /** Hosts excluded from HTTPS decryption (domain blocking still applies); `!host` overrides bundled exclusions. */
+    suspend fun httpsExclusions(): List<String> = emptyList()
+
+    suspend fun addHttpsExclusion(entry: String) {}
+
+    suspend fun removeHttpsExclusion(entry: String) {}
 }
 
 /** Checks a manually entered address, using HTTPS by default and leaving a blank page unknown. */
@@ -136,6 +143,12 @@ internal class AbdRulesRepository @Inject constructor(
     override suspend fun trust(host: String) = changes.changing { abd.allow(host) }
 
     override suspend fun untrust(host: String) = changes.changing { abd.disallow(host) }
+
+    override suspend fun httpsExclusions(): List<String> = abd.httpsExclusions()
+
+    override suspend fun addHttpsExclusion(entry: String) = changes.changing { abd.addHttpsExclusion(entry) }
+
+    override suspend fun removeHttpsExclusion(entry: String) = changes.changing { abd.removeHttpsExclusion(entry) }
 }
 
 /**
@@ -188,4 +201,13 @@ fun hostOf(input: String, mode: HostInput = HostInput.Site): String? {
     val valid = host.length in 1..253 && '.' in host &&
         host.split('.').all { label -> label.isNotEmpty() && label.length <= 63 && label.all { it.isLetterOrDigit() || it == '-' } }
     return host.takeIf { valid }
+}
+
+/** Normalizes a user HTTPS exclusion entry (`example.com` or `!example.com`), or null if invalid. */
+fun httpsExclusionOf(input: String): String? {
+    val trimmed = input.trim()
+    val forceInclude = trimmed.startsWith('!')
+    val body = if (forceInclude) trimmed.substring(1) else trimmed
+    val host = hostOf(body) ?: return null
+    return if (forceInclude) "!$host" else host
 }

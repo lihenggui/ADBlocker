@@ -93,6 +93,8 @@ fun FiltersScreen(
             blockDomain = viewModel::blockDomain,
             trust = viewModel::trust,
             untrust = viewModel::untrust,
+            addHttpsExclusion = viewModel::addHttpsExclusion,
+            removeHttpsExclusion = viewModel::removeHttpsExclusion,
             checkUrl = viewModel::checkUrl,
             clearUrlCheck = viewModel::clearUrlCheck,
             import = { importer.launch(arrayOf("text/plain")) },
@@ -115,6 +117,8 @@ internal data class FiltersActions(
     val blockDomain: (String) -> Unit,
     val trust: (String) -> Unit,
     val untrust: (String) -> Unit,
+    val addHttpsExclusion: (String) -> Unit = {},
+    val removeHttpsExclusion: (String) -> Unit = {},
     val checkUrl: (String, String, String) -> Unit,
     val clearUrlCheck: () -> Unit,
     val import: () -> Unit,
@@ -131,6 +135,8 @@ private sealed interface Overlay {
     data object BlockDomain : Overlay
 
     data object Trust : Overlay
+
+    data object HttpsExclusion : Overlay
 
     data object TestUrl : Overlay
 
@@ -208,7 +214,7 @@ internal fun FiltersScreen(state: FiltersUiState, actions: FiltersActions, modif
                         when (tab) {
                             FiltersTab.Lists -> ListsTab(state, actions, listsState, countsBefore) { overlay = Overlay.ListInfo(it) }
                             FiltersTab.Rules -> RulesTab(state, actions, onBlockDomain = { overlay = Overlay.BlockDomain }, onTestUrl = { overlay = Overlay.TestUrl })
-                            FiltersTab.Trusted -> TrustedTab(state, actions) { overlay = Overlay.Trust }
+                            FiltersTab.Trusted -> TrustedTab(state, actions, { overlay = Overlay.Trust }, { overlay = Overlay.HttpsExclusion })
                         }
                     }
                 }
@@ -248,6 +254,15 @@ private fun FiltersOverlay(overlay: Overlay?, state: FiltersUiState, actions: Fi
             label = stringResource(R.string.feature_filters_domain_label),
             confirm = stringResource(R.string.feature_filters_add),
             onConfirm = actions.trust,
+            onDismiss = onDismiss,
+        )
+
+        Overlay.HttpsExclusion -> TextInputSheet(
+            title = stringResource(R.string.feature_filters_add_https_exclusion),
+            text = stringResource(R.string.feature_filters_https_exclusions_text),
+            label = stringResource(R.string.feature_filters_domain_label),
+            confirm = stringResource(R.string.feature_filters_add),
+            onConfirm = actions.addHttpsExclusion,
             onDismiss = onDismiss,
         )
 

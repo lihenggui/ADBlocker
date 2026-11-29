@@ -51,6 +51,14 @@ impl Paths {
     pub fn exclusions(&self) -> PathBuf {
         self.0.join("exclusions")
     }
+    /// User-managed HTTPS decryption exclusions (`host` or `!host`).
+    pub fn https_exclusions(&self) -> PathBuf {
+        self.0.join("https-exclusions")
+    }
+    /// Per-app HTTPS and cosmetic filtering overrides.
+    pub fn app_policy(&self) -> PathBuf {
+        self.0.join("app-policy")
+    }
     /// The hosts apps would not talk to through us.
     pub fn pinned(&self) -> PathBuf {
         self.0.join("pinned")

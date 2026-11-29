@@ -171,4 +171,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">As exclusões de HTTPS ainda não estão prontas. Só os domínios são filtrados.</string>
     <string name="feature_filters_exclusions_failed">Não foi possível atualizar algumas listas de exclusões de HTTPS. As cópias salvas continuam em uso.</string>
+    <string name="feature_filters_https_exclusions">Exclusões de HTTPS</string>
+    <string name="feature_filters_https_exclusions_text">As conexões a estes domínios permanecem criptografadas enquanto o bloqueio por domínio continua ativo. Use o prefixo ! para substituir uma exclusão integrada.</string>
+    <string name="feature_filters_add_https_exclusion">Adicionar exclusão HTTPS</string>
+    <string name="feature_filters_remove_https_exclusion">Remover %1$s das exclusões HTTPS</string>
+    <string name="feature_filters_https_excluded">Exclusão HTTPS atualizada para %1$s</string>
+    <string name="feature_filters_https_exclusions_unavailable">As exclusões HTTPS não estão disponíveis nesta versão do serviço de filtragem.</string>
 </resources>

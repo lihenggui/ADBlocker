@@ -26,7 +26,8 @@ use anyhow::{Result, bail, ensure};
 use crate::paths::Paths;
 
 const CHECKPOINT: &str = "handoff";
-const FORMAT: &[u8] = b"abd handoff 3\n";
+const FORMAT_V3: &[u8] = b"abd handoff 3\n";
+const FORMAT: &[u8] = b"abd handoff 4\n";
 const TOKEN_LEN: usize = 36;
 const MISSING: u32 = u32::MAX;
 
@@ -57,7 +58,7 @@ pub fn run(paths: &Paths, args: &[&str]) -> Result<()> {
     let lock = files::lock(&checkpoint)?;
     let saved = open_checkpoint(&checkpoint)?;
     if *action == "begin" {
-        if saved.is_some_and(|(id, _)| id == token) {
+        if saved.is_some_and(|(id, _, _)| id == token) {
             files::remove_if_present(&checkpoint.with_extension("new"))?;
         } else {
             // A fresh transaction can supersede one whose token was lost.
@@ -66,10 +67,10 @@ pub fn run(paths: &Paths, args: &[&str]) -> Result<()> {
         sync_dir(paths.dir())?;
         return Ok(());
     }
-    if let Some((id, mut file)) = saved {
+    if let Some((id, version, mut file)) = saved {
         ensure!(id == token, "the root handoff belongs to a different token");
         if *action == "rollback" {
-            restore(paths, &mut file, &lock)?;
+            restore(paths, version, &mut file, &lock)?;
             // Retain the checkpoint through the reload request so an
             // interrupted rollback can send it again.
             crate::lifecycle::reload(paths);
@@ -81,7 +82,7 @@ pub fn run(paths: &Paths, args: &[&str]) -> Result<()> {
     Ok(())
 }
 
-fn open_checkpoint(checkpoint: &Path) -> Result<Option<([u8; TOKEN_LEN], File)>> {
+fn open_checkpoint(checkpoint: &Path) -> Result<Option<([u8; TOKEN_LEN], u8, File)>> {
     let mut file = match File::open(checkpoint) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         result => result?,
@@ -90,11 +91,15 @@ fn open_checkpoint(checkpoint: &Path) -> Result<Option<([u8; TOKEN_LEN], File)>>
     let mut token = [0; TOKEN_LEN];
     file.read_exact(&mut format)?;
     file.read_exact(&mut token)?;
-    ensure!(
-        format == FORMAT && valid_token(&token),
-        "invalid root handoff checkpoint"
-    );
-    Ok(Some((token, file)))
+    let version = if format == FORMAT {
+        4
+    } else if format == FORMAT_V3 {
+        3
+    } else {
+        bail!("invalid root handoff checkpoint");
+    };
+    ensure!(valid_token(&token), "invalid root handoff checkpoint");
+    Ok(Some((token, version, file)))
 }
 
 fn save(paths: &Paths, file: &mut File, token: &[u8]) -> Result<()> {
@@ -106,6 +111,11 @@ fn save(paths: &Paths, file: &mut File, token: &[u8]) -> Result<()> {
         (paths.allow(), allow::MAX_FILE),
         (paths.settings(), settings::MAX_SIZE),
         (paths.apps(), abd_engine::apps::MAX_FILE),
+        (paths.app_policy(), abd_engine::app_policy::MAX_FILE),
+        (
+            paths.https_exclusions(),
+            abd_engine::exclusions::MAX_USER_FILE,
+        ),
     ] {
         match files::read_bytes(&path, limit) {
             Ok(bytes) => {
@@ -135,12 +145,22 @@ fn load_entry(file: &mut File, limit: usize) -> Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-fn restore(paths: &Paths, file: &mut File, lock: &files::Lock) -> Result<()> {
+fn restore(paths: &Paths, version: u8, file: &mut File, lock: &files::Lock) -> Result<()> {
     let sources = load_entry(file, sources::MAX_FILE)?;
     let rules = load_entry(file, filter::MAX_LIST)?;
     let allow = load_entry(file, allow::MAX_FILE)?;
     let settings = load_entry(file, settings::MAX_SIZE)?;
     let apps = load_entry(file, abd_engine::apps::MAX_FILE)?;
+    let app_policy = if version >= 4 {
+        load_entry(file, abd_engine::app_policy::MAX_FILE)?
+    } else {
+        None
+    };
+    let https_exclusions = if version >= 4 {
+        load_entry(file, abd_engine::exclusions::MAX_USER_FILE)?
+    } else {
+        None
+    };
     ensure!(file.read(&mut [0])? == 0, "invalid root handoff checkpoint");
 
     for (path, bytes) in [
@@ -148,6 +168,8 @@ fn restore(paths: &Paths, file: &mut File, lock: &files::Lock) -> Result<()> {
         (paths.user_rules(), rules.as_deref()),
         (paths.allow(), allow.as_deref()),
         (paths.apps(), apps.as_deref()),
+        (paths.app_policy(), app_policy.as_deref()),
+        (paths.https_exclusions(), https_exclusions.as_deref()),
         (paths.settings(), settings.as_deref()),
     ] {
         if let Some(bytes) = bytes {
@@ -426,5 +448,39 @@ mod tests {
             );
         }
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn handoff_reads_and_rolls_back_v3_checkpoints_from_earlier_releases() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let checkpoint = dir.path().join(CHECKPOINT);
+        let mut raw = Vec::new();
+        raw.extend_from_slice(FORMAT_V3);
+        raw.extend_from_slice(TOKEN.as_bytes());
+        for entry in [
+            Some(ENABLED.as_bytes()),
+            Some(b"||v3.example^\n".as_slice()),
+            Some(b"allow-v3.example\n".as_slice()),
+            Some(b"url-filtering off\n".as_slice()),
+            Some(b"com.v3.app\n".as_slice()),
+        ] {
+            match entry {
+                Some(bytes) => {
+                    raw.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+                    raw.extend_from_slice(bytes);
+                }
+                None => raw.extend_from_slice(&MISSING.to_le_bytes()),
+            }
+        }
+        fs::write(&checkpoint, raw).unwrap();
+        fs::write(paths.allow(), b"changed.example\n").unwrap();
+        fs::write(paths.https_exclusions(), b"bank.example\n").unwrap();
+
+        handoff(&paths, "rollback", TOKEN).unwrap();
+        assert_eq!(fs::read(paths.allow()).unwrap(), b"allow-v3.example\n");
+        assert_eq!(fs::read(paths.apps()).unwrap(), b"com.v3.app\n");
+        assert!(!paths.https_exclusions().exists());
+        assert!(!checkpoint.exists());
     }
 }

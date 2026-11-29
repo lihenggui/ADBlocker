@@ -36,6 +36,7 @@ import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.CatalogEntry
 import li.mercury.adblocker.core.data.FilterCatalog
+import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
@@ -43,10 +44,12 @@ import li.mercury.adblocker.core.data.repository.RulesTooLargeException
 import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.repository.checkEnteredUrl
 import li.mercury.adblocker.core.data.repository.hostOf
+import li.mercury.adblocker.core.data.repository.httpsExclusionOf
 import li.mercury.adblocker.core.data.toLoadFailure
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.LoadFailure
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.UpdateEvent
@@ -70,6 +73,7 @@ data class FiltersUiState(
     val rulesCheck: RulesCheck? = null,
     val rulesCheckUnavailable: Boolean = false,
     val trusted: List<String> = emptyList(),
+    val httpsExclusions: ReadState<List<String>> = ReadState.Available(emptyList()),
     val urlCheck: RuleCheckResult? = null,
     /** When the lists are updated by themselves, as the settings say. */
     val schedule: UpdateInterval = UpdateInterval.Daily,
@@ -134,6 +138,7 @@ class FiltersViewModel @Inject constructor(
             val userRules = rules.userRules()
             val check = suspendRunCatching { rules.check(userRules) }
             val trusted = rules.trustedSites()
+            val httpsExclusions = readSection { rules.httpsExclusions() }
             state.update {
                 it.copy(
                     loading = false,
@@ -142,6 +147,7 @@ class FiltersViewModel @Inject constructor(
                     rulesCheck = check.getOrNull(),
                     rulesCheckUnavailable = check.isFailure,
                     trusted = trusted,
+                    httpsExclusions = httpsExclusions,
                 )
             }
         }.onFailure { e ->
@@ -329,6 +335,32 @@ class FiltersViewModel @Inject constructor(
     }
 
     fun untrust(host: String) = act { rules.untrust(host) }
+
+    fun addHttpsExclusion(input: String) = act {
+        val entry = httpsExclusionOf(input)
+        if (entry == null) {
+            messages.show(UiMessage(R.string.feature_filters_not_a_domain))
+            return@act
+        }
+        val existing = state.value.httpsExclusions.valueOrNull.orEmpty()
+        if (entry in existing) {
+            return@act
+        }
+        val opposite = if (entry.startsWith('!')) entry.substring(1) else "!$entry"
+        val replaced = opposite.takeIf { it in existing }
+        rules.addHttpsExclusion(entry)
+        messages.show(
+            UiMessage(R.string.feature_filters_https_excluded, listOf(isolateLtr(entry)), R.string.feature_filters_undo) {
+                if (replaced != null) {
+                    act { rules.addHttpsExclusion(replaced) }
+                } else {
+                    removeHttpsExclusion(entry)
+                }
+            },
+        )
+    }
+
+    fun removeHttpsExclusion(entry: String) = act { rules.removeHttpsExclusion(entry) }
 
     fun checkUrl(url: String, page: String, kind: String) = act {
         state.update { it.copy(urlCheck = rules.checkEnteredUrl(url, page, kind)) }

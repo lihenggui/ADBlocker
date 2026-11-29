@@ -22,12 +22,17 @@
 //! `$app=` and package names, for those apps only. A whole-label wildcard
 //! matches one nonempty DNS label.
 
+mod user;
+pub use user::{MAX_USER_FILE, UserExclusions};
+
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::host::{is_host, suffixes};
 use crate::list_files::{ListFiles, MAX_LIST, read_list, readable_paths};
+use user::UserDecision;
 
 /// For whom a host is excluded.
 #[derive(Debug, PartialEq, Eq)]
@@ -81,10 +86,16 @@ impl Rule {
 }
 
 #[derive(Default)]
-pub struct Exclusions {
+struct Bundled {
     generation: Option<u64>,
     ready: bool,
     hosts: HashMap<String, Vec<Rule>>,
+}
+
+#[derive(Clone, Default)]
+pub struct Exclusions {
+    bundled: Arc<Bundled>,
+    user: Arc<UserExclusions>,
 }
 
 fn parse(line: &str) -> Option<(String, Rule)> {
@@ -152,32 +163,111 @@ impl Exclusions {
         }
         // At startup there is no previous set to retain. Keep protecting
         // the hosts in every readable list and retry the others on reload.
-        let mut partial = Self::default();
+        let mut partial = Bundled::default();
         let mut loaded = HashSet::new();
         for path in readable_paths(&[dir]) {
             let _ = partial.read_file(&path, &mut loaded);
         }
         partial.ready = complete(&loaded);
-        partial
+        Self {
+            bundled: Arc::new(partial),
+            user: Arc::default(),
+        }
+    }
+
+    pub fn user_eq(&self, user: &UserExclusions) -> bool {
+        self.user.as_ref() == user
+    }
+
+    pub fn with_user(&self, user: UserExclusions) -> Self {
+        Self {
+            bundled: self.bundled.clone(),
+            user: Arc::new(user),
+        }
     }
 
     pub fn changed(&self, dir: &Path) -> std::io::Result<Option<Self>> {
         let lists = ListFiles::read(&[dir])?;
-        if self.generation == Some(lists.generation) {
+        if self.bundled.generation == Some(lists.generation) {
             return Ok(None);
         }
-        let mut loaded = Self {
+        let mut loaded = Bundled {
             generation: Some(lists.generation),
-            ..Self::default()
+            ..Bundled::default()
         };
         let mut files = HashSet::new();
         for path in &lists.paths {
             loaded.read_file(path, &mut files)?;
         }
         loaded.ready = complete(&files);
-        Ok(Some(loaded))
+        Ok(Some(Self {
+            bundled: Arc::new(loaded),
+            user: self.user.clone(),
+        }))
     }
 
+    /// Every bundled source has a usable copy, which may be from an earlier update.
+    pub fn ready(&self) -> bool {
+        self.bundled.ready
+    }
+
+    #[cfg(test)]
+    pub(crate) fn assume_ready(self) -> Self {
+        let mut bundled = Bundled {
+            generation: self.bundled.generation,
+            ready: true,
+            hosts: HashMap::new(),
+        };
+        for (host, rules) in &self.bundled.hosts {
+            bundled.hosts.insert(
+                host.clone(),
+                rules
+                    .iter()
+                    .map(|r| Rule {
+                        exact: r.exact,
+                        apps: r.apps.clone(),
+                        wildcard_prefix: r.wildcard_prefix.clone(),
+                    })
+                    .collect(),
+            );
+        }
+        Self {
+            bundled: Arc::new(bundled),
+            user: self.user,
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.bundled.hosts.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bundled.hosts.is_empty()
+    }
+
+    /// Whether connections of `package` to `host` are left encrypted.
+    pub fn covers(&self, package: &str, host: &str) -> bool {
+        match self.user.decide(host) {
+            UserDecision::Exclude => return true,
+            UserDecision::Include => return false,
+            UserDecision::None => {}
+        }
+        // The socket identifies the group, so the engine cannot rule out any
+        // package-specific exclusion for this host, including for a new member.
+        let package = crate::apps::Identity::parse(package)
+            .filter(|identity| !identity.is_group())
+            .map(|identity| identity.package);
+        suffixes(host).any(|name| {
+            let ancestors = &host[..host.len() - name.len()];
+            self.bundled
+                .hosts
+                .get(name)
+                .is_some_and(|rules| rules.iter().any(|rule| rule.matches(package, ancestors)))
+        })
+    }
+}
+
+impl Bundled {
     fn read_file(&mut self, path: &Path, loaded: &mut HashSet<OsString>) -> std::io::Result<()> {
         if let Some(text) = read_list(path, MAX_LIST)? {
             let mut usable = false;
@@ -190,40 +280,6 @@ impl Exclusions {
             }
         }
         Ok(())
-    }
-
-    /// Every bundled source has a usable copy, which may be from an earlier update.
-    pub fn ready(&self) -> bool {
-        self.ready
-    }
-
-    #[cfg(test)]
-    pub(crate) fn assume_ready(mut self) -> Self {
-        self.ready = true;
-        self
-    }
-
-    pub fn len(&self) -> usize {
-        self.hosts.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.hosts.is_empty()
-    }
-
-    /// Whether connections of `package` to `host` are left encrypted.
-    pub fn covers(&self, package: &str, host: &str) -> bool {
-        // The socket identifies the group, so the engine cannot rule out any
-        // package-specific exclusion for this host, including for a new member.
-        let package = crate::apps::Identity::parse(package)
-            .filter(|identity| !identity.is_group())
-            .map(|identity| identity.package);
-        suffixes(host).any(|name| {
-            let ancestors = &host[..host.len() - name.len()];
-            self.hosts
-                .get(name)
-                .is_some_and(|rules| rules.iter().any(|rule| rule.matches(package, ancestors)))
-        })
     }
 }
 

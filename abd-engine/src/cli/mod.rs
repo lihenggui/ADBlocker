@@ -23,6 +23,7 @@
 
 mod allow;
 mod app;
+mod https_exclusion;
 mod lists;
 mod pause;
 mod query;
@@ -190,6 +191,7 @@ pub(crate) fn run_with_defaults(
             ..,
         ] => settings::run,
         ["allow", ..] => allow::run,
+        ["https-exclusion", ..] => https_exclusion::run,
         ["list" | "lists", ..] => lists::run,
         ["rules", ..] => rules::run,
         ["status" | "overview" | "stats" | "check" | "pinned", ..] => query::run,

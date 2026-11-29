@@ -52,6 +52,8 @@ usage: abd <command>, as root
   app remove <app>                    stop filtering it
   app pause <app> --minutes <n>        stop filtering an app for a while
   app resume <app>                    app is a package or @shared-user, optionally prefixed by profile serial
+  app https <app> on|off              enable or disable HTTPS URL filtering for one app
+  app cosmetic <app> on|off           enable or disable page element hiding for one app
   ca export                           print the public CA for work-profile provisioning
   pause [--minutes <n>]               stop filtering every app, for a while or until resumed
   resume
@@ -59,6 +61,8 @@ usage: abd <command>, as root
   cosmetic on|off                     hide on decrypted pages what the lists name, changing the pages
   allow add|remove <host>             trust a host: never decrypted, never blocked
   allow list [--json]
+  https-exclusion add|remove <host>   skip HTTPS decryption for a host (prefix with ! to force decryption)
+  https-exclusion list [--json]
   lists [--json]                      the filter lists
   list configure                    read subscription choices from standard input
   list add|remove|enable|disable <url>
@@ -202,6 +206,7 @@ fn canonicalize_args<'a>(paths: &Paths, args: &[&'a str]) -> Result<Canonical<'a
             None
         }
         ["app", "remove" | "resume" | "exclude" | "include", name]
+        | ["app", "https" | "cosmetic", name, _]
         | ["app", "pause", name, "--minutes", _]
         | ["pinned", "--json", name]
         | ["pinned", "forget", name]

@@ -73,9 +73,10 @@ pub(super) async fn serve<'a>(
     let package = &shared.package;
     let selected = ctx.is_package(shared.uid, package);
     let url_filtering = ctx.selection.url_filtering.load(Relaxed);
+    let app_https = ctx.app_https_enabled(package);
     let filters = ctx.filters();
     let for_app = ctx.app_filters(&filters, package);
-    if let Some(response) = guard_site(shared, req.version(), selected, url_filtering) {
+    if let Some(response) = guard_site(shared, req.version(), selected, app_https) {
         return Ok(response);
     }
     let target = match target_of(&req, shared.https.as_ref()) {

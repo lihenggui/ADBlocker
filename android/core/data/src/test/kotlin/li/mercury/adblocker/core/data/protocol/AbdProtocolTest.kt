@@ -352,6 +352,17 @@ class AbdProtocolTest {
     }
 
     @Test
+    fun givenHttpsExclusionsAndPerAppPolicy_whenDecoded_thenOverridesAndReasonAreKept() {
+        assertEquals(listOf("bank.example", "!override.example"), parseAllowList(case("https-exclusions.json")))
+        val parsed = parseApps(
+            """[{"package":"com.example.bank","effective":{"http":{"level":"full","reason":null},"https":{"level":"hosts","reason":"app_https_off"}},"paused_until":null,"https_enabled":false,"cosmetic_enabled":false}]""",
+        ).single()
+        assertEquals(LevelReason.AppHttpsOff, parsed.levelReason)
+        assertEquals(false, parsed.httpsEnabled)
+        assertEquals(false, parsed.cosmeticEnabled)
+    }
+
+    @Test
     fun givenRulesCheckFixture_whenDecoded_thenIssuesKeepTheLineClassAndReason() {
         val check = parseRulesCheck(case("rules-check.json"))
         assertEquals(7, check.rules)

@@ -155,4 +155,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">HTTPS 排除列表尚未就绪。目前仅过滤域名。</string>
     <string name="feature_filters_exclusions_failed">部分 HTTPS 排除列表更新失败，仍在使用已保存的副本。</string>
+    <string name="feature_filters_https_exclusions">HTTPS 排除</string>
+    <string name="feature_filters_https_exclusions_text">这些域名的连接保持加密，但仍按域名拦截。以 ! 开头可覆盖内置排除。</string>
+    <string name="feature_filters_add_https_exclusion">添加 HTTPS 排除</string>
+    <string name="feature_filters_remove_https_exclusion">从 HTTPS 排除中移除 %1$s</string>
+    <string name="feature_filters_https_excluded">已更新 %1$s 的 HTTPS 排除</string>
+    <string name="feature_filters_https_exclusions_unavailable">当前过滤服务版本不支持 HTTPS 排除列表。</string>
 </resources>

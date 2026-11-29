@@ -98,6 +98,8 @@ interface AbdClient {
 
     suspend fun allowList(): List<String>
 
+    suspend fun httpsExclusions(): List<String> = emptyList()
+
     suspend fun userRules(): String
 
     suspend fun checkRules(text: String): RulesCheck
@@ -139,9 +141,17 @@ interface AbdClient {
 
     suspend fun resumeApp(packageName: String)
 
+    suspend fun setAppHttps(packageName: String, on: Boolean) {}
+
+    suspend fun setAppCosmetic(packageName: String, on: Boolean) {}
+
     suspend fun allow(host: String)
 
     suspend fun disallow(host: String)
+
+    suspend fun addHttpsExclusion(entry: String) {}
+
+    suspend fun removeHttpsExclusion(entry: String) {}
 
     suspend fun addList(url: String)
 
@@ -226,6 +236,8 @@ internal class DefaultAbdClient @Inject constructor(
 
     override suspend fun allowList() = parseAllowList(abd("allow", "list", "--json", label = "allow list"))
 
+    override suspend fun httpsExclusions() = parseAllowList(abd("https-exclusion", "list", "--json", label = "https-exclusion list"))
+
     override suspend fun userRules() = abd("rules", "get", label = "rules get")
 
     override suspend fun checkRules(text: String) = parseRulesCheck(abd("rules", "check", "--json", label = "rules check", input = text))
@@ -291,9 +303,17 @@ internal class DefaultAbdClient @Inject constructor(
 
     override suspend fun resumeApp(packageName: String) = write("app", "resume", packageName, label = "app resume")
 
+    override suspend fun setAppHttps(packageName: String, on: Boolean) = write("app", "https", packageName, if (on) "on" else "off", label = "app https")
+
+    override suspend fun setAppCosmetic(packageName: String, on: Boolean) = write("app", "cosmetic", packageName, if (on) "on" else "off", label = "app cosmetic")
+
     override suspend fun allow(host: String) = write("allow", "add", host, label = "allow add")
 
     override suspend fun disallow(host: String) = write("allow", "remove", host, label = "allow remove")
+
+    override suspend fun addHttpsExclusion(entry: String) = write("https-exclusion", "add", entry, label = "https-exclusion add")
+
+    override suspend fun removeHttpsExclusion(entry: String) = write("https-exclusion", "remove", entry, label = "https-exclusion remove")
 
     override suspend fun addList(url: String) = write("list", "add", url, label = "list add")
 

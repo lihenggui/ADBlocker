@@ -119,7 +119,13 @@ and other sensitive sites stay encrypted, as do connections to servers
 with an Extended Validation certificate. The lists come from AdGuard
 and do not cover every sensitive site. Updates can add entries.
 ADBlocker keeps existing protections when an update omits an entry or a
-download fails.
+download fails. Users can add extra domains to `https-exclusions` to keep
+them encrypted while retaining domain blocking, or prefix a domain with `!`
+to override a bundled exclusion for that domain and its subdomains. A `!`
+override bypasses only bundled exclusion lists; Extended Validation
+certificates, certificate pinning, trusted sites (`allow`), and per-app
+HTTPS disablement still keep connections encrypted (and in root mode, apps
+with HTTPS filtering disabled do not receive mounted local CA stores).
 
 ### Changing requests and text responses
 

@@ -70,6 +70,12 @@ interface AppsRepository {
 
     suspend fun resume(packageName: String)
 
+    /** Turns HTTPS URL filtering on or off for one app. */
+    suspend fun setAppHttps(packageName: String, enabled: Boolean) {}
+
+    /** Turns page element hiding on or off for one app. */
+    suspend fun setAppCosmetic(packageName: String, enabled: Boolean) {}
+
     /** The hosts the apps would not accept our certificate for; only [packageName]'s if given. */
     suspend fun pinned(packageName: String? = null): List<PinnedHost>
 
@@ -275,6 +281,10 @@ internal class DefaultAppsRepository @Inject constructor(
     override suspend fun pause(packageName: String, minutes: Int) = changes.changing { abd.pauseApp(packageName, minutes) }
 
     override suspend fun resume(packageName: String) = changes.changing { abd.resumeApp(packageName) }
+
+    override suspend fun setAppHttps(packageName: String, enabled: Boolean) = changes.changing { abd.setAppHttps(packageName, enabled) }
+
+    override suspend fun setAppCosmetic(packageName: String, enabled: Boolean) = changes.changing { abd.setAppCosmetic(packageName, enabled) }
 
     override suspend fun pinned(packageName: String?): List<PinnedHost> = abd.pinned(packageName)
 

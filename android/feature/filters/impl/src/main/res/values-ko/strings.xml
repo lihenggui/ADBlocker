@@ -155,4 +155,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">HTTPS 제외 목록이 준비되지 않았습니다. 도메인만 필터링합니다.</string>
     <string name="feature_filters_exclusions_failed">일부 HTTPS 제외 목록을 업데이트하지 못했습니다. 저장된 사본을 계속 사용합니다.</string>
+    <string name="feature_filters_https_exclusions">HTTPS 제외</string>
+    <string name="feature_filters_https_exclusions_text">이 도메인으로의 연결은 암호화 상태를 유지하면서 도메인 차단은 계속 적용됩니다. 기본 제외를 재정의하려면 앞에 !를 붙이세요.</string>
+    <string name="feature_filters_add_https_exclusion">HTTPS 제외 추가</string>
+    <string name="feature_filters_remove_https_exclusion">HTTPS 제외에서 %1$s 제거</string>
+    <string name="feature_filters_https_excluded">%1$s의 HTTPS 제외를 업데이트했습니다</string>
+    <string name="feature_filters_https_exclusions_unavailable">이 버전의 필터링 서비스에서는 HTTPS 제외를 사용할 수 없습니다.</string>
 </resources>

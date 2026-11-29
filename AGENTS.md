@@ -200,8 +200,10 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
 - The `pinned` file names hosts with the app that pins them. It stays in
   `/data/adb/adblocker`, readable by root only, and is never exported.
 - So do the other files there that name an app or a host: `apps` (chosen apps,
-  profile serials, and personal exclusions for All apps), `pauses` (the apps
-  the user paused), `allow` (the hosts the user trusts) and `stats` (counts by
+  profile serials, and personal exclusions for All apps), `app-policy` (per-app
+  HTTPS and cosmetic overrides), `pauses` (the apps
+  the user paused), `allow` (the hosts the user trusts), `https-exclusions`
+  (hosts excluded from or forced into HTTPS decryption) and `stats` (counts by
   package and hour). `forget` and its staging file `forget.new` name a
   package and maybe a host from `abd pinned forget` until the running
   engine confirms persistence.

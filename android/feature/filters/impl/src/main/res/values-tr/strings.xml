@@ -163,4 +163,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">HTTPS hariç tutma listeleri hazır değil. Yalnızca alan adları filtreleniyor.</string>
     <string name="feature_filters_exclusions_failed">Bazı HTTPS hariç tutma listeleri güncellenemedi. Kayıtlı kopyalar kullanılmaya devam ediyor.</string>
+    <string name="feature_filters_https_exclusions">HTTPS hariç tutmaları</string>
+    <string name="feature_filters_https_exclusions_text">Bu alan adlarına yapılan bağlantılar şifreli kalır ancak alan adı engelleme devam eder. Yerleşik hariç tutmayı geçersiz kılmak için ! öneki kullanın.</string>
+    <string name="feature_filters_add_https_exclusion">HTTPS hariç tutma ekle</string>
+    <string name="feature_filters_remove_https_exclusion">%1$s öğesini HTTPS hariç tutmalarından kaldır</string>
+    <string name="feature_filters_https_excluded">%1$s için HTTPS hariç tutması güncellendi</string>
+    <string name="feature_filters_https_exclusions_unavailable">HTTPS hariç tutmaları filtreleme hizmetinin bu sürümünde kullanılamıyor.</string>
 </resources>

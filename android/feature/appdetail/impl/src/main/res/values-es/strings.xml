@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">Recuento de bloqueos no disponible</string>
     <string name="feature_appdetail_pinned_checking">Comprobando…</string>
     <string name="feature_appdetail_pinned_unavailable">No se pudieron leer los dominios</string>
+    <string name="feature_appdetail_filtering_options">Opciones de filtrado</string>
+    <string name="feature_appdetail_https_filtering">Filtrado HTTPS</string>
+    <string name="feature_appdetail_https_filtering_text">Descifra el tráfico HTTPS elegible para filtrar URL</string>
+    <string name="feature_appdetail_cosmetic">Ocultar elementos de página</string>
+    <string name="feature_appdetail_cosmetic_text">Aplica reglas cosméticas y scriptlets en páginas descifradas</string>
+    <string name="feature_appdetail_level_app_https_off">El filtrado HTTPS está desactivado para esta aplicación. Solo se bloquean dominios completos.</string>
 </resources>

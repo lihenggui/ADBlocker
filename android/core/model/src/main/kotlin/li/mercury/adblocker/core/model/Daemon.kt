@@ -83,6 +83,10 @@ data class FilteredApp(
     val levelReason: LevelReason? = if (level == FilterLevel.Hosts) LevelReason.UrlFilteringOff else null,
     val profileSerial: Long? = null,
     val unavailableReason: AppUnavailableReason? = null,
+    /** Whether HTTPS URL filtering is enabled for this app (on by default). */
+    val httpsEnabled: Boolean = true,
+    /** Whether page element hiding is enabled for this app (on by default). */
+    val cosmeticEnabled: Boolean = true,
 ) {
     val appKey: String get() = AppIdentity(packageName, profileSerial).key
 }
@@ -91,6 +95,9 @@ data class FilteredApp(
 enum class LevelReason {
     /** URL filtering is turned off for every app. */
     UrlFilteringOff,
+
+    /** HTTPS filtering is turned off for this app. */
+    AppHttpsOff,
 
     /** Without root: the authority is not in the user store, which the user installs it into. */
     CaNotInstalled,

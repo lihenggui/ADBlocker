@@ -179,4 +179,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">Исключения HTTPS не готовы. Фильтруются только домены.</string>
     <string name="feature_filters_exclusions_failed">Не удалось обновить некоторые списки исключений HTTPS. По-прежнему используются сохраненные копии.</string>
+    <string name="feature_filters_https_exclusions">Исключения HTTPS</string>
+    <string name="feature_filters_https_exclusions_text">Соединения с этими доменами остаются зашифрованными, но блокировка по доменам сохраняется. Префикс ! отменяет встроенное исключение.</string>
+    <string name="feature_filters_add_https_exclusion">Добавить исключение HTTPS</string>
+    <string name="feature_filters_remove_https_exclusion">Удалить %1$s из исключений HTTPS</string>
+    <string name="feature_filters_https_excluded">Исключение HTTPS для %1$s обновлено</string>
+    <string name="feature_filters_https_exclusions_unavailable">Исключения HTTPS недоступны в этой версии службы фильтрации.</string>
 </resources>
