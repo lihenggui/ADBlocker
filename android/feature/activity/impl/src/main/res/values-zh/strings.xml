@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">HTTPS 排除列表尚未就绪</string>
     <string name="feature_activity_apps_unavailable">无法加载应用名称和筛选项</string>
     <string name="feature_activity_status_unavailable">过滤状态不可用</string>
+    <string name="feature_activity_buffer_menu">近期活动内存缓存</string>
+    <string name="feature_activity_buffer_enable">在内存中保留近期活动</string>
+    <string name="feature_activity_buffer_disable">停止在内存中保留活动</string>
+    <string name="feature_activity_buffer_clear">清除活动缓存</string>
+    <string name="feature_activity_block_path">屏蔽路径</string>
+    <string name="feature_activity_blocked_path">已添加路径规则 %1$s</string>
+    <string name="feature_activity_exclude_https">排除 HTTPS 解密</string>
+    <string name="feature_activity_https_excluded">已将 %1$s 排除出 HTTPS 解密</string>
 </resources>

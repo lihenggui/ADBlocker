@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">Исключения HTTPS не готовы</string>
     <string name="feature_activity_apps_unavailable">Не удалось загрузить названия приложений или варианты фильтра</string>
     <string name="feature_activity_status_unavailable">Статус фильтрации недоступен</string>
+    <string name="feature_activity_buffer_menu">Буфер недавней активности</string>
+    <string name="feature_activity_buffer_enable">Хранить недавнюю активность в памяти</string>
+    <string name="feature_activity_buffer_disable">Не хранить активность в памяти</string>
+    <string name="feature_activity_buffer_clear">Очистить буфер активности</string>
+    <string name="feature_activity_block_path">Блокировать путь</string>
+    <string name="feature_activity_blocked_path">Добавлено правило пути %1$s</string>
+    <string name="feature_activity_exclude_https">Исключить из HTTPS</string>
+    <string name="feature_activity_https_excluded">%1$s исключён из расшифровки HTTPS</string>
 </resources>

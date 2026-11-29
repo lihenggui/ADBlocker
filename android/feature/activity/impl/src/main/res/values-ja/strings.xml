@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">HTTPS 除外リストの準備ができていません</string>
     <string name="feature_activity_apps_unavailable">アプリ名または絞り込み条件を読み込めませんでした</string>
     <string name="feature_activity_status_unavailable">フィルタリングの状態を確認できません</string>
+    <string name="feature_activity_buffer_menu">最近のアクティビティバッファ</string>
+    <string name="feature_activity_buffer_enable">最近のアクティビティをメモリに保持</string>
+    <string name="feature_activity_buffer_disable">メモリ保持を停止</string>
+    <string name="feature_activity_buffer_clear">アクティビティバッファを消去</string>
+    <string name="feature_activity_block_path">パスをブロック</string>
+    <string name="feature_activity_blocked_path">パスルール %1$s を追加しました</string>
+    <string name="feature_activity_exclude_https">HTTPS復号から除外</string>
+    <string name="feature_activity_https_excluded">%1$s をHTTPS復号から除外しました</string>
 </resources>

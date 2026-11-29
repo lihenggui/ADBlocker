@@ -111,6 +111,7 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
         .collect();
     let sources_list: Vec<BackupSource> = sources::parse(&configured_sources)
         .into_iter()
+        .filter(|s| !list_url::is_local(&s.url))
         .map(|s| BackupSource {
             url: s.url,
             enabled: s.enabled,
@@ -264,36 +265,13 @@ fn prepare(
         .filter(|(app, _)| Identity::parse(app).is_none_or(|id| id.profile_serial.is_none()))
         .collect();
     let app_policy_text = AppPolicies::format_checked(&personal_policy)?;
-    let (sources_text, list_count, enabled_urls) = prepare_sources(&backup.sources)?;
+    let (mut sources_text, list_count, mut enabled_urls) = prepare_sources(&backup.sources)?;
+    append_existing_local_sources(paths, &mut sources_text, &mut enabled_urls)?;
     check_combined_budget(paths, &enabled_urls, backup.user_rules.len())?;
     let allow_text = Allow::format_checked(&backup.allow)?;
     let https_exclusions_text = UserExclusions::format_checked(&backup.https_exclusions)?;
-    let settings_text = format!(
-        "{} {}\n{} {}\n{} {}\n",
-        settings::URL_FILTERING,
-        on_off(backup.settings.url_filtering),
-        settings::COSMETIC,
-        on_off(backup.settings.cosmetic),
-        settings::SCOPE,
-        match backup.settings.scope {
-            Scope::Chosen => "chosen",
-            Scope::All => "all",
-        }
-    );
-    let mut apps_text = String::new();
-    for app in &chosen {
-        apps_text.push_str(app);
-        apps_text.push('\n');
-    }
-    for app in &excluded {
-        apps_text.push('!');
-        apps_text.push_str(app);
-        apps_text.push('\n');
-    }
-    ensure!(
-        apps_text.len() <= apps::MAX_FILE,
-        "apps section exceeds size limit"
-    );
+    let settings_text = format_settings_text(paths, backup.settings);
+    let apps_text = format_apps_text(&chosen, &excluded)?;
     let rule_count = backup
         .user_rules
         .lines()
@@ -317,6 +295,73 @@ fn prepare(
             skipped_apps,
         },
     })
+}
+
+fn append_existing_local_sources(
+    paths: &Paths,
+    sources_text: &mut String,
+    enabled_urls: &mut BTreeSet<String>,
+) -> Result<()> {
+    // Preserve destination-local imported lists (and count enabled ones toward
+    // the budget) since portable backups only carry remote HTTPS subscriptions.
+    if let Ok(existing_sources) = sources::configured(paths) {
+        for source in sources::parse(&existing_sources) {
+            if list_url::is_local(&source.url) {
+                if !source.enabled {
+                    sources_text.push('#');
+                } else {
+                    enabled_urls.insert(source.url.clone());
+                }
+                sources_text.push_str(&source.url);
+                sources_text.push('\n');
+            }
+        }
+    }
+    ensure!(
+        sources_text.len() <= sources::MAX_FILE,
+        "subscriptions section exceeds size limit"
+    );
+    Ok(())
+}
+
+fn format_settings_text(paths: &Paths, saved: BackupSettings) -> String {
+    // Keep opt-in activity buffering local to this installation so restoring a
+    // backup never starts retaining host/URL history without explicit consent.
+    let existing_activity_buffer = Settings::try_read(&paths.settings(), Settings::UNSAID)
+        .map(|s| s.activity_buffer)
+        .unwrap_or(false);
+    format!(
+        "{} {}\n{} {}\n{} {}\n{} {}\n",
+        settings::URL_FILTERING,
+        on_off(saved.url_filtering),
+        settings::COSMETIC,
+        on_off(saved.cosmetic),
+        settings::SCOPE,
+        match saved.scope {
+            Scope::Chosen => "chosen",
+            Scope::All => "all",
+        },
+        settings::ACTIVITY_BUFFER,
+        on_off(existing_activity_buffer),
+    )
+}
+
+fn format_apps_text(chosen: &[String], excluded: &[String]) -> Result<String> {
+    let mut apps_text = String::new();
+    for app in chosen {
+        apps_text.push_str(app);
+        apps_text.push('\n');
+    }
+    for app in excluded {
+        apps_text.push('!');
+        apps_text.push_str(app);
+        apps_text.push('\n');
+    }
+    ensure!(
+        apps_text.len() <= apps::MAX_FILE,
+        "apps section exceeds size limit"
+    );
+    Ok(apps_text)
 }
 
 fn on_off(value: bool) -> &'static str {
@@ -410,7 +455,7 @@ fn prepare_sources(list: &[BackupSource]) -> Result<(String, usize, BTreeSet<Str
     let mut enabled_urls = BTreeSet::new();
     let mut out = String::new();
     for entry in list {
-        if !sources::valid(&entry.url) {
+        if !list_url::valid_https(&entry.url) {
             bail!(Malformed(format!(
                 "invalid subscription URL: {:?}",
                 entry.url
@@ -631,5 +676,29 @@ mod tests {
         let paths = Paths::new(dir.path());
         let exported = export(&paths, Settings::UNSAID).unwrap();
         assert!(!exported.sources.is_empty());
+    }
+
+    #[test]
+    fn backup_restore_preserves_destination_local_lists_and_activity_buffer_setting() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let local =
+            crate::sources_local::import_local(&paths, "local-one", "||ad.local^\n").unwrap();
+        Settings::set(&paths.settings(), settings::ACTIVITY_BUFFER, "on").unwrap();
+        let json = export_json(&paths, Settings::UNSAID).unwrap();
+        assert!(!json.contains("local-one"));
+        import(&paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        let lists = crate::protocol::lists(&paths);
+        let kept = lists.iter().find(|l| l.url == local).unwrap();
+        assert!(kept.enabled);
+        assert_eq!(kept.rules, Some(1));
+        assert!(
+            Settings::try_read(&paths.settings(), Settings::UNSAID)
+                .unwrap()
+                .activity_buffer
+        );
     }
 }

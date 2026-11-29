@@ -18,7 +18,7 @@ use anyhow::{Result, bail};
 
 use super::{Ctx, changed, print_json, unknown};
 use crate::malformed::Malformed;
-use crate::{files, protocol, sources};
+use crate::{files, protocol, sources, sources_local};
 
 pub(super) fn run(
     ctx: &Ctx<'_>,
@@ -43,6 +43,19 @@ pub(super) fn run(
             let selection = files::read_limited(input, sources::MAX_FILE)?;
             sources::configure(paths, &selection)?;
             changed(host)
+        }
+        ["list", "import", name] => {
+            let body = files::read_limited(input, crate::list_files::MAX_LIST)?;
+            let url = sources_local::import_local(paths, name, &body)?;
+            changed(host)?;
+            writeln!(out, "{url}")?;
+            Ok(())
+        }
+        ["list", "import", name, "--json"] => {
+            let body = files::read_limited(input, crate::list_files::MAX_LIST)?;
+            let url = sources_local::import_local(paths, name, &body)?;
+            changed(host)?;
+            print_json(out, &serde_json::json!({ "url": url }))
         }
         ["list", change, url] => {
             let change = match *change {

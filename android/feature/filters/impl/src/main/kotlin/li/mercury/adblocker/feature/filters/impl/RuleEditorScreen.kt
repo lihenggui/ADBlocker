@@ -139,7 +139,7 @@ internal fun RuleEditorScreen(
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onSave: () -> Unit,
-    onCheckUrl: (String, String, String) -> Unit,
+    onCheckUrl: (String, String, String, String) -> Unit,
     onClearUrlCheck: () -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,

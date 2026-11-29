@@ -161,4 +161,7 @@
     <string name="feature_filters_remove_https_exclusion">從 HTTPS 排除中移除 %1$s</string>
     <string name="feature_filters_https_excluded">已更新 %1$s 的 HTTPS 排除</string>
     <string name="feature_filters_https_exclusions_unavailable">目前過濾服務版本不支援 HTTPS 排除清單。</string>
+    <string name="feature_filters_app_label">應用程式套件名稱（選填）</string>
+    <string name="feature_filters_import_local_list">匯入檔案</string>
+    <string name="feature_filters_local_list_imported">已匯入本機過濾清單</string>
 </resources>

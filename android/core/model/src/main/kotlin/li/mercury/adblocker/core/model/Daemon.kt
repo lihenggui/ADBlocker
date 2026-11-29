@@ -51,6 +51,8 @@ data class DaemonStatus(
     val bootGuard: Instant? = null,
     /** App UIDs armed by the root daemon, when it reports them. */
     val filteringApps: Int? = null,
+    /** Whether recent activity events are buffered in memory while nobody watches. */
+    val activityBuffer: Boolean = false,
 )
 
 enum class FilteringScope { Chosen, All }

@@ -117,4 +117,12 @@
     <string name="feature_activity_reason_exclusions_pending">HTTPS exclusions are not ready</string>
     <string name="feature_activity_apps_unavailable">Couldn’t load app names or filter options</string>
     <string name="feature_activity_status_unavailable">Filtering status unavailable</string>
+    <string name="feature_activity_buffer_menu">Recent activity buffer</string>
+    <string name="feature_activity_buffer_enable">Keep recent activity in memory</string>
+    <string name="feature_activity_buffer_disable">Stop keeping activity in memory</string>
+    <string name="feature_activity_buffer_clear">Clear activity buffer</string>
+    <string name="feature_activity_block_path">Block path</string>
+    <string name="feature_activity_blocked_path">Added path rule %1$s</string>
+    <string name="feature_activity_exclude_https">Exclude from HTTPS</string>
+    <string name="feature_activity_https_excluded">Excluded %1$s from HTTPS decryption</string>
 </resources>

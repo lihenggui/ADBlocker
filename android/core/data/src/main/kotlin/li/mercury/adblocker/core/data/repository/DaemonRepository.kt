@@ -37,6 +37,12 @@ interface DaemonRepository {
 
     /** On, the elements the lists name are hidden on decrypted pages. */
     suspend fun setCosmetic(on: Boolean)
+
+    /** On, recent watch events are buffered in memory while nobody watches. */
+    suspend fun setActivityBuffer(on: Boolean) {}
+
+    /** Discards events currently held in the in-memory activity buffer. */
+    suspend fun clearActivityBuffer() {}
 }
 
 internal class AbdDaemonRepository @Inject constructor(
@@ -50,6 +56,10 @@ internal class AbdDaemonRepository @Inject constructor(
     override suspend fun setUrlFiltering(on: Boolean) = changes.changing { abd.setUrlFiltering(on) }
 
     override suspend fun setCosmetic(on: Boolean) = changes.changing { abd.setCosmetic(on) }
+
+    override suspend fun setActivityBuffer(on: Boolean) = changes.changing { abd.setActivityBuffer(on) }
+
+    override suspend fun clearActivityBuffer() = abd.clearActivityBuffer()
 
     override suspend fun pause(minutes: Int?) = changes.changing { abd.pause(minutes) }
 

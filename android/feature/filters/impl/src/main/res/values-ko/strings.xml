@@ -161,4 +161,7 @@
     <string name="feature_filters_remove_https_exclusion">HTTPS 제외에서 %1$s 제거</string>
     <string name="feature_filters_https_excluded">%1$s의 HTTPS 제외를 업데이트했습니다</string>
     <string name="feature_filters_https_exclusions_unavailable">이 버전의 필터링 서비스에서는 HTTPS 제외를 사용할 수 없습니다.</string>
+    <string name="feature_filters_app_label">앱 패키지 (선택 사항)</string>
+    <string name="feature_filters_import_local_list">파일 가져오기</string>
+    <string name="feature_filters_local_list_imported">로컬 필터 목록을 가져왔습니다</string>
 </resources>

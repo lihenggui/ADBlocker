@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">Les exclusions HTTPS ne sont pas prêtes</string>
     <string name="feature_activity_apps_unavailable">Impossible de charger les noms des applications ou les options de filtrage</string>
     <string name="feature_activity_status_unavailable">État du filtrage indisponible</string>
+    <string name="feature_activity_buffer_menu">Mémoire tampon d\'activité récente</string>
+    <string name="feature_activity_buffer_enable">Conserver l\'activité récente en mémoire</string>
+    <string name="feature_activity_buffer_disable">Ne plus conserver l\'activité en mémoire</string>
+    <string name="feature_activity_buffer_clear">Vider le tampon d\'activité</string>
+    <string name="feature_activity_block_path">Bloquer le chemin</string>
+    <string name="feature_activity_blocked_path">Règle de chemin ajoutée : %1$s</string>
+    <string name="feature_activity_exclude_https">Exclure du déchiffrement HTTPS</string>
+    <string name="feature_activity_https_excluded">%1$s exclu du déchiffrement HTTPS</string>
 </resources>

@@ -169,4 +169,7 @@
     <string name="feature_filters_remove_https_exclusion">%1$s öğesini HTTPS hariç tutmalarından kaldır</string>
     <string name="feature_filters_https_excluded">%1$s için HTTPS hariç tutması güncellendi</string>
     <string name="feature_filters_https_exclusions_unavailable">HTTPS hariç tutmaları filtreleme hizmetinin bu sürümünde kullanılamıyor.</string>
+    <string name="feature_filters_app_label">Uygulama paketi (isteğe bağlı)</string>
+    <string name="feature_filters_import_local_list">Dosya içe aktar</string>
+    <string name="feature_filters_local_list_imported">Yerel filtre listesi içe aktarıldı</string>
 </resources>

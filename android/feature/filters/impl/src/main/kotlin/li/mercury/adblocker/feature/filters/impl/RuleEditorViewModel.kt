@@ -250,12 +250,12 @@ class RuleEditorViewModel @Inject internal constructor(
         }
     }
 
-    /** What the lists say about a request to [url], from [page], for a resource of [kind]. */
-    fun checkUrl(url: String, page: String, kind: String) {
+    /** What the lists say about a request to [url], from [page], for a resource of [kind] in [app]. */
+    fun checkUrl(url: String, page: String, kind: String, app: String = "") {
         viewModelScope.launchCatching("editor check", onFailure = {
             messages.show(UiMessage(R.string.feature_filters_failed))
         }) {
-            val result = rules.checkEnteredUrl(url, page, kind)
+            val result = rules.checkEnteredUrl(url, page, kind, app)
             state.update { it.copy(urlCheck = result) }
         }
     }

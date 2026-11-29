@@ -211,8 +211,11 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   package and maybe a host from `abd pinned forget` until the running
   engine confirms persistence.
   `watch.sock` is root's only, and what happens is said on it only while somebody
-  listens. `state` can name profile serials whose HTTPS trust is ready. It
-  stays private. `settings` holds the filtering scope and names no apps or
+  listens or while the user explicitly enabled `activity-buffer` (a bounded
+  in-memory ring buffer, off by default, cleared when disabled or cleared via
+  `abd watch clear`, and never written to disk). `state` can name profile serials whose HTTPS trust is ready. It
+  stays private. `settings` holds the filtering scope and switches (`url-filtering`,
+  `cosmetic`, `activity-buffer`) and names no apps or
   hosts. `list-info/`, `lock` and `boot-guard` name neither an app nor a host,
   nor does `boot_pending`, which counts the boots in a row that started the
   module and did not finish.

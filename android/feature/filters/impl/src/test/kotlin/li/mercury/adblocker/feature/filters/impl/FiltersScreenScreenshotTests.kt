@@ -184,7 +184,7 @@ class FiltersScreenScreenshotTests {
                 onUndo = {},
                 onRedo = {},
                 onSave = {},
-                onCheckUrl = { _, _, _ -> },
+                onCheckUrl = { _, _, _, _ -> },
                 onClearUrlCheck = {},
                 onBack = {},
                 onRetry = {},
@@ -308,7 +308,7 @@ class FiltersScreenScreenshotTests {
     @Test
     fun givenAUrlTested_whenShown_thenNamesTheRuleAndItsList() {
         val result = RuleCheckResult(blocked = true, rule = "||adnet.example^", source = RuleSource.List(DemoData.EASYLIST))
-        capturePhone("FiltersTestUrl") { TestUrlSheet(result, onCheck = { _, _, _ -> }, onDismiss = {}) }
+        capturePhone("FiltersTestUrl") { TestUrlSheet(result, onCheck = { _, _, _, _ -> }, onDismiss = {}) }
     }
 
     @Test
@@ -339,7 +339,7 @@ class FiltersScreenScreenshotTests {
                 blockDomain = {},
                 trust = {},
                 untrust = {},
-                checkUrl = { _, _, _ -> },
+                checkUrl = { _, _, _, _ -> },
                 clearUrlCheck = {},
                 import = {},
                 export = {},
