@@ -15,6 +15,7 @@
 use std::collections::VecDeque;
 use std::io::{self, Write as _};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
@@ -26,11 +27,13 @@ use hyper::body::{Body, Frame};
 use hyper::header::{
     ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, ETAG, HeaderMap, HeaderValue,
 };
+use tokio::sync::Semaphore;
 
 use super::{
-    Coding, ContentEncoding, DECODERS, cap_accept_encoding, decompress, forbids_identity,
+    Coding, ContentEncoding, cap_accept_encoding, decompress, decompress_with, forbids_identity,
     has_no_transform, parse_content_encoding,
 };
+use crate::limits::MAX_DECODERS;
 
 fn gzip_bytes(data: &[u8]) -> Vec<u8> {
     let mut enc = GzEncoder::new(Vec::new(), Compression::default());
@@ -227,15 +230,15 @@ async fn replays_upstream_error_after_buffered_compressed_prefix() {
 
 #[tokio::test]
 async fn holds_decoder_permit_until_decoded_body_is_consumed() {
-    let before = DECODERS.available_permits();
+    let decoders = Arc::new(Semaphore::new(MAX_DECODERS));
     let encoded = gzip_bytes(b"permit test payload");
     let resp = Response::builder()
         .header(CONTENT_ENCODING, "gzip")
         .body(Full::new(Bytes::from(encoded)))
         .unwrap();
-    let decoded = decompress(resp, vec![Coding::Gzip]).await;
-    assert_eq!(DECODERS.available_permits(), before - 1);
+    let decoded = decompress_with(resp, vec![Coding::Gzip], &decoders).await;
+    assert_eq!(decoders.available_permits(), MAX_DECODERS - 1);
     let bytes = decoded.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(bytes.as_ref(), b"permit test payload");
-    assert_eq!(DECODERS.available_permits(), before);
+    assert_eq!(decoders.available_permits(), MAX_DECODERS);
 }
