@@ -122,17 +122,25 @@ impl Dns {
         Self { running }
     }
 
-    /// Brings the lookups of `uids` here, and only theirs.
-    pub fn set(&mut self, uids: &BTreeSet<u32>, families: Families) {
+    pub fn is_running(&self) -> bool {
+        self.running
+            .as_ref()
+            .is_some_and(|r| !r.serving.is_finished())
+    }
+
+    /// Brings the lookups of `uids` here, and only theirs. Returns whether
+    /// port-53 lookup capture is live and installed for these apps.
+    pub fn set(&mut self, uids: &BTreeSet<u32>, families: Families) -> bool {
         let Some(running) = &mut self.running else {
-            return;
+            return false;
         };
         if running.serving.is_finished() {
             self.end();
-            return;
+            return false;
         }
         let set = running.rules.set(uids, families);
-        match running.failures.record(set.is_ok()) {
+        let ok = set.is_ok();
+        match running.failures.record(ok) {
             Outcome::Quiet => {}
             Outcome::Recovered => eprintln!("dns: lookups are filtered again"),
             Outcome::Failed => {
@@ -145,6 +153,7 @@ impl Dns {
                 self.end();
             }
         }
+        ok && self.is_running()
     }
 
     /// Ends lookup capture: the rules go, and with the serving task the

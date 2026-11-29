@@ -131,3 +131,17 @@ data class BackupImportSummary(
     val apps: Int,
     val skippedApps: List<String> = emptyList(),
 )
+
+enum class DnsMode { System, Dot, Doh }
+
+enum class DnsBlockMode { Zero, Nxdomain, Refused }
+
+/** Upstream DNS and DNS blocking configuration (`abd dns --json`). */
+data class DnsConfig(
+    val mode: DnsMode = DnsMode.System,
+    val server: String? = null,
+    val bootstrap: List<String> = emptyList(),
+    val blockResponse: DnsBlockMode = DnsBlockMode.Zero,
+    val cnameUncloaking: Boolean = true,
+    val blockDot853: Boolean = false,
+)

@@ -115,6 +115,11 @@ impl Tls {
         }
     }
 
+    /// System root certificates used to verify upstream TLS servers.
+    pub fn roots(&self) -> Arc<RootCertStore> {
+        self.roots.clone()
+    }
+
     pub(crate) fn extended_validation(&self, host: &str, certificate: &[u8]) -> bool {
         let fingerprint = ring::digest::digest(&ring::digest::SHA256, certificate);
         if let Some((previous, result)) = self.ev.lock().unwrap().get(host)

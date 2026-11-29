@@ -165,4 +165,16 @@
     <string name="feature_settings_backup_exported">設定をエクスポートしました</string>
     <string name="feature_settings_backup_imported">設定をインポートしました</string>
     <string name="feature_settings_backup_imported_skipped">設定をインポートしました（利用できないアプリ %1$d 件をスキップ）</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">上流DNSとブロック</string>
+    <string name="feature_settings_dns_mode_system">システムDNS</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">サーバーホスト名またはHTTPS URL</string>
+    <string name="feature_settings_dns_bootstrap_label">ブートストラップIP（カンマ区切り）</string>
+    <string name="feature_settings_dns_block_mode">ブロック応答</string>
+    <string name="feature_settings_dns_cname">CNAMEクローキング対策</string>
+    <string name="feature_settings_dns_block_dot_853">アプリ直接のDNS-over-TLSをブロック（ポート853）</string>
+    <string name="feature_settings_dns_save">保存</string>
+    <string name="feature_settings_dns_saved">DNS設定を保存しました</string>
 </resources>

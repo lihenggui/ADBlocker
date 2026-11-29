@@ -23,11 +23,22 @@ use crate::{dns, rules};
 pub(super) struct CaptureRules {
     tcp: rules::Rules,
     dns: dns::Dns,
+    want_block_dot_853: bool,
 }
 
 impl CaptureRules {
     pub(super) fn new(tcp: rules::Rules, dns: dns::Dns) -> Self {
-        Self { tcp, dns }
+        Self {
+            tcp,
+            dns,
+            want_block_dot_853: false,
+        }
+    }
+
+    /// Only refuse TCP 853 when port-53 DNS capture is live and installed for
+    /// the same UIDs and address families so apps always keep a working DNS path.
+    pub(super) fn set_block_dot_853(&mut self, enabled: bool) {
+        self.want_block_dot_853 = enabled;
     }
 
     /// Captures the apps of `uids`. Lookups follow what connections do:
@@ -39,9 +50,18 @@ impl CaptureRules {
         families: rules::Families,
         owners: rules::Owners,
     ) -> Result<()> {
+        // Install port-53 DNS capture only when TCP capture succeeds, and tie
+        // TCP 853 rejection strictly to live, installed DNS capture.
+        let dns_ready = self.dns.is_running();
+        self.tcp
+            .set_block_dot_853(self.want_block_dot_853 && dns_ready);
         let tcp = self.tcp.set(uids, families, owners);
         let lookups = if tcp.is_ok() { uids } else { &BTreeSet::new() };
-        self.dns.set(lookups, families);
+        let dns_installed = self.dns.set(lookups, families);
+        if tcp.is_ok() && self.want_block_dot_853 && dns_ready && !dns_installed {
+            self.tcp.set_block_dot_853(false);
+            let _ = self.tcp.set(uids, families, rules::Owners::Confirmed);
+        }
         tcp
     }
 

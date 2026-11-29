@@ -64,6 +64,10 @@ usage: abd <command>, as root
   allow list [--json]
   https-exclusion add|remove <host>   skip HTTPS decryption for a host (prefix with ! to force decryption)
   https-exclusion list [--json]
+  dns [--json]                        show upstream DNS and DNS blocking configuration
+  dns set [--mode system|dot|doh] [--server <host-or-url>] [--bootstrap <ips>]
+          [--block-mode zero|nxdomain|refused] [--cname on|off] [--block-dot-853 on|off]
+  dns reset                           reset DNS configuration to system defaults
   lists [--json]                      the filter lists
   list configure                    read subscription choices from standard input
   list add|remove|enable|disable <url>

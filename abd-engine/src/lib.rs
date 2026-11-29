@@ -31,6 +31,8 @@ pub mod clock;
 pub mod cosmetic;
 mod diagnostics;
 pub mod dns;
+pub mod dns_config;
+pub mod dns_upstream;
 mod encoding;
 pub mod exclusions;
 pub mod files;

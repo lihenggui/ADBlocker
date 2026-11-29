@@ -245,6 +245,7 @@ internal class DefaultFilterMethodRepository(
         val httpsExclusions: Set<String>,
         val appOverrides: Map<String, AppOverride>,
         val https: HttpsPreferences,
+        val dns: li.mercury.adblocker.core.model.DnsConfig,
     )
 
     private suspend fun personalOverrides(client: AbdClient): Map<String, AppOverride> = client.apps()
@@ -260,6 +261,7 @@ internal class DefaultFilterMethodRepository(
         httpsExclusions = client.httpsExclusions().toSet(),
         appOverrides = personalOverrides(client),
         https = client.status().httpsPreferences(),
+        dns = client.dnsConfig(),
     )
 
     private suspend fun writeRootConfiguration(to: AbdClient, wanted: Configuration, had: Configuration) {
@@ -267,6 +269,7 @@ internal class DefaultFilterMethodRepository(
         carryHttps(to, wanted.https, had.https) { it() }
         carryHttpsExclusions(to, wanted.httpsExclusions, had.httpsExclusions)
         carryAppOverrides(to, wanted.appOverrides, had.appOverrides)
+        if (wanted.dns != had.dns) to.setDnsConfig(wanted.dns)
         for (host in wanted.trusted - had.trusted) to.allow(host)
         for (url in wanted.lists.keys - had.lists.keys) to.addList(url)
         for ((url, enabled) in wanted.lists) {
@@ -421,12 +424,14 @@ internal class DefaultFilterMethodRepository(
         val httpsExclusions: Set<String>?,
         val appOverrides: Map<String, AppOverride>?,
         val https: HttpsPreferences,
+        val dns: li.mercury.adblocker.core.model.DnsConfig?,
     ) {
         val personal = apps.chosen.filter { SavedAppKey(it).isTransferablePersonalPackage }
         val hasChoices: Boolean
             get() = personal.isNotEmpty() || apps.excluded.isNotEmpty() || apps.scope == FilteringScope.All ||
                 !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || !httpsExclusions.isNullOrEmpty() ||
                 !appOverrides.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
+                (dns != null && dns != li.mercury.adblocker.core.model.DnsConfig()) ||
                 lists.orEmpty().any { !it.enabled || !FilterCatalog.canBeDefault(it.url) }
     }
 
@@ -448,6 +453,7 @@ internal class DefaultFilterMethodRepository(
             httpsExclusions = suspendRunCatching { from.httpsExclusions().toSet() }.getOrNull(),
             appOverrides = suspendRunCatching { personalOverrides(from) }.getOrNull(),
             https = status.httpsPreferences(),
+            dns = suspendRunCatching { from.dnsConfig() }.getOrNull(),
         )
     }
 
@@ -521,6 +527,15 @@ internal class DefaultFilterMethodRepository(
                         enabled != list.enabled -> each(listsPart) { to.setListEnabled(list.url, list.enabled) }
                     }
                 }
+            }
+        }
+        val dnsPart = VpnTransferPart.UrlFiltering
+        val dns = carried.dns
+        if (dns == null) {
+            written.failed += dnsPart
+        } else {
+            read(dnsPart) { to.dnsConfig() }?.let { had ->
+                if (had != dns) each(dnsPart) { to.setDnsConfig(dns) }
             }
         }
         return written

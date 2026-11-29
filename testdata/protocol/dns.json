@@ -1,0 +1,11 @@
+{
+  "mode": "doh",
+  "server": "https://cloudflare-dns.com/dns-query",
+  "bootstrap": [
+    "1.1.1.1",
+    "1.0.0.1"
+  ],
+  "block_response": "nxdomain",
+  "cname_uncloaking": true,
+  "block_dot_853": false
+}

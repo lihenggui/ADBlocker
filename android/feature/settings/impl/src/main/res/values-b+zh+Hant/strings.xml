@@ -164,4 +164,16 @@
     <string name="feature_settings_backup_exported">設定已匯出</string>
     <string name="feature_settings_backup_imported">設定已匯入</string>
     <string name="feature_settings_backup_imported_skipped">設定已匯入（已略過 %1$d 個無法使用的應用程式）</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">上游 DNS 與封鎖</string>
+    <string name="feature_settings_dns_mode_system">系統 DNS</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">伺服器主機名稱或 HTTPS 網址</string>
+    <string name="feature_settings_dns_bootstrap_label">引導 IP（以逗號分隔）</string>
+    <string name="feature_settings_dns_block_mode">封鎖回應方式</string>
+    <string name="feature_settings_dns_cname">解除 CNAME 偽裝追蹤</string>
+    <string name="feature_settings_dns_block_dot_853">封鎖應用程式直連 DNS-over-TLS（853 連接埠）</string>
+    <string name="feature_settings_dns_save">儲存</string>
+    <string name="feature_settings_dns_saved">已儲存 DNS 設定</string>
 </resources>

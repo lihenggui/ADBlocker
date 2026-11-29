@@ -22,6 +22,8 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use abd_engine::dns::{self, HEADER, Question};
+use abd_engine::dns_config::DnsMode;
+use abd_engine::dns_upstream;
 use abd_engine::mitm::{Ctx, Origin};
 use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, mpsc};
@@ -135,13 +137,32 @@ impl Resolver {
         matches(&answer).then_some(answer)
     }
 
-    /// Tries each resolver in turn with the same request.
+    /// Tries encrypted upstream DNS for active filtered apps when configured,
+    /// or each system resolver in turn.
     async fn forward(
         &self,
         request: &[u8],
         udp_mtu: Option<usize>,
         question: &Question<'_>,
+        use_encrypted: bool,
     ) -> Option<Vec<u8>> {
+        if use_encrypted {
+            let cfg = self.ctx.dns_config();
+            if cfg.mode != DnsMode::System {
+                let connect = self.connect.clone();
+                return match dns_upstream::query(
+                    &cfg,
+                    self.ctx.system_roots(),
+                    request,
+                    move |addr| (connect)(addr),
+                )
+                .await
+                {
+                    Some(answer) => Some(answer),
+                    None => dns::servfail(request),
+                };
+            }
+        }
         // An update can drop the old sockets once their queries have finished.
         let upstream = self.upstream.read().unwrap().clone();
         for target in upstream.iter() {
@@ -201,11 +222,20 @@ impl Resolver {
                 request,
                 udp_payload.map(|payload| payload + headers),
                 &question,
+                filtered_uid.is_some(),
             )
             .await?;
-        // A resolver can advertise a larger datagram than the TUN can
-        // carry. Signal truncation so the client can retry using TCP.
-        Some(if udp_payload.is_some_and(|max| answer.len() > max) {
+        if let Some(uid) = filtered_uid
+            && let Some(blocked) =
+                dns::filter_reply(&self.ctx, uid, &question, &answer, BLOCKED_TTL)
+        {
+            return Some(blocked);
+        }
+        // A resolver (especially DoH) can return a larger message than the TUN
+        // or the client's advertised EDNS UDP payload size. Signal truncation so
+        // the client can retry over TCP.
+        let udp_limit = udp_payload.map(|max| max.min(dns::edns_udp_size(request)));
+        Some(if udp_limit.is_some_and(|max| answer.len() > max) {
             question.local_answer(BLOCKED_TTL, true)
         } else {
             answer
@@ -441,12 +471,17 @@ mod tests {
 
         let query = query(1);
         let question = Question::parse(&query, false).unwrap();
-        let old_query = resolver.forward(&query, None, &question);
+        let old_query = resolver.forward(&query, None, &question, false);
         let swap = async {
             entered.notified().await;
             assert!(resolver.set_upstream(vec![replacement]));
             assert!(!Arc::ptr_eq(&before, &resolver.upstream.read().unwrap()));
-            assert!(resolver.forward(&query, None, &question).await.is_none());
+            assert!(
+                resolver
+                    .forward(&query, None, &question, false)
+                    .await
+                    .is_none()
+            );
             resume.notify_one();
         };
         let (answer, ()) = timeout(RESOLVER_TIME, async { tokio::join!(old_query, swap) })

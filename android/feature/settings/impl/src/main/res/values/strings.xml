@@ -192,4 +192,16 @@
     <string name="feature_settings_backup_exported">Settings exported</string>
     <string name="feature_settings_backup_imported">Settings imported</string>
     <string name="feature_settings_backup_imported_skipped">Settings imported (%1$d unavailable apps skipped)</string>
+    <string name="feature_settings_dns_section">DNS</string>
+    <string name="feature_settings_dns_title">Upstream DNS &amp; blocking</string>
+    <string name="feature_settings_dns_mode_system">System DNS</string>
+    <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_server_label">Server hostname or HTTPS URL</string>
+    <string name="feature_settings_dns_bootstrap_label">Bootstrap IPs (comma-separated)</string>
+    <string name="feature_settings_dns_block_mode">Blocked response</string>
+    <string name="feature_settings_dns_cname">Uncloak CNAME trackers</string>
+    <string name="feature_settings_dns_block_dot_853">Block direct app DNS-over-TLS (port 853)</string>
+    <string name="feature_settings_dns_save">Save</string>
+    <string name="feature_settings_dns_saved">DNS settings saved</string>
 </resources>

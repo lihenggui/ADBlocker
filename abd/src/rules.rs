@@ -50,16 +50,18 @@ const MARK: &str = "adb_mark";
 const PRE: &str = "adb_proxy_in";
 const GUARD: &str = "adb_capture_guard";
 const QUIC: &str = "adb_quic_out";
+const DOT: &str = "adb_dot_out";
 
 const GATE_NAME: &str = "abd_capture";
 // In packet mode the charge is one. Some kernels require quota > charge.
 const GATE_OPEN: u8 = 2;
-const CHAINS: [(&str, &str); 5] = [
+const CHAINS: [(&str, &str); 6] = [
     ("mangle", OUT),
     ("mangle", MARK),
     ("mangle", PRE),
     ("mangle", GUARD),
     ("filter", QUIC),
+    ("filter", DOT),
 ];
 
 const TOOLS: &str = "/system/bin";
@@ -241,7 +243,7 @@ pub(crate) fn uid_ranges(uids: &BTreeSet<u32>) -> Vec<(u32, u32)> {
 }
 
 /// Named chains are replaced by restore; the remaining table is retained.
-fn chains(family: Family, port: u16, ranges: &[(u32, u32)]) -> String {
+fn chains(family: Family, port: u16, ranges: &[(u32, u32)], block_dot_853: bool) -> String {
     use std::fmt::Write as _;
 
     let (capture, bypass) = (mark(MARK_CAPTURE), mark(MARK_BYPASS));
@@ -295,11 +297,25 @@ fn chains(family: Family, port: u16, ranges: &[(u32, u32)]) -> String {
         )
         .unwrap();
     }
+    writeln!(text, ":{DOT} - [0:0]").unwrap();
+    writeln!(text, "-A {DOT} -m mark --mark {bypass} -j RETURN").unwrap();
+    for net in family.local() {
+        writeln!(text, "-A {DOT} -d {net} -j RETURN").unwrap();
+    }
+    if block_dot_853 {
+        for &(start, end) in ranges {
+            writeln!(
+                text,
+                "-A {DOT} -m owner --uid-owner {start}-{end} {gate} -j REJECT --reject-with tcp-reset"
+            )
+            .unwrap();
+        }
+    }
     text.push_str("COMMIT\n");
     text
 }
 
-const JUMPS: [Jump; 4] = [
+const JUMPS: [Jump; 5] = [
     Jump {
         table: "mangle",
         from: "PREROUTING",
@@ -319,6 +335,12 @@ const JUMPS: [Jump; 4] = [
         from: "OUTPUT",
         packets: &["!", "-o", "lo", "-p", "udp", "--dport", "443"],
         chain: QUIC,
+    },
+    Jump {
+        table: "filter",
+        from: "OUTPUT",
+        packets: &["!", "-o", "lo", "-p", "tcp", "--dport", "853"],
+        chain: DOT,
     },
     // OUTPUT sees the original route. In particular, an address assigned
     // to this device is routed through lo before we set our mark.
@@ -372,6 +394,7 @@ pub enum Owners {
 struct Active {
     uids: BTreeSet<u32>,
     families: Families,
+    block_dot_853: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -383,6 +406,7 @@ enum Capture {
 struct Plan<'a> {
     uids: &'a BTreeSet<u32>,
     families: Families,
+    block_dot_853: bool,
     capture: Capture,
 }
 
@@ -392,10 +416,12 @@ impl<'a> Plan<'a> {
         uids: &'a BTreeSet<u32>,
         families: Families,
         owners: Owners,
+        block_dot_853: bool,
     ) -> Option<Self> {
         if active.is_some_and(|old| {
             old.uids == *uids
                 && old.families == families
+                && old.block_dot_853 == block_dot_853
                 && (owners == Owners::Confirmed || uids.is_empty())
         }) {
             return None;
@@ -411,6 +437,7 @@ impl<'a> Plan<'a> {
         Some(Self {
             uids,
             families,
+            block_dot_853,
             capture,
         })
     }
@@ -426,6 +453,7 @@ pub struct Rules {
     active: Option<Active>,
     state: [State; 2],
     port: u16,
+    block_dot_853: bool,
 }
 
 impl Rules {
@@ -452,7 +480,14 @@ impl Rules {
             active: None,
             state: [State::Unknown; 2],
             port,
+            block_dot_853: false,
         }
+    }
+
+    /// Configures whether outbound TCP 853 (Android Private DNS / DoT) for
+    /// active app UIDs is rejected under the same fail-open quota gate.
+    pub fn set_block_dot_853(&mut self, enabled: bool) {
+        self.block_dot_853 = enabled;
     }
 
     /// Filter the apps of `uids` in the chosen address families.
@@ -464,7 +499,9 @@ impl Rules {
         families: Families,
         owners: Owners,
     ) -> anyhow::Result<()> {
-        let Some(plan) = Plan::new(self.active.as_ref(), uids, families, owners) else {
+        let block_dot_853 = self.block_dot_853;
+        let Some(plan) = Plan::new(self.active.as_ref(), uids, families, owners, block_dot_853)
+        else {
             return Ok(());
         };
         self.active = None;
@@ -482,6 +519,7 @@ impl Rules {
         self.active = Some(Active {
             uids: uids.clone(),
             families,
+            block_dot_853,
         });
         Ok(())
     }
@@ -539,7 +577,7 @@ impl Rules {
             install_chains(
                 self.tools.as_mut(),
                 family,
-                &chains(family, self.port, ranges),
+                &chains(family, self.port, ranges, plan.block_dot_853),
                 &JUMPS,
                 before == State::Linked,
             )?;
@@ -734,8 +772,8 @@ mod tests {
             .unwrap();
         let kernel = fake.0.borrow();
         assert_eq!(kernel.gates, [true; 2]);
-        assert_eq!(kernel.chains.len(), 10);
-        assert_eq!(kernel.jumps.len(), 8);
+        assert_eq!(kernel.chains.len(), 2 * CHAINS.len());
+        assert_eq!(kernel.jumps.len(), 2 * JUMPS.len());
         let last_iptables = kernel
             .commands
             .iter()
@@ -772,7 +810,7 @@ mod tests {
                 (u32::MAX, u32::MAX)
             ]
         );
-        let text = chains(Family::V6, 40000, &uid_ranges(&uids));
+        let text = chains(Family::V6, 40000, &uid_ranges(&uids), false);
         assert_eq!(text.matches(&format!("-g {MARK}")).count(), 4);
         assert!(text.contains(&format!("--uid-owner 10001-10002 -g {MARK}")));
         assert!(text.contains("-j TPROXY --on-ip ::1 --on-port 40000"));
@@ -784,7 +822,7 @@ mod tests {
         let mark = JUMPS.iter().find(|jump| jump.chain == OUT).unwrap();
         assert_eq!(mark.from, "OUTPUT");
         assert!(mark.packets.starts_with(&["!", "-o", "lo", "-p", "tcp"]));
-        let text = chains(Family::V4, 40000, &uid_ranges(&chosen()));
+        let text = chains(Family::V4, 40000, &uid_ranges(&chosen()), false);
         let gate = format!("-m quota2 --name {GATE_NAME} --quota 0 --packets --no-change");
         let marking = text.lines().find(|line| line.contains("-j MARK")).unwrap();
         assert!(marking.contains(&gate));
@@ -840,7 +878,7 @@ mod tests {
         assert_eq!(guard.packets, ["!", "-o", "lo", "-p", "tcp"]);
         let ours = format!("{MARK_CAPTURE:#x}/{:#x}", MARK_CAPTURE | MARK_BYPASS);
         for family in Family::BOTH {
-            let text = chains(family, 40000, &uid_ranges(&chosen()));
+            let text = chains(family, 40000, &uid_ranges(&chosen()), false);
             assert!(text.contains(&format!("-A {GUARD} -m mark --mark {ours} -j DROP")));
         }
     }
