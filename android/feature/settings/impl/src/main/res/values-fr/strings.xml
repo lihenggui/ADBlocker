@@ -180,4 +180,23 @@
     <string name="feature_settings_dns_block_dot_853">Bloquer le DNS-over-TLS direct des applications (port 853)</string>
     <string name="feature_settings_dns_save">Enregistrer</string>
     <string name="feature_settings_dns_saved">Paramètres DNS enregistrés</string>
+    <string name="feature_settings_privacy_section">Confidentialité et scripts</string>
+    <string name="feature_settings_stealth_title">Mode furtif</string>
+    <string name="feature_settings_stealth_off">Désactivé</string>
+    <string name="feature_settings_stealth_active">%1$d actifs</string>
+    <string name="feature_settings_stealth_summary">Protection HTTP anti-pistage facultative appliquée au trafic filtré sauf règle d\'exception.</string>
+    <string name="feature_settings_stealth_hide_referer">Masquer Referer aux tiers</string>
+    <string name="feature_settings_stealth_strip_params">Supprimer les paramètres de suivi des URL</string>
+    <string name="feature_settings_stealth_strip_client_data">Supprimer l\'en-tête X-Client-Data</string>
+    <string name="feature_settings_stealth_send_gpc">Envoyer Sec-GPC et DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Bloquer les cookies tiers</string>
+    <string name="feature_settings_stealth_saved">Mode furtif enregistré</string>
+    <string name="feature_settings_userscripts_title">Scripts utilisateur</string>
+    <string name="feature_settings_userscripts_summary">Scripts locaux .user.js injectés sur les pages HTTPS correspondantes lorsque le masquage d\'éléments est activé. Les autorisations privilégiées inter-origines sont refusées.</string>
+    <string name="feature_settings_userscripts_empty">Aucun script utilisateur installé</string>
+    <string name="feature_settings_userscripts_count">%1$d sur %2$d activés</string>
+    <string name="feature_settings_userscripts_import">Importer un fichier .user.js</string>
+    <string name="feature_settings_userscripts_remove">Supprimer le script utilisateur</string>
+    <string name="feature_settings_userscripts_imported">Script utilisateur importé</string>
+    <string name="feature_settings_userscripts_removed">Script utilisateur supprimé</string>
 </resources>

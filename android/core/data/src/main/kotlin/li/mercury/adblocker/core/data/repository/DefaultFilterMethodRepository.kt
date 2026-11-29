@@ -246,6 +246,7 @@ internal class DefaultFilterMethodRepository(
         val appOverrides: Map<String, AppOverride>,
         val https: HttpsPreferences,
         val dns: li.mercury.adblocker.core.model.DnsConfig,
+        val stealth: li.mercury.adblocker.core.model.StealthConfig,
     )
 
     private suspend fun personalOverrides(client: AbdClient): Map<String, AppOverride> = client.apps()
@@ -262,6 +263,7 @@ internal class DefaultFilterMethodRepository(
         appOverrides = personalOverrides(client),
         https = client.status().httpsPreferences(),
         dns = client.dnsConfig(),
+        stealth = client.stealthConfig(),
     )
 
     private suspend fun writeRootConfiguration(to: AbdClient, wanted: Configuration, had: Configuration) {
@@ -270,6 +272,7 @@ internal class DefaultFilterMethodRepository(
         carryHttpsExclusions(to, wanted.httpsExclusions, had.httpsExclusions)
         carryAppOverrides(to, wanted.appOverrides, had.appOverrides)
         if (wanted.dns != had.dns) to.setDnsConfig(wanted.dns)
+        if (wanted.stealth != had.stealth) to.setStealthConfig(wanted.stealth)
         for (host in wanted.trusted - had.trusted) to.allow(host)
         for (url in wanted.lists.keys - had.lists.keys) to.addList(url)
         for ((url, enabled) in wanted.lists) {
@@ -425,6 +428,7 @@ internal class DefaultFilterMethodRepository(
         val appOverrides: Map<String, AppOverride>?,
         val https: HttpsPreferences,
         val dns: li.mercury.adblocker.core.model.DnsConfig?,
+        val stealth: li.mercury.adblocker.core.model.StealthConfig?,
     ) {
         val personal = apps.chosen.filter { SavedAppKey(it).isTransferablePersonalPackage }
         val hasChoices: Boolean
@@ -432,6 +436,7 @@ internal class DefaultFilterMethodRepository(
                 !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || !httpsExclusions.isNullOrEmpty() ||
                 !appOverrides.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
                 (dns != null && dns != li.mercury.adblocker.core.model.DnsConfig()) ||
+                (stealth != null && stealth != li.mercury.adblocker.core.model.StealthConfig()) ||
                 lists.orEmpty().any { !it.enabled || !FilterCatalog.canBeDefault(it.url) }
     }
 
@@ -454,6 +459,7 @@ internal class DefaultFilterMethodRepository(
             appOverrides = suspendRunCatching { personalOverrides(from) }.getOrNull(),
             https = status.httpsPreferences(),
             dns = suspendRunCatching { from.dnsConfig() }.getOrNull(),
+            stealth = suspendRunCatching { from.stealthConfig() }.getOrNull(),
         )
     }
 
@@ -513,31 +519,53 @@ internal class DefaultFilterMethodRepository(
         if (lists == null) {
             written.failed += listsPart
         } else {
-            read(listsPart) { to.lists().filterNot { it.url.startsWith("local://") }.associate { it.url to it.enabled } }?.let { had ->
-                val wanted = lists.map { it.url }.toSet()
-                had.keys.filterNot { it in wanted }.forEach { each(listsPart) { to.removeList(it) } }
-                for (list in lists) {
-                    val enabled = had[list.url]
-                    when {
-                        enabled == null -> if (each(listsPart) { to.addList(list.url) }) {
-                            written.listsAdded = true
-                            if (!list.enabled) each(listsPart) { to.setListEnabled(list.url, false) }
-                        }
+            carryVpnLists(to, lists, written, ::read, ::each)
+        }
+        carryVpnConfig(written, carried.dns, VpnTransferPart.UrlFiltering, { to.dnsConfig() }, to::setDnsConfig, ::read, ::each)
+        carryVpnConfig(written, carried.stealth, VpnTransferPart.UrlFiltering, { to.stealthConfig() }, to::setStealthConfig, ::read, ::each)
+        return written
+    }
 
-                        enabled != list.enabled -> each(listsPart) { to.setListEnabled(list.url, list.enabled) }
+    private suspend fun <T> carryVpnConfig(
+        written: Written,
+        wanted: T?,
+        part: VpnTransferPart,
+        readCurrent: suspend () -> T,
+        writeValue: suspend (T) -> Unit,
+        read: suspend (VpnTransferPart, suspend () -> T) -> T?,
+        each: suspend (VpnTransferPart, suspend () -> Unit) -> Boolean,
+    ) {
+        if (wanted == null) {
+            written.failed += part
+        } else {
+            read(part, readCurrent)?.let { had ->
+                if (had != wanted) each(part) { writeValue(wanted) }
+            }
+        }
+    }
+
+    private suspend fun carryVpnLists(
+        to: AbdClient,
+        lists: List<FilterList>,
+        written: Written,
+        read: suspend (VpnTransferPart, suspend () -> Map<String, Boolean>) -> Map<String, Boolean>?,
+        each: suspend (VpnTransferPart, suspend () -> Unit) -> Boolean,
+    ) {
+        val part = VpnTransferPart.Lists
+        read(part) { to.lists().filterNot { it.url.startsWith("local://") }.associate { it.url to it.enabled } }?.let { had ->
+            val wanted = lists.map { it.url }.toSet()
+            had.keys.filterNot { it in wanted }.forEach { each(part) { to.removeList(it) } }
+            for (list in lists) {
+                val enabled = had[list.url]
+                when {
+                    enabled == null -> if (each(part) { to.addList(list.url) }) {
+                        written.listsAdded = true
+                        if (!list.enabled) each(part) { to.setListEnabled(list.url, false) }
                     }
+
+                    enabled != list.enabled -> each(part) { to.setListEnabled(list.url, list.enabled) }
                 }
             }
         }
-        val dnsPart = VpnTransferPart.UrlFiltering
-        val dns = carried.dns
-        if (dns == null) {
-            written.failed += dnsPart
-        } else {
-            read(dnsPart) { to.dnsConfig() }?.let { had ->
-                if (had != dns) each(dnsPart) { to.setDnsConfig(dns) }
-            }
-        }
-        return written
     }
 }

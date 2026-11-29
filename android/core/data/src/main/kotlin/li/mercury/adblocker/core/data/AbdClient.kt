@@ -40,7 +40,10 @@ import li.mercury.adblocker.core.data.protocol.parseRuleEdit
 import li.mercury.adblocker.core.data.protocol.parseRulesCheck
 import li.mercury.adblocker.core.data.protocol.parseStats
 import li.mercury.adblocker.core.data.protocol.parseStatus
+import li.mercury.adblocker.core.data.protocol.parseStealthConfig
 import li.mercury.adblocker.core.data.protocol.parseUpdateEvent
+import li.mercury.adblocker.core.data.protocol.parseUserscript
+import li.mercury.adblocker.core.data.protocol.parseUserscripts
 import li.mercury.adblocker.core.data.protocol.parseWatchLine
 import li.mercury.adblocker.core.data.protocol.parseWorkProfiles
 import li.mercury.adblocker.core.data.transport.AbdTransport
@@ -58,7 +61,9 @@ import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
+import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.UpdateEvent
+import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.WatchEvent
 import li.mercury.adblocker.core.model.WorkSelection
 import java.util.concurrent.atomic.AtomicLong
@@ -170,6 +175,18 @@ interface AbdClient {
     suspend fun dnsConfig(): DnsConfig = DnsConfig()
 
     suspend fun setDnsConfig(config: DnsConfig) {}
+
+    suspend fun stealthConfig(): StealthConfig = StealthConfig()
+
+    suspend fun setStealthConfig(config: StealthConfig) {}
+
+    suspend fun userscripts(): List<UserscriptSummary> = emptyList()
+
+    suspend fun importUserscript(name: String, content: String): UserscriptSummary = UserscriptSummary(id = name, name = name)
+
+    suspend fun setUserscriptEnabled(id: String, enabled: Boolean) {}
+
+    suspend fun removeUserscript(id: String) {}
 
     suspend fun addList(url: String)
 
@@ -371,6 +388,34 @@ internal class DefaultAbdClient @Inject constructor(
         }
         write(*args.toTypedArray(), label = "dns set")
     }
+
+    override suspend fun stealthConfig(): StealthConfig = parseStealthConfig(abd("stealth", "--json", label = "stealth"))
+
+    override suspend fun setStealthConfig(config: StealthConfig) = write(
+        "stealth",
+        "set",
+        "--hide-referer",
+        if (config.hideReferer) "on" else "off",
+        "--strip-tracking-params",
+        if (config.stripTrackingParams) "on" else "off",
+        "--strip-client-data",
+        if (config.stripClientData) "on" else "off",
+        "--send-gpc",
+        if (config.sendGpc) "on" else "off",
+        "--block-third-party-cookies",
+        if (config.blockThirdPartyCookies) "on" else "off",
+        label = "stealth set",
+    )
+
+    override suspend fun userscripts(): List<UserscriptSummary> = parseUserscripts(abd("userscripts", "--json", label = "userscripts"))
+
+    override suspend fun importUserscript(name: String, content: String): UserscriptSummary = writes.mutex.withLock {
+        parseUserscript(abd("userscript", "import", name, "--json", label = "userscript import", input = content))
+    }
+
+    override suspend fun setUserscriptEnabled(id: String, enabled: Boolean) = write("userscript", if (enabled) "enable" else "disable", id, label = "userscript enable")
+
+    override suspend fun removeUserscript(id: String) = write("userscript", "remove", id, label = "userscript remove")
 
     override suspend fun addList(url: String) = write("list", "add", url, label = "list add")
 

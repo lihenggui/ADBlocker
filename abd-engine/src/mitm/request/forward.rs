@@ -30,6 +30,7 @@ use crate::mitm::upstream::LINGER_TIME;
 use crate::relay;
 use crate::rewrite::RewritePlan;
 use crate::rule::action::{cookie, html};
+use crate::stealth;
 
 /// If forwarding ends without a response head, keep the request-side verdict.
 struct PendingVerdict<'a> {
@@ -81,6 +82,10 @@ pub(super) async fn send<'a>(
 ) -> anyhow::Result<Response<Body>> {
     // An error opening the upstream ends the connection before any HTTP response.
     let upstream = upstream.await?;
+    let host = judged.as_ref().map_or("", |(request, _)| request.host);
+    let browser_url = judged
+        .as_ref()
+        .map_or(url, |(request, _)| request.original_url);
     let pending = judged.and_then(|(request, decision)| match decision.kind {
         RequestKind::Known(_) => {
             request.record(&decision);
@@ -91,13 +96,13 @@ pub(super) async fn send<'a>(
             decision: Some(decision),
         }),
     });
-    let hiding = hiding_for(shared, filters, &req, url, kind.as_str());
+    let hiding = hiding_for(shared, filters, &req, url, browser_url, kind.as_str());
     rewrite.ask_for_identity |= hiding.is_some();
     let response = forward_response(
         shared,
         upstream,
         req,
-        url,
+        (url, host),
         rewrite,
         pending,
         hiding.is_some(),
@@ -110,7 +115,7 @@ async fn forward_response(
     shared: &Shared,
     upstream: &Upstream,
     mut req: Request<Incoming>,
-    url: &str,
+    (url, host): (&str, &str),
     mut rewrite: RewritePlan,
     pending: Option<PendingVerdict<'_>>,
     hiding_active: bool,
@@ -125,7 +130,9 @@ async fn forward_response(
     let connect_tunnel = shared.https.is_none() && req.method() == Method::CONNECT;
     let app_upgrade = (connect_tunnel || req.headers().contains_key(UPGRADE))
         .then(|| hyper::upgrade::on(&mut req));
+    let stealth = rewrite.stealth;
     cookie::request(req.headers_mut(), rewrite.cookie_rules());
+    stealth::apply_request_headers(stealth, req.headers_mut(), host);
     let mut resp = match forward(upstream, req, rewrite.request_headers.drain(..)).await {
         Ok(response) => response,
         Err(e) => {
@@ -163,6 +170,7 @@ async fn forward_response(
             resp.headers_mut().remove(name);
         }
         cookie::response(resp.headers_mut(), rewrite.cookie_rules());
+        stealth::apply_response_headers(stealth, resp.headers_mut());
     }
     let resp = decode_if_needed(
         resp,

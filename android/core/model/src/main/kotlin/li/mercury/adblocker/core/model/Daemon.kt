@@ -145,3 +145,27 @@ data class DnsConfig(
     val cnameUncloaking: Boolean = true,
     val blockDot853: Boolean = false,
 )
+
+/** Opt-in Stealth tracking protection configuration (`abd stealth --json`). */
+data class StealthConfig(
+    val hideReferer: Boolean = false,
+    val stripTrackingParams: Boolean = false,
+    val stripClientData: Boolean = false,
+    val sendGpc: Boolean = false,
+    val blockThirdPartyCookies: Boolean = false,
+) {
+    val activeCount: Int
+        get() = listOf(hideReferer, stripTrackingParams, stripClientData, sendGpc, blockThirdPartyCookies).count { it }
+}
+
+/** A locally installed `.user.js` userscript (`abd userscripts --json`). */
+data class UserscriptSummary(
+    val id: String,
+    val name: String,
+    val version: String? = null,
+    val description: String? = null,
+    val enabled: Boolean = true,
+    val runAt: String = "document-end",
+    val matchCount: Int = 0,
+    val bytes: Int = 0,
+)

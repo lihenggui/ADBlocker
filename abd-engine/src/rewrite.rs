@@ -46,6 +46,7 @@ pub(crate) struct RewritePlan {
     pub(crate) csp: Option<hyper::header::HeaderValue>,
     pub(crate) body: BodyPlan,
     pub(crate) ask_for_identity: bool,
+    pub(crate) stealth: crate::stealth::StealthPlan,
 }
 
 #[derive(Default)]

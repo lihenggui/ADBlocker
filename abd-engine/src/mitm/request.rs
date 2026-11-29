@@ -26,6 +26,7 @@ use super::upstream::Upstream;
 use super::{Ctx, trace};
 use crate::filter::Filters;
 use crate::rewrite::RewritePlan;
+use crate::stealth::{self, StealthPlan};
 use crate::tls::Tls;
 
 mod forward;
@@ -200,6 +201,43 @@ fn prepare_request<'a>(
             *req.uri_mut() = uri;
         }
         None => rewrite.url_transforms.clear(),
+    }
+    apply_stealth(request, filters, req, kind, decision, rewrite)
+}
+
+fn apply_stealth<'a>(
+    request: &mut MatchedRequest<'a>,
+    filters: &Filters,
+    req: &mut Request<Incoming>,
+    kind: RequestKind,
+    mut decision: RequestDecision<'a>,
+    mut rewrite: RewritePlan,
+) -> RequestPlan<'a> {
+    let config = request.shared.ctx.stealth_config();
+    if request.metadata.permits_actions
+        && config.is_enabled()
+        && !filters.stealth_disabled(&request.url, request.metadata.page, request.metadata.method)
+    {
+        if config.strip_tracking_params
+            && matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD)
+            && let Some(stripped) = stealth::strip_tracking_params(&request.url)
+            && let Some(Transformed::Forward { url, uri }) =
+                transform::rewrite_same_origin(&request.url, req.uri(), &stripped)
+        {
+            request.url = Cow::Owned(url);
+            (decision, rewrite) = request.evaluate(kind, false);
+            if decision.blocked {
+                return RequestPlan::Respond(request.blocked(decision));
+            }
+            *req.uri_mut() = uri;
+        }
+        rewrite.stealth = StealthPlan {
+            hide_referer: config.hide_referer,
+            strip_client_data: config.strip_client_data,
+            send_gpc: config.send_gpc,
+            block_cookies: config.block_third_party_cookies
+                && request.metadata.is_third_party_subresource(request.host),
+        };
     }
     RequestPlan::Forward(decision, request.select_html(filters, kind, rewrite))
 }

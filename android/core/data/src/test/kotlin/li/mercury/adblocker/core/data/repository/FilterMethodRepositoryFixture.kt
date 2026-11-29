@@ -139,6 +139,10 @@ internal class FilterMethodRepositoryFixture {
 
                 args.take(2) == listOf("dns", "set") -> ""
 
+                line == "stealth --json" -> """{"hide_referer":false,"strip_tracking_params":false,"strip_client_data":false,"send_gpc":false,"block_third_party_cookies":false}"""
+
+                args.take(2) == listOf("stealth", "set") -> ""
+
                 line == "rules get" -> rules
 
                 line == "status --json" -> """{"running":$running,"paused":false,"url_filtering":$urlFiltering,"cosmetic":$cosmetic}"""

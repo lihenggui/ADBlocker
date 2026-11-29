@@ -176,4 +176,23 @@
     <string name="feature_settings_dns_block_dot_853">封鎖應用程式直連 DNS-over-TLS（853 連接埠）</string>
     <string name="feature_settings_dns_save">儲存</string>
     <string name="feature_settings_dns_saved">已儲存 DNS 設定</string>
+    <string name="feature_settings_privacy_section">隱私與指令碼</string>
+    <string name="feature_settings_stealth_title">隱身防追蹤</string>
+    <string name="feature_settings_stealth_off">已關閉</string>
+    <string name="feature_settings_stealth_active">已啟用 %1$d 項</string>
+    <string name="feature_settings_stealth_summary">可選的 HTTP 追蹤防護，僅套用於已過濾且未被規則排除的流量。</string>
+    <string name="feature_settings_stealth_hide_referer">向第三方隱藏 Referer 來源</string>
+    <string name="feature_settings_stealth_strip_params">移除 URL 追蹤參數</string>
+    <string name="feature_settings_stealth_strip_client_data">移除 X-Client-Data 標頭</string>
+    <string name="feature_settings_stealth_send_gpc">傳送全球隱私控制（Sec-GPC）與 DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">封鎖第三方 Cookie</string>
+    <string name="feature_settings_stealth_saved">隱身防追蹤設定已儲存</string>
+    <string name="feature_settings_userscripts_title">使用者指令碼</string>
+    <string name="feature_settings_userscripts_summary">開啟頁面元素隱藏時，將本機 .user.js 指令碼注入相符的 HTTPS 頁面；拒絕高權限跨來源宣告。</string>
+    <string name="feature_settings_userscripts_empty">未安裝使用者指令碼</string>
+    <string name="feature_settings_userscripts_count">已啟用 %1$d/%2$d 個</string>
+    <string name="feature_settings_userscripts_import">匯入 .user.js 檔案</string>
+    <string name="feature_settings_userscripts_remove">移除使用者指令碼</string>
+    <string name="feature_settings_userscripts_imported">使用者指令碼已匯入</string>
+    <string name="feature_settings_userscripts_removed">使用者指令碼已移除</string>
 </resources>

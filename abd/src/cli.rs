@@ -68,6 +68,14 @@ usage: abd <command>, as root
   dns set [--mode system|dot|doh] [--server <host-or-url>] [--bootstrap <ips>]
           [--block-mode zero|nxdomain|refused] [--cname on|off] [--block-dot-853 on|off]
   dns reset                           reset DNS configuration to system defaults
+  stealth [--json]                    show opt-in Stealth tracking protection settings
+  stealth set [--hide-referer on|off] [--strip-tracking-params on|off]
+              [--strip-client-data on|off] [--send-gpc on|off]
+              [--block-third-party-cookies on|off]
+  stealth reset                       turn off all Stealth tracking protections
+  userscripts [--json]                list installed local .user.js userscripts
+  userscript import <name> [--json]   import a local .user.js userscript from standard input
+  userscript enable|disable|remove <id>
   lists [--json]                      the filter lists
   list configure                    read subscription choices from standard input
   list add|remove|enable|disable <url>

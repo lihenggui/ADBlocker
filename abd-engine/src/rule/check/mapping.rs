@@ -29,18 +29,34 @@ impl Reason {
                 } else {
                     Quoting::Literal
                 };
-                let valid = Options::read(line, quoting).is_some_and(|options| {
-                    options
-                        .tokens()
-                        .any(|token| token.name() == *name && modifier.accepts_value(token.value))
-                });
-                let code = if !valid {
-                    Code::InvalidOption
+                let code = if matches!(
+                    modifier.kind,
+                    modifiers::Kind::Page(
+                        modifiers::PageModifier::Stealth | modifiers::PageModifier::Extension
+                    )
+                ) {
+                    Code::UnsupportedOption
                 } else {
-                    match modifier.kind {
-                        modifiers::Kind::Unsupported => Code::UnsupportedOption,
-                        modifiers::Kind::Inapplicable => Code::InapplicableOption,
-                        _ => unreachable!("modifier is not set aside"),
+                    let valid = Options::read(line, quoting).is_some_and(|options| {
+                        let mut found = false;
+                        let all_valid =
+                            options
+                                .tokens()
+                                .filter(|token| token.name() == *name)
+                                .all(|token| {
+                                    found = true;
+                                    modifier.accepts_value(token.value)
+                                });
+                        found && all_valid
+                    });
+                    if !valid {
+                        Code::InvalidOption
+                    } else {
+                        match modifier.kind {
+                            modifiers::Kind::Unsupported => Code::UnsupportedOption,
+                            modifiers::Kind::Inapplicable => Code::InapplicableOption,
+                            _ => unreachable!("modifier is not set aside"),
+                        }
                     }
                 };
                 RuleReason::named(code, name)

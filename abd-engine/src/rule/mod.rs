@@ -528,10 +528,17 @@ impl<'a> Rule<'a> {
         // Prefer the existing tokens when the guard projection needed them.
         let find = |token: OptionToken<'_>| {
             let entry = lookup(token.name())?;
-            (matches!(
+            let unsupported_page_value = matches!(
                 entry.kind,
-                ModifierKind::Unsupported | ModifierKind::Inapplicable
-            ))
+                ModifierKind::Page(
+                    modifiers::PageModifier::Stealth | modifiers::PageModifier::Extension
+                )
+            ) && token.value.is_some();
+            (unsupported_page_value
+                || matches!(
+                    entry.kind,
+                    ModifierKind::Unsupported | ModifierKind::Inapplicable
+                ))
             .then(|| {
                 entry
                     .names

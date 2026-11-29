@@ -501,4 +501,28 @@ class AbdProtocolTest {
         assertTrue(cfg.cnameUncloaking)
         assertFalse(cfg.blockDot853)
     }
+
+    @Test
+    fun stealthConfigParsesTrackingProtectionFlags() {
+        val cfg = parseStealthConfig(case("stealth.json"))
+        assertTrue(cfg.hideReferer)
+        assertTrue(cfg.stripTrackingParams)
+        assertFalse(cfg.stripClientData)
+        assertTrue(cfg.sendGpc)
+        assertFalse(cfg.blockThirdPartyCookies)
+        assertEquals(3, cfg.activeCount)
+    }
+
+    @Test
+    fun userscriptsListParsesMetadataAndState() {
+        val scripts = parseUserscripts(case("userscripts.json"))
+        assertEquals(1, scripts.size)
+        val first = scripts.single()
+        assertEquals("clean-news", first.id)
+        assertEquals("Clean News", first.name)
+        assertEquals("1.2", first.version)
+        assertTrue(first.enabled)
+        assertEquals("document-idle", first.runAt)
+        assertEquals(1, first.matchCount)
+    }
 }

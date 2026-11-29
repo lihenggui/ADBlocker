@@ -176,4 +176,23 @@
     <string name="feature_settings_dns_block_dot_853">Chặn DNS-over-TLS trực tiếp của ứng dụng (cổng 853)</string>
     <string name="feature_settings_dns_save">Lưu</string>
     <string name="feature_settings_dns_saved">Đã lưu cài đặt DNS</string>
+    <string name="feature_settings_privacy_section">Quyền riêng tư &amp; tập lệnh</string>
+    <string name="feature_settings_stealth_title">Chế độ ẩn danh</string>
+    <string name="feature_settings_stealth_off">Tắt</string>
+    <string name="feature_settings_stealth_active">Đang bật %1$d</string>
+    <string name="feature_settings_stealth_summary">Bảo vệ chống theo dõi HTTP tùy chọn cho lưu lượng được lọc trừ khi có ngoại lệ.</string>
+    <string name="feature_settings_stealth_hide_referer">Ẩn Referer khỏi bên thứ ba</string>
+    <string name="feature_settings_stealth_strip_params">Xóa tham số theo dõi khỏi URL</string>
+    <string name="feature_settings_stealth_strip_client_data">Xóa tiêu đề X-Client-Data</string>
+    <string name="feature_settings_stealth_send_gpc">Gửi Sec-GPC &amp; DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Chặn cookie bên thứ ba</string>
+    <string name="feature_settings_stealth_saved">Đã lưu chế độ ẩn danh</string>
+    <string name="feature_settings_userscripts_title">Userscript</string>
+    <string name="feature_settings_userscripts_summary">Tập lệnh .user.js cục bộ được chèn vào trang HTTPS phù hợp khi bật ẩn phần tử. Quyền liên nguồn đặc quyền bị từ chối.</string>
+    <string name="feature_settings_userscripts_empty">Chưa cài userscript nào</string>
+    <string name="feature_settings_userscripts_count">Đang bật %1$d/%2$d</string>
+    <string name="feature_settings_userscripts_import">Nhập tệp .user.js</string>
+    <string name="feature_settings_userscripts_remove">Xóa userscript</string>
+    <string name="feature_settings_userscripts_imported">Đã nhập userscript</string>
+    <string name="feature_settings_userscripts_removed">Đã xóa userscript</string>
 </resources>

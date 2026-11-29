@@ -20,6 +20,8 @@ import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.StealthConfig
+import li.mercury.adblocker.core.model.UserscriptSummary
 import javax.inject.Inject
 
 /** Whether the daemon runs, and pausing it. */
@@ -49,6 +51,18 @@ interface DaemonRepository {
     suspend fun dnsConfig(): DnsConfig = DnsConfig()
 
     suspend fun setDnsConfig(config: DnsConfig) {}
+
+    /** Opt-in Stealth tracking protection configuration. */
+    suspend fun stealthConfig(): StealthConfig = StealthConfig()
+
+    suspend fun setStealthConfig(config: StealthConfig) {}
+
+    /** Locally installed `.user.js` userscripts. */
+    suspend fun userscripts(): List<UserscriptSummary> = emptyList()
+
+    suspend fun setUserscriptEnabled(id: String, enabled: Boolean) {}
+
+    suspend fun removeUserscript(id: String) {}
 }
 
 internal class AbdDaemonRepository @Inject constructor(
@@ -70,6 +84,16 @@ internal class AbdDaemonRepository @Inject constructor(
     override suspend fun dnsConfig(): DnsConfig = abd.dnsConfig()
 
     override suspend fun setDnsConfig(config: DnsConfig) = changes.changing { abd.setDnsConfig(config) }
+
+    override suspend fun stealthConfig(): StealthConfig = abd.stealthConfig()
+
+    override suspend fun setStealthConfig(config: StealthConfig) = changes.changing { abd.setStealthConfig(config) }
+
+    override suspend fun userscripts(): List<UserscriptSummary> = abd.userscripts()
+
+    override suspend fun setUserscriptEnabled(id: String, enabled: Boolean) = changes.changing { abd.setUserscriptEnabled(id, enabled) }
+
+    override suspend fun removeUserscript(id: String) = changes.changing { abd.removeUserscript(id) }
 
     override suspend fun pause(minutes: Int?) = changes.changing { abd.pause(minutes) }
 

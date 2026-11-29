@@ -25,19 +25,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,9 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
@@ -57,10 +50,14 @@ import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.AdaptiveSheet
+import li.mercury.adblocker.core.ui.ConnectedChoice
+import li.mercury.adblocker.core.ui.Reveal
 import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedItem
+import li.mercury.adblocker.core.ui.SegmentedToggleItem
 
 private data class DnsPreset(val label: String, val mode: DnsMode, val server: String, val bootstrap: String)
 
@@ -73,11 +70,18 @@ private val DNS_PRESETS = listOf(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ColumnScope.DnsSettingsSection(config: DnsConfig, busy: Boolean, onOpen: () -> Unit) {
-    val summary = when (config.mode) {
-        DnsMode.System -> stringResource(R.string.feature_settings_dns_mode_system)
-        DnsMode.Dot -> config.server?.let { "DoT · $it" } ?: stringResource(R.string.feature_settings_dns_mode_dot)
-        DnsMode.Doh -> config.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
+internal fun ColumnScope.DnsSettingsSection(config: ReadState<DnsConfig>, busy: Boolean, onOpen: () -> Unit) {
+    val ready = config is ReadState.Available
+    val summary = when (config) {
+        ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
+
+        is ReadState.Unavailable -> stringResource(R.string.feature_settings_pinned_unavailable)
+
+        is ReadState.Available -> when (config.value.mode) {
+            DnsMode.System -> stringResource(R.string.feature_settings_dns_mode_system)
+            DnsMode.Dot -> config.value.server?.let { "DoT · $it" } ?: stringResource(R.string.feature_settings_dns_mode_dot)
+            DnsMode.Doh -> config.value.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
+        }
     }
     SectionHeader(stringResource(R.string.feature_settings_dns_section))
     SegmentedGroup(1) {
@@ -87,8 +91,12 @@ internal fun ColumnScope.DnsSettingsSection(config: DnsConfig, busy: Boolean, on
             headline = stringResource(R.string.feature_settings_dns_title),
             supporting = { Text(summary) },
             leading = { Icon(AdbIcons.Dns, contentDescription = null, Modifier.size(20.dp)) },
-            trailing = { Icon(AdbIcons.ChevronRight, contentDescription = null) },
-            onClick = onOpen.takeIf { !busy },
+            trailing = if (ready) {
+                { Icon(AdbIcons.ChevronRight, contentDescription = null) }
+            } else {
+                null
+            },
+            onClick = onOpen.takeIf { ready && !busy },
         )
     }
 }
@@ -100,32 +108,36 @@ internal fun DnsSheet(
     onSave: (DnsConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var mode by rememberSaveable { mutableStateOf(current.mode) }
-    var server by rememberSaveable { mutableStateOf(current.server.orEmpty()) }
-    var bootstrap by rememberSaveable { mutableStateOf(current.bootstrap.joinToString(",")) }
-    var blockMode by rememberSaveable { mutableStateOf(current.blockResponse) }
-    var cname by rememberSaveable { mutableStateOf(current.cnameUncloaking) }
-    var blockDot853 by rememberSaveable { mutableStateOf(current.blockDot853) }
+    var mode by rememberSaveable(current) { mutableStateOf(current.mode) }
+    var server by rememberSaveable(current) { mutableStateOf(current.server.orEmpty()) }
+    var bootstrap by rememberSaveable(current) { mutableStateOf(current.bootstrap.joinToString(",")) }
+    var blockMode by rememberSaveable(current) { mutableStateOf(current.blockResponse) }
+    var cname by rememberSaveable(current) { mutableStateOf(current.cnameUncloaking) }
+    var blockDot853 by rememberSaveable(current) { mutableStateOf(current.blockDot853) }
 
     AdaptiveSheet(onDismiss = onDismiss, title = stringResource(R.string.feature_settings_dns_title)) {
         Column(
             Modifier.padding(horizontal = 24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            DnsModeChips(mode) { mode = it }
-            if (mode != DnsMode.System) {
-                DnsPresetsRow { preset ->
-                    mode = preset.mode
-                    server = preset.server
-                    bootstrap = preset.bootstrap
+            ConnectedChoice(
+                options = DnsMode.entries,
+                selected = mode,
+                onSelect = { mode = it },
+                label = { stringResource(dnsModeLabel(it)) },
+            )
+            Reveal(visible = mode != DnsMode.System) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DnsPresetsRow { preset ->
+                        mode = preset.mode
+                        server = preset.server
+                        bootstrap = preset.bootstrap
+                    }
+                    DnsServerFields(server, { server = it }, bootstrap, { bootstrap = it })
                 }
-                DnsServerFields(server, { server = it }, bootstrap, { bootstrap = it })
             }
-            DnsBlockModeChips(blockMode) { blockMode = it }
-            DnsToggleRow(stringResource(R.string.feature_settings_dns_cname), cname) { cname = it }
-            if (isRootMode) {
-                DnsToggleRow(stringResource(R.string.feature_settings_dns_block_dot_853), blockDot853) { blockDot853 = it }
-            }
+            DnsBlockModeChoice(blockMode) { blockMode = it }
+            DnsToggleGroup(isRootMode, cname, { cname = it }, blockDot853, { blockDot853 = it })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_settings_cancel)) }
                 Button(
@@ -150,85 +162,108 @@ internal fun DnsSheet(
     }
 }
 
-@Composable
-private fun DnsModeChips(selected: DnsMode, onSelect: (DnsMode) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        DnsMode.entries.forEach { m ->
-            val label = when (m) {
-                DnsMode.System -> R.string.feature_settings_dns_mode_system
-                DnsMode.Dot -> R.string.feature_settings_dns_mode_dot
-                DnsMode.Doh -> R.string.feature_settings_dns_mode_doh
-            }
-            FilterChip(
-                selected = selected == m,
-                onClick = { onSelect(m) },
-                label = { Text(stringResource(label)) },
-                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected == m, borderColor = MaterialTheme.colorScheme.outline),
-                modifier = Modifier.semantics { role = Role.RadioButton },
-            )
-        }
-    }
+private fun dnsModeLabel(mode: DnsMode) = when (mode) {
+    DnsMode.System -> R.string.feature_settings_dns_mode_system
+    DnsMode.Dot -> R.string.feature_settings_dns_mode_dot
+    DnsMode.Doh -> R.string.feature_settings_dns_mode_doh
 }
 
 @Composable
 private fun DnsPresetsRow(onPick: (DnsPreset) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DNS_PRESETS.forEach { preset ->
-            OutlinedButton(onClick = { onPick(preset) }) { Text(preset.label) }
+            FilledTonalButton(onClick = { onPick(preset) }) { Text(preset.label) }
         }
     }
 }
 
 @Composable
-private fun DnsServerFields(server: String, onServer: (String) -> Unit, bootstrap: String, onBootstrap: (String) -> Unit) {
-    val mono = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr, textAlign = TextAlign.Left)
+private fun DnsServerFields(
+    server: String,
+    onServer: (String) -> Unit,
+    bootstrap: String,
+    onBootstrap: (String) -> Unit,
+) {
+    val ltrMono = MaterialTheme.typography.bodyMedium.copy(
+        fontFamily = FontFamily.Monospace,
+        textDirection = TextDirection.Ltr,
+        textAlign = TextAlign.Start,
+    )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextField(
+        OutlinedTextField(
             value = server,
             onValueChange = onServer,
             label = { Text(stringResource(R.string.feature_settings_dns_server_label)) },
+            placeholder = { Text("https://cloudflare-dns.com/dns-query") },
+            textStyle = ltrMono,
             singleLine = true,
-            textStyle = mono,
             modifier = Modifier.fillMaxWidth(),
         )
-        TextField(
+        OutlinedTextField(
             value = bootstrap,
             onValueChange = onBootstrap,
             label = { Text(stringResource(R.string.feature_settings_dns_bootstrap_label)) },
+            placeholder = { Text("1.1.1.1,1.0.0.1") },
+            textStyle = ltrMono,
             singleLine = true,
-            textStyle = mono,
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 @Composable
-private fun DnsBlockModeChips(selected: DnsBlockMode, onSelect: (DnsBlockMode) -> Unit) {
+private fun DnsBlockModeChoice(selected: DnsBlockMode, onSelect: (DnsBlockMode) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.feature_settings_dns_block_mode), style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DnsBlockMode.entries.forEach { m ->
-                val label = when (m) {
+        Text(
+            stringResource(R.string.feature_settings_dns_block_mode),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ConnectedChoice(
+            options = DnsBlockMode.entries,
+            selected = selected,
+            onSelect = onSelect,
+            label = {
+                when (it) {
                     DnsBlockMode.Zero -> "0.0.0.0"
                     DnsBlockMode.Nxdomain -> "NXDOMAIN"
                     DnsBlockMode.Refused -> "REFUSED"
                 }
-                FilterChip(
-                    selected = selected == m,
-                    onClick = { onSelect(m) },
-                    label = { Text(label) },
-                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected == m, borderColor = MaterialTheme.colorScheme.outline),
-                    modifier = Modifier.semantics { role = Role.RadioButton },
-                )
-            }
-        }
+            },
+        )
     }
 }
 
 @Composable
-private fun DnsToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 12.dp))
-        Switch(checked = checked, onCheckedChange = onChange)
+private fun DnsToggleGroup(
+    isRootMode: Boolean,
+    cname: Boolean,
+    onCname: (Boolean) -> Unit,
+    blockDot853: Boolean,
+    onBlockDot853: (Boolean) -> Unit,
+) {
+    val count = if (isRootMode) 2 else 1
+    SegmentedGroup(count) { index ->
+        when (index) {
+            0 -> SegmentedToggleItem(
+                index = 0,
+                count = count,
+                headline = stringResource(R.string.feature_settings_dns_cname),
+                headlineLines = 2,
+                checked = cname,
+                onCheckedChange = onCname,
+                trailing = { SettingSwitch(cname) },
+            )
+
+            else -> SegmentedToggleItem(
+                index = 1,
+                count = count,
+                headline = stringResource(R.string.feature_settings_dns_block_dot_853),
+                headlineLines = 2,
+                checked = blockDot853,
+                onCheckedChange = onBlockDot853,
+                trailing = { SettingSwitch(blockDot853) },
+            )
+        }
     }
 }

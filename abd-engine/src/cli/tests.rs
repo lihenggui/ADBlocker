@@ -316,6 +316,84 @@ fn rule_edit_reports_whether_the_locked_edit_changed_the_file() {
 }
 
 #[test]
+fn stealth_and_userscript_commands_match_the_protocol_fixtures() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+
+    ask(
+        &paths,
+        &[
+            "stealth",
+            "set",
+            "--hide-referer",
+            "on",
+            "--strip-tracking-params",
+            "on",
+            "--send-gpc",
+            "on",
+        ],
+        "",
+    )
+    .unwrap();
+    let got: serde_json::Value =
+        serde_json::from_str(&ask(&paths, &["stealth", "--json"], "").unwrap()).unwrap();
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("../../../testdata/protocol/stealth.json")).unwrap();
+    assert_eq!(got, expected);
+
+    ask(&paths, &["stealth", "reset"], "").unwrap();
+    let reset = ask(&paths, &["stealth", "--json"], "").unwrap();
+    assert!(reset.contains("\"hide_referer\":false"));
+
+    let script = "// ==UserScript==\n\
+// @name        Clean News\n\
+// @version     1.2\n\
+// @description Removes sticky banners\n\
+// @match       https://*.news.example/article/*\n\
+// @run-at      document-idle\n\
+// @grant       GM_addStyle\n\
+// ==/UserScript==\n\
+GM_addStyle('.sticky{display:none}');\n";
+    let imported = ask(
+        &paths,
+        &["userscript", "import", "clean-news.user.js", "--json"],
+        script,
+    )
+    .unwrap();
+    assert!(imported.contains("\"id\":\"clean-news\""));
+
+    let list: serde_json::Value =
+        serde_json::from_str(&ask(&paths, &["userscripts", "--json"], "").unwrap()).unwrap();
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../../../testdata/protocol/userscripts.json")).unwrap();
+    assert_eq!(list, fixture);
+
+    assert!(
+        ask(&paths, &["userscript", "enable", "INVALID"], "")
+            .unwrap_err()
+            .is::<Malformed>()
+    );
+
+    ask(&paths, &["userscript", "disable", "clean-news"], "").unwrap();
+    assert!(
+        ask(&paths, &["userscripts", "--json"], "")
+            .unwrap()
+            .contains("\"enabled\":false")
+    );
+    ask(&paths, &["userscript", "enable", "clean-news"], "").unwrap();
+    assert!(
+        ask(&paths, &["userscripts", "--json"], "")
+            .unwrap()
+            .contains("\"enabled\":true")
+    );
+    ask(&paths, &["userscript", "remove", "clean-news"], "").unwrap();
+    assert_eq!(
+        ask(&paths, &["userscripts", "--json"], "").unwrap().trim(),
+        "[]"
+    );
+}
+
+#[test]
 fn what_only_one_program_does_is_not_known_here() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());

@@ -80,6 +80,8 @@ cache_key! {
     has_responses: bool,
     has_urlblock: bool,
     has_no_scripts: bool,
+    has_no_stealth: bool,
+    has_no_extension: bool,
     has_html: bool,
     has_redirects: bool,
 }
@@ -143,6 +145,8 @@ fn read_page_exceptions(
         content: optional_engine(meta.has_no_content, || engine("no-content"))?,
         urlblock: optional_engine(meta.has_urlblock, || engine("no-urlblock"))?,
         script: optional_engine(meta.has_no_scripts, || engine("no-scripts"))?,
+        stealth: optional_engine(meta.has_no_stealth, || engine("no-stealth"))?,
+        extension: optional_engine(meta.has_no_extension, || engine("no-extension"))?,
         element: optional_engine(meta.has_no_elements, || engine("no-element-hiding"))?,
         specific: if meta.has_specific {
             Some((engine("no-specific-cosmetic")?, engine("generic-css")?))
@@ -228,6 +232,14 @@ impl Filters {
             (
                 "no-scripts",
                 exceptions.script.as_ref().map(Engine::serialize),
+            ),
+            (
+                "no-stealth",
+                exceptions.stealth.as_ref().map(Engine::serialize),
+            ),
+            (
+                "no-extension",
+                exceptions.extension.as_ref().map(Engine::serialize),
             ),
             (
                 "no-content",
@@ -321,6 +333,8 @@ impl Filters {
                 has_responses: self.responses.is_some(),
                 has_urlblock: exceptions.urlblock.is_some(),
                 has_no_scripts: exceptions.script.is_some(),
+                has_no_stealth: exceptions.stealth.is_some(),
+                has_no_extension: exceptions.extension.is_some(),
                 has_html: !self.html.is_empty(),
                 has_redirects: self.requests.redirects.is_some(),
             };
@@ -356,7 +370,7 @@ mod tests {
         let line = std::fs::read_to_string(cache.path().join("key")).unwrap();
         assert_eq!(
             line,
-            "123456789 7 1 false true false false false true false true true false false false false true\n"
+            "123456789 7 1 false true false false false true false true true false false false false false false true\n"
         );
         assert!(Filters::read_cache(cache.path(), key).is_some());
     }

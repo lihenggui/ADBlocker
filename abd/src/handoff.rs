@@ -27,7 +27,8 @@ use crate::paths::Paths;
 
 const CHECKPOINT: &str = "handoff";
 const FORMAT_V4: &[u8] = b"abd handoff 4\n";
-const FORMAT: &[u8] = b"abd handoff 5\n";
+const FORMAT_V5: &[u8] = b"abd handoff 5\n";
+const FORMAT: &[u8] = b"abd handoff 6\n";
 const TOKEN_LEN: usize = 36;
 const MISSING: u32 = u32::MAX;
 
@@ -92,6 +93,8 @@ fn open_checkpoint(checkpoint: &Path) -> Result<Option<([u8; TOKEN_LEN], u8, Fil
     file.read_exact(&mut format)?;
     file.read_exact(&mut token)?;
     let version = if format == FORMAT {
+        6
+    } else if format == FORMAT_V5 {
         5
     } else if format == FORMAT_V4 {
         4
@@ -117,6 +120,7 @@ fn save(paths: &Paths, file: &mut File, token: &[u8]) -> Result<()> {
             abd_engine::exclusions::MAX_USER_FILE,
         ),
         (paths.dns(), abd_engine::dns_config::MAX_FILE),
+        (paths.stealth(), abd_engine::stealth::MAX_FILE),
     ] {
         match files::read_bytes(&path, limit) {
             Ok(bytes) => {
@@ -159,6 +163,11 @@ fn restore(paths: &Paths, version: u8, file: &mut File, lock: &files::Lock) -> R
     } else {
         None
     };
+    let stealth = if version >= 6 {
+        load_entry(file, abd_engine::stealth::MAX_FILE)?
+    } else {
+        None
+    };
     ensure!(file.read(&mut [0])? == 0, "invalid root handoff checkpoint");
 
     for (path, bytes) in [
@@ -169,6 +178,7 @@ fn restore(paths: &Paths, version: u8, file: &mut File, lock: &files::Lock) -> R
         (paths.app_policy(), app_policy.as_deref()),
         (paths.https_exclusions(), https_exclusions.as_deref()),
         (paths.dns(), dns.as_deref()),
+        (paths.stealth(), stealth.as_deref()),
         (paths.settings(), settings.as_deref()),
     ] {
         if let Some(bytes) = bytes {
@@ -447,5 +457,18 @@ mod tests {
             );
         }
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn handoff_v6_checkpoints_and_rolls_back_stealth_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let original = "hide-referer true\nstrip-tracking-params false\nstrip-client-data false\nsend-gpc true\nblock-third-party-cookies false\n";
+        fs::write(paths.stealth(), original).unwrap();
+
+        handoff(&paths, "begin", TOKEN).unwrap();
+        fs::write(paths.stealth(), "hide-referer false\n").unwrap();
+        handoff(&paths, "rollback", TOKEN).unwrap();
+        assert_eq!(fs::read_to_string(paths.stealth()).unwrap(), original);
     }
 }

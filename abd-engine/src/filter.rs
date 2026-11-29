@@ -416,6 +416,7 @@ impl Filters {
                 },
                 actions,
             ),
+            userscripts: Vec::new(),
             by_name: (!no_elements && !found.generichide).then_some(found.exceptions),
         }
     }
@@ -440,6 +441,14 @@ impl Filters {
     /// Judges a decrypted request. `source` is the page that made it.
     pub fn check(&self, url: &str, source: &str, kind: &str, method: &str) -> Check {
         self.requests.check(url, source, kind, method)
+    }
+
+    pub(crate) fn stealth_disabled(&self, url: &str, page: Page<'_>, method: &str) -> bool {
+        self.page_exceptions.stealth_disabled(url, page, method)
+    }
+
+    pub(crate) fn extension_disabled(&self, url: &str) -> bool {
+        self.page_exceptions.extension_disabled(url)
     }
 }
 
@@ -631,6 +640,8 @@ pub struct Hiding {
     /// class nor an id.
     pub css: Option<String>,
     pub(crate) script: Option<String>,
+    /// Independently wrapped local userscripts to inject in separate script tags.
+    pub(crate) userscripts: Vec<String>,
     /// Whether the rules of every site that go by a class or an id apply
     /// to the page as well, and then which of them are excepted for it.
     by_name: Option<HashSet<String>>,
@@ -645,7 +656,10 @@ impl Hiding {
 
     /// Whether anything may come to be hidden on the page at all.
     pub fn any(&self) -> bool {
-        self.css.is_some() || self.script.is_some() || self.by_name()
+        self.css.is_some()
+            || self.script.is_some()
+            || !self.userscripts.is_empty()
+            || self.by_name()
     }
 }
 

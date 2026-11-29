@@ -178,4 +178,23 @@
     <string name="feature_settings_dns_block_dot_853">Uygulamaların doğrudan DNS-over-TLS bağlantısını engelle (bağlantı noktası 853)</string>
     <string name="feature_settings_dns_save">Kaydet</string>
     <string name="feature_settings_dns_saved">DNS ayarları kaydedildi</string>
+    <string name="feature_settings_privacy_section">Gizlilik ve betikler</string>
+    <string name="feature_settings_stealth_title">Gizli koruma</string>
+    <string name="feature_settings_stealth_off">Kapalı</string>
+    <string name="feature_settings_stealth_active">%1$d etkin</string>
+    <string name="feature_settings_stealth_summary">Kural istisnası olmadıkça filtrelenen trafiğe uygulanan isteğe bağlı HTTP izleme koruması.</string>
+    <string name="feature_settings_stealth_hide_referer">Üçüncü taraflardan Referer bilgisini gizle</string>
+    <string name="feature_settings_stealth_strip_params">URL izleme parametrelerini temizle</string>
+    <string name="feature_settings_stealth_strip_client_data">X-Client-Data üst bilgisini kaldır</string>
+    <string name="feature_settings_stealth_send_gpc">Sec-GPC ve DNT gönder</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Üçüncü taraf çerezlerini engelle</string>
+    <string name="feature_settings_stealth_saved">Gizli koruma kaydedildi</string>
+    <string name="feature_settings_userscripts_title">Kullanıcı betikleri</string>
+    <string name="feature_settings_userscripts_summary">Öğe gizleme etkinken eşleşen HTTPS sayfalarına eklenen yerel .user.js betikleri. Ayrıcalıklı çapraz kaynak izinleri reddedilir.</string>
+    <string name="feature_settings_userscripts_empty">Yüklü kullanıcı betiği yok</string>
+    <string name="feature_settings_userscripts_count">%2$d betikten %1$d etkin</string>
+    <string name="feature_settings_userscripts_import">.user.js dosyası içe aktar</string>
+    <string name="feature_settings_userscripts_remove">Kullanıcı betiğini kaldır</string>
+    <string name="feature_settings_userscripts_imported">Kullanıcı betiği içe aktarıldı</string>
+    <string name="feature_settings_userscripts_removed">Kullanıcı betiği kaldırıldı</string>
 </resources>
