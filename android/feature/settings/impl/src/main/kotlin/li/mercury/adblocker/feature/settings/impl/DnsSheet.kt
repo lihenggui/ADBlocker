@@ -49,6 +49,7 @@ import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.AdaptiveSheet
 import li.mercury.adblocker.core.ui.ConnectedChoice
 import li.mercury.adblocker.core.ui.Reveal
@@ -68,11 +69,18 @@ private val DNS_PRESETS = listOf(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ColumnScope.DnsSettingsSection(config: DnsConfig, busy: Boolean, onOpen: () -> Unit) {
-    val summary = when (config.mode) {
-        DnsMode.System -> stringResource(R.string.feature_settings_dns_mode_system)
-        DnsMode.Dot -> config.server?.let { "DoT · $it" } ?: stringResource(R.string.feature_settings_dns_mode_dot)
-        DnsMode.Doh -> config.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
+internal fun ColumnScope.DnsSettingsSection(config: ReadState<DnsConfig>, busy: Boolean, onOpen: () -> Unit) {
+    val ready = config is ReadState.Available
+    val summary = when (config) {
+        ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
+
+        is ReadState.Unavailable -> stringResource(R.string.feature_settings_pinned_unavailable)
+
+        is ReadState.Available -> when (config.value.mode) {
+            DnsMode.System -> stringResource(R.string.feature_settings_dns_mode_system)
+            DnsMode.Dot -> config.value.server?.let { "DoT · $it" } ?: stringResource(R.string.feature_settings_dns_mode_dot)
+            DnsMode.Doh -> config.value.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
+        }
     }
     SectionHeader(stringResource(R.string.feature_settings_dns_section))
     SegmentedGroup(1) {
@@ -82,8 +90,12 @@ internal fun ColumnScope.DnsSettingsSection(config: DnsConfig, busy: Boolean, on
             headline = stringResource(R.string.feature_settings_dns_title),
             supporting = { Text(summary) },
             leading = { Icon(AdbIcons.Dns, contentDescription = null, Modifier.size(20.dp)) },
-            trailing = { Icon(AdbIcons.ChevronRight, contentDescription = null) },
-            onClick = onOpen.takeIf { !busy },
+            trailing = if (ready) {
+                { Icon(AdbIcons.ChevronRight, contentDescription = null) }
+            } else {
+                null
+            },
+            onClick = onOpen.takeIf { ready && !busy },
         )
     }
 }
@@ -95,12 +107,12 @@ internal fun DnsSheet(
     onSave: (DnsConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var mode by rememberSaveable { mutableStateOf(current.mode) }
-    var server by rememberSaveable { mutableStateOf(current.server.orEmpty()) }
-    var bootstrap by rememberSaveable { mutableStateOf(current.bootstrap.joinToString(",")) }
-    var blockMode by rememberSaveable { mutableStateOf(current.blockResponse) }
-    var cname by rememberSaveable { mutableStateOf(current.cnameUncloaking) }
-    var blockDot853 by rememberSaveable { mutableStateOf(current.blockDot853) }
+    var mode by rememberSaveable(current) { mutableStateOf(current.mode) }
+    var server by rememberSaveable(current) { mutableStateOf(current.server.orEmpty()) }
+    var bootstrap by rememberSaveable(current) { mutableStateOf(current.bootstrap.joinToString(",")) }
+    var blockMode by rememberSaveable(current) { mutableStateOf(current.blockResponse) }
+    var cname by rememberSaveable(current) { mutableStateOf(current.cnameUncloaking) }
+    var blockDot853 by rememberSaveable(current) { mutableStateOf(current.blockDot853) }
 
     AdaptiveSheet(onDismiss = onDismiss, title = stringResource(R.string.feature_settings_dns_title)) {
         Column(

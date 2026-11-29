@@ -71,8 +71,10 @@ pub mod sources;
 pub mod sources_local;
 pub mod state;
 pub mod stats;
+pub mod stealth;
 pub mod tls;
 pub mod update;
+pub mod userscript;
 
 #[cfg(test)]
 mod test_support;

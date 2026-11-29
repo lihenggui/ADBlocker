@@ -55,7 +55,9 @@ use crate::policy::{Policy, Reason, Verdict};
 use crate::settings::Settings;
 use crate::state::{self, State};
 use crate::stats::{Counter, Stats};
+use crate::stealth::StealthConfig;
 use crate::tls::Tls;
+use crate::userscript::Userscripts;
 
 use decrypt::{Peer, mitm};
 use peek::peek_client;
@@ -185,6 +187,10 @@ pub struct Selection {
     pub app_policies: RwLock<Arc<AppPolicies>>,
     /// Upstream DNS and DNS blocking configuration.
     pub dns: RwLock<Arc<DnsConfig>>,
+    /// Opt-in tracking protection (Stealth Mode) settings.
+    pub stealth: RwLock<Arc<StealthConfig>>,
+    /// Enabled local userscripts.
+    pub userscripts: RwLock<Arc<Userscripts>>,
 }
 
 impl Selection {
@@ -371,9 +377,15 @@ impl Ctx {
         let user_exclusions = UserExclusions::try_load(&paths.https_exclusions())
             .context("reading HTTPS exclusions")?;
         let dns = DnsConfig::try_load(&paths.dns()).context("reading DNS config")?;
+        let stealth =
+            StealthConfig::try_load(&paths.stealth()).context("reading stealth config")?;
+        let userscripts =
+            Userscripts::try_load(&paths.userscripts()).context("reading userscripts")?;
         *self.lists.allow.write().unwrap() = Arc::new(allow);
         *self.selection.app_policies.write().unwrap() = Arc::new(app_policies);
         *self.selection.dns.write().unwrap() = Arc::new(dns);
+        *self.selection.stealth.write().unwrap() = Arc::new(stealth);
+        *self.selection.userscripts.write().unwrap() = Arc::new(userscripts);
         if !self
             .lists
             .exclusions
@@ -411,6 +423,14 @@ impl Ctx {
 
     pub fn dns_config(&self) -> Arc<DnsConfig> {
         self.selection.dns.read().unwrap().clone()
+    }
+
+    pub fn stealth_config(&self) -> Arc<StealthConfig> {
+        self.selection.stealth.read().unwrap().clone()
+    }
+
+    pub fn userscripts(&self) -> Arc<Userscripts> {
+        self.selection.userscripts.read().unwrap().clone()
     }
 
     pub fn system_roots(&self) -> Arc<rustls::RootCertStore> {

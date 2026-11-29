@@ -204,4 +204,23 @@
     <string name="feature_settings_dns_block_dot_853">Block direct app DNS-over-TLS (port 853)</string>
     <string name="feature_settings_dns_save">Save</string>
     <string name="feature_settings_dns_saved">DNS settings saved</string>
+    <string name="feature_settings_privacy_section">Privacy &amp; scripts</string>
+    <string name="feature_settings_stealth_title">Stealth protection</string>
+    <string name="feature_settings_stealth_off">Off</string>
+    <string name="feature_settings_stealth_active">%1$d active</string>
+    <string name="feature_settings_stealth_summary">Opt-in HTTP tracking protection applied to filtered traffic unless exempted by a rule.</string>
+    <string name="feature_settings_stealth_hide_referer">Hide Referer from third parties</string>
+    <string name="feature_settings_stealth_strip_params">Strip tracking URL parameters</string>
+    <string name="feature_settings_stealth_strip_client_data">Remove X-Client-Data header</string>
+    <string name="feature_settings_stealth_send_gpc">Send Global Privacy Control (Sec-GPC) &amp; DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Block third-party cookies</string>
+    <string name="feature_settings_stealth_saved">Stealth protection saved</string>
+    <string name="feature_settings_userscripts_title">Userscripts</string>
+    <string name="feature_settings_userscripts_summary">Local .user.js scripts injected into matching HTTPS pages when page element hiding is enabled. Privileged cross-origin grants are rejected.</string>
+    <string name="feature_settings_userscripts_empty">No userscripts installed</string>
+    <string name="feature_settings_userscripts_count">%1$d of %2$d enabled</string>
+    <string name="feature_settings_userscripts_import">Import .user.js file</string>
+    <string name="feature_settings_userscripts_remove">Remove userscript</string>
+    <string name="feature_settings_userscripts_imported">Userscript imported</string>
+    <string name="feature_settings_userscripts_removed">Userscript removed</string>
 </resources>

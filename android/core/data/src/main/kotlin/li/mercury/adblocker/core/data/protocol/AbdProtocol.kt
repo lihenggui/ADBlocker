@@ -517,3 +517,54 @@ fun parseDnsConfig(text: String): DnsConfig = reading("dns config") {
         blockDot853 = dto.blockDot853,
     )
 }
+
+@Serializable
+private class StealthConfigDto(
+    @SerialName("hide_referer") val hideReferer: Boolean = false,
+    @SerialName("strip_tracking_params") val stripTrackingParams: Boolean = false,
+    @SerialName("strip_client_data") val stripClientData: Boolean = false,
+    @SerialName("send_gpc") val sendGpc: Boolean = false,
+    @SerialName("block_third_party_cookies") val blockThirdPartyCookies: Boolean = false,
+)
+
+fun parseStealthConfig(text: String): li.mercury.adblocker.core.model.StealthConfig = reading("stealth config") {
+    val dto = json.decodeFromString<StealthConfigDto>(text)
+    li.mercury.adblocker.core.model.StealthConfig(
+        hideReferer = dto.hideReferer,
+        stripTrackingParams = dto.stripTrackingParams,
+        stripClientData = dto.stripClientData,
+        sendGpc = dto.sendGpc,
+        blockThirdPartyCookies = dto.blockThirdPartyCookies,
+    )
+}
+
+@Serializable
+private class UserscriptDto(
+    val id: String,
+    val name: String,
+    val version: String? = null,
+    val description: String? = null,
+    val enabled: Boolean = true,
+    @SerialName("run_at") val runAt: String = "document-end",
+    @SerialName("match_count") val matchCount: Int = 0,
+    val bytes: Int = 0,
+)
+
+private fun UserscriptDto.toSummary() = li.mercury.adblocker.core.model.UserscriptSummary(
+    id = id,
+    name = name,
+    version = version,
+    description = description,
+    enabled = enabled,
+    runAt = runAt,
+    matchCount = matchCount,
+    bytes = bytes,
+)
+
+fun parseUserscripts(text: String): List<li.mercury.adblocker.core.model.UserscriptSummary> = reading("userscripts") {
+    json.decodeFromString<List<UserscriptDto>>(text).map(UserscriptDto::toSummary)
+}
+
+fun parseUserscript(text: String): li.mercury.adblocker.core.model.UserscriptSummary = reading("userscript") {
+    json.decodeFromString<UserscriptDto>(text).toSummary()
+}

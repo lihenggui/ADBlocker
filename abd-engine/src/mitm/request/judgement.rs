@@ -166,12 +166,13 @@ pub fn evaluate_request<'a, B>(
 
 /// The policy inputs that must survive moving the request into the transport.
 pub(super) struct RequestMetadata<'a, 't> {
-    page: Page<'a>,
+    pub(super) page: Page<'a>,
     told: Option<&'t str>,
     pub(super) shows_page: bool,
     pub(super) method: &'a str,
-    permits_actions: bool,
+    pub(super) permits_actions: bool,
     pub(super) permits_body_rewrite: bool,
+    sec_fetch_cross_site: bool,
 }
 
 impl<'a, 't> RequestMetadata<'a, 't> {
@@ -188,6 +189,19 @@ impl<'a, 't> RequestMetadata<'a, 't> {
             method: method.as_str(),
             permits_actions: permits_actions(req),
             permits_body_rewrite: permits_body_rewrite(req),
+            sec_fetch_cross_site: header(req, "sec-fetch-site") == Some(b"cross-site"),
+        }
+    }
+
+    /// Whether this request is a cross-site subresource (not a top-level document navigation).
+    pub(super) fn is_third_party_subresource(&self, host: &str) -> bool {
+        match self.page {
+            Page::Itself => false,
+            Page::Named(source) => {
+                self.sec_fetch_cross_site
+                    || crate::stealth::site_key(source.hostname()) != crate::stealth::site_key(host)
+            }
+            Page::Unnamed { cross_site } => cross_site,
         }
     }
 

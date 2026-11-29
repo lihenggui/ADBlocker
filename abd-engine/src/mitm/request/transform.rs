@@ -50,7 +50,20 @@ pub(super) fn apply(
     if url == original {
         return None;
     }
-    let (origin, rest) = split_url(url)?;
+    rewrite_same_origin(original, target, url)
+}
+
+/// Apply a same-origin URL rewrite (such as tracking parameter removal) to `target`.
+pub(super) fn rewrite_same_origin(original: &str, target: &Uri, url: &str) -> Option<Transformed> {
+    if url == original {
+        return None;
+    }
+    let previous = validated_url(original)?;
+    let url = crate::host::canonical_http_url(url)?;
+    if !same_origin(&previous, &validated_url(&url)?) {
+        return None;
+    }
+    let (origin, rest) = split_url(&url)?;
     let path = request_path(rest);
     let mut parts = target.clone().into_parts();
     let path = path_and_query(&path)?;

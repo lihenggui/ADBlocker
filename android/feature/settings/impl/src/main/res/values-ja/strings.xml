@@ -177,4 +177,23 @@
     <string name="feature_settings_dns_block_dot_853">アプリ直接のDNS-over-TLSをブロック（ポート853）</string>
     <string name="feature_settings_dns_save">保存</string>
     <string name="feature_settings_dns_saved">DNS設定を保存しました</string>
+    <string name="feature_settings_privacy_section">プライバシーとスクリプト</string>
+    <string name="feature_settings_stealth_title">ステルス保護</string>
+    <string name="feature_settings_stealth_off">オフ</string>
+    <string name="feature_settings_stealth_active">%1$d 件有効</string>
+    <string name="feature_settings_stealth_summary">ルールで除外されていないフィルタ対象トラフィックに適用される任意の HTTP トラッキング保護です。</string>
+    <string name="feature_settings_stealth_hide_referer">サードパーティへ Referer を隠す</string>
+    <string name="feature_settings_stealth_strip_params">URL のトラッキングパラメータを削除</string>
+    <string name="feature_settings_stealth_strip_client_data">X-Client-Data ヘッダーを削除</string>
+    <string name="feature_settings_stealth_send_gpc">Sec-GPC と DNT を送信</string>
+    <string name="feature_settings_stealth_block_3p_cookies">サードパーティ Cookie をブロック</string>
+    <string name="feature_settings_stealth_saved">ステルス保護を保存しました</string>
+    <string name="feature_settings_userscripts_title">ユーザースクリプト</string>
+    <string name="feature_settings_userscripts_summary">要素非表示が有効なとき一致する HTTPS ページへ注入されるローカル .user.js スクリプトです。特権クロスオリジン権限は拒否されます。</string>
+    <string name="feature_settings_userscripts_empty">ユーザースクリプトはありません</string>
+    <string name="feature_settings_userscripts_count">%2$d 件中 %1$d 件有効</string>
+    <string name="feature_settings_userscripts_import">.user.js ファイルをインポート</string>
+    <string name="feature_settings_userscripts_remove">ユーザースクリプトを削除</string>
+    <string name="feature_settings_userscripts_imported">ユーザースクリプトをインポートしました</string>
+    <string name="feature_settings_userscripts_removed">ユーザースクリプトを削除しました</string>
 </resources>

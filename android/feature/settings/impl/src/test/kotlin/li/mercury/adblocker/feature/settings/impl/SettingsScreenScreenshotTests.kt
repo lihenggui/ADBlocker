@@ -29,10 +29,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
+import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.ReadState
+import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.model.VpnState
 import li.mercury.adblocker.core.model.VpnStatus
@@ -80,6 +82,9 @@ class SettingsScreenScreenshotTests {
                 installedByApp = true,
                 rootManager = "KernelSU",
                 pinned = ReadState.Available(DemoData.pinned),
+                dnsConfig = ReadState.Available(DnsConfig()),
+                stealthConfig = ReadState.Available(StealthConfig()),
+                userscripts = ReadState.Available(emptyList()),
             ),
             appVersion = "0.1.0",
         )
@@ -92,6 +97,9 @@ class SettingsScreenScreenshotTests {
                 module = ModuleState.NotInstalled,
                 rootManager = "Magisk",
                 pinned = ReadState.Unavailable(LoadFailure.ModuleMissing),
+                dnsConfig = ReadState.Unavailable(LoadFailure.ModuleMissing),
+                stealthConfig = ReadState.Unavailable(LoadFailure.ModuleMissing),
+                userscripts = ReadState.Unavailable(LoadFailure.ModuleMissing),
                 vpnAvailable = true,
             ),
         )
@@ -108,6 +116,9 @@ class SettingsScreenScreenshotTests {
             service = ServiceInfo(
                 status = ReadState.Available(DemoData.status),
                 rootAvailable = false,
+                dnsConfig = ReadState.Available(DnsConfig()),
+                stealthConfig = ReadState.Available(StealthConfig()),
+                userscripts = ReadState.Available(emptyList()),
             ),
             appVersion = "0.1.0",
             vpn = VpnStatus(state = VpnState.On),

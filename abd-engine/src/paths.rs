@@ -97,6 +97,14 @@ impl Paths {
     pub fn dns(&self) -> PathBuf {
         self.0.join("dns")
     }
+    /// Opt-in tracking protection (Stealth Mode) settings.
+    pub fn stealth(&self) -> PathBuf {
+        self.0.join("stealth")
+    }
+    /// Local `.user.js` userscripts.
+    pub fn userscripts(&self) -> PathBuf {
+        self.0.join("userscripts")
+    }
     /// What the running daemon says of itself, for `abd status`.
     pub fn state(&self) -> PathBuf {
         self.0.join("state")

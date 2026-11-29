@@ -55,6 +55,7 @@ import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
+import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.model.UpdateInterval
 import li.mercury.adblocker.core.ui.AppSnackbarHost
@@ -68,6 +69,16 @@ private const val SOURCE_URL = "https://github.com/lihenggui/ADBlocker"
 
 private const val SECURITY_URL = "$SOURCE_URL/blob/main/SECURITY.md#hiding-page-elements"
 
+/** Privacy and userscript actions handled by the settings screen. */
+internal class PrivacyActions(
+    val onSaveStealth: (StealthConfig) -> Unit = {},
+    val onImportUserscript: () -> Unit = {},
+    val onToggleUserscript: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
+    val onRemoveUserscript: (id: String) -> Unit = {},
+)
+
+private enum class SettingsSheet { Pinned, Dns, Stealth, Userscripts }
+
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -75,6 +86,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
     val logs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::exportLogs) }
     val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::exportBackup) }
     val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importBackup) }
+    val scriptImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importUserscript) }
     SettingsScreen(
         state = state,
         onBack = onBack,
@@ -90,6 +102,12 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
         onExportBackup = { backupExport.launch("adblocker-backup.json") },
         onImportBackup = { backupImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
         onSaveDnsConfig = viewModel::saveDnsConfig,
+        privacyActions = PrivacyActions(
+            onSaveStealth = viewModel::saveStealthConfig,
+            onImportUserscript = { scriptImport.launch(arrayOf("application/javascript", "text/javascript", "text/plain", "*/*")) },
+            onToggleUserscript = viewModel::setUserscriptEnabled,
+            onRemoveUserscript = viewModel::removeUserscript,
+        ),
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
         onForgetPin = viewModel::forgetPinned,
@@ -129,6 +147,7 @@ internal fun SettingsScreen(
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
     onSaveDnsConfig: (DnsConfig) -> Unit = {},
+    privacyActions: PrivacyActions = PrivacyActions(),
     onFilteringScope: (FilteringScope) -> Unit = {},
     onCosmetic: (Boolean) -> Unit = {},
     onForgetPin: (packageName: String, host: String?) -> Unit = { _, _ -> },
@@ -137,8 +156,7 @@ internal fun SettingsScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var choosingInterval by rememberSaveable { mutableStateOf(false) }
-    var showingPinned by rememberSaveable { mutableStateOf(false) }
-    var showingDns by rememberSaveable { mutableStateOf(false) }
+    var activeSheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     val context = LocalContext.current
     val openCosmeticSecurity = { context.openLink(SECURITY_URL) }
     val data = state.userData
@@ -152,44 +170,64 @@ internal fun SettingsScreen(
             Modifier.padding(padding).fillMaxSize().wrapContentWidth().widthIn(max = MaxContentWidth)
                 .verticalScroll(rememberScrollState()).padding(horizontal = pageMargin(LocalCompactWindow.current)),
         ) {
-            // Without root, how filtering is done comes first: the method, the
-            // VPN it takes, and HTTPS, which the user sets up.
             val usesVpn = data.capabilities.usesVpn
             if (usesVpn) {
-                VpnSettings(state, vpnActions, rootActions.onRemove, onUrlFiltering, onCosmetic, openCosmeticSecurity) { showingPinned = true }
+                VpnSettings(state, vpnActions, rootActions.onRemove, onUrlFiltering, onCosmetic, openCosmeticSecurity) { activeSheet = SettingsSheet.Pinned }
             } else if (service.module == ModuleState.NotInstalled && service.vpnAvailable) {
-                // Nothing filters until root mode is set up: VPN mode can be chosen instead.
                 RootMethodRows(service.busy, rootActions.onSwitchToVpn)
             }
-
             AppearanceRows(data.themeMode, data.useDynamicColor, onThemeMode, onDynamicColor)
-            UpdateRows(
-                interval = data.updateInterval,
-                wifiOnly = data.updateOnWifiOnly,
-                choosingInterval = choosingInterval,
-                onChooseInterval = { choosingInterval = it },
-                onUpdateInterval = onUpdateInterval,
-                onWifiOnly = onWifiOnly,
-            )
-
+            UpdateRows(data.updateInterval, data.updateOnWifiOnly, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly)
             AppListSettingsRows(service, data.showSystemApps, onFilteringScope, onShowSystemApps)
-            DnsSettingsSection(service.dnsConfig, service.busy) { showingDns = true }
-
+            DnsSettingsSection(service.dnsConfig, service.busy) { activeSheet = SettingsSheet.Dns }
+            PrivacySettingsSection(service.stealthConfig, service.userscripts, service.busy, { activeSheet = SettingsSheet.Stealth }, { activeSheet = SettingsSheet.Userscripts })
             if (!usesVpn) {
                 RootHttpsRows(service, onUrlFiltering, onCosmetic, openCosmeticSecurity)
-                ModuleService(state, rootActions) { showingPinned = true }
+                ModuleService(state, rootActions) { activeSheet = SettingsSheet.Pinned }
             }
-
             DataAndAboutRows(state.appVersion, onExportBackup, onImportBackup, onExportLogs) { context.openLink(SOURCE_URL) }
             Spacer(Modifier.height(32.dp))
         }
     }
-    val pinned = service.pinned.valueOrNull
-    if (showingPinned && !pinned.isNullOrEmpty()) {
-        PinnedSheet(pinned, service.pinnedLabels, onForget = onForgetPin, onForgetAll = onForgetAllPins) { showingPinned = false }
-    }
-    if (showingDns) {
-        DnsSheet(service.dnsConfig, !data.capabilities.usesVpn, onSaveDnsConfig) { showingDns = false }
+    SettingsModalSheet(activeSheet, state, onForgetPin, onForgetAllPins, onSaveDnsConfig, privacyActions) { activeSheet = null }
+}
+
+@Composable
+private fun SettingsModalSheet(
+    sheet: SettingsSheet?,
+    state: SettingsUiState,
+    onForgetPin: (packageName: String, host: String?) -> Unit,
+    onForgetAllPins: () -> Unit,
+    onSaveDnsConfig: (DnsConfig) -> Unit,
+    privacyActions: PrivacyActions,
+    onDismiss: () -> Unit,
+) {
+    val service = state.service
+    when (sheet) {
+        SettingsSheet.Pinned -> service.pinned.valueOrNull?.takeIf { it.isNotEmpty() }?.let { pinned ->
+            PinnedSheet(pinned, service.pinnedLabels, onForget = onForgetPin, onForgetAll = onForgetAllPins, onDismiss = onDismiss)
+        }
+
+        SettingsSheet.Dns -> service.dnsConfig.valueOrNull?.let { dns ->
+            DnsSheet(dns, !state.userData.capabilities.usesVpn, onSaveDnsConfig, onDismiss)
+        }
+
+        SettingsSheet.Stealth -> service.stealthConfig.valueOrNull?.let { stealth ->
+            StealthSheet(stealth, privacyActions.onSaveStealth, onDismiss)
+        }
+
+        SettingsSheet.Userscripts -> service.userscripts.valueOrNull?.let { scripts ->
+            UserscriptsSheet(
+                scripts = scripts,
+                busy = service.busy,
+                onImport = privacyActions.onImportUserscript,
+                onToggle = privacyActions.onToggleUserscript,
+                onRemove = privacyActions.onRemoveUserscript,
+                onDismiss = onDismiss,
+            )
+        }
+
+        null -> Unit
     }
 }
 

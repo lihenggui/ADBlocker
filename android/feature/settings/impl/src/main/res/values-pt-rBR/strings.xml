@@ -180,4 +180,23 @@
     <string name="feature_settings_dns_block_dot_853">Bloquear DNS-over-TLS direto de aplicativos (porta 853)</string>
     <string name="feature_settings_dns_save">Salvar</string>
     <string name="feature_settings_dns_saved">Configurações de DNS salvas</string>
+    <string name="feature_settings_privacy_section">Privacidade e scripts</string>
+    <string name="feature_settings_stealth_title">Modo furtivo</string>
+    <string name="feature_settings_stealth_off">Desativado</string>
+    <string name="feature_settings_stealth_active">%1$d ativos</string>
+    <string name="feature_settings_stealth_summary">Proteção opcional contra rastreamento HTTP aplicada ao tráfego filtrado salvo exceção.</string>
+    <string name="feature_settings_stealth_hide_referer">Ocultar Referer de terceiros</string>
+    <string name="feature_settings_stealth_strip_params">Remover parâmetros de rastreamento da URL</string>
+    <string name="feature_settings_stealth_strip_client_data">Remover cabeçalho X-Client-Data</string>
+    <string name="feature_settings_stealth_send_gpc">Enviar Sec-GPC e DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Bloquear cookies de terceiros</string>
+    <string name="feature_settings_stealth_saved">Modo furtivo salvo</string>
+    <string name="feature_settings_userscripts_title">Userscripts</string>
+    <string name="feature_settings_userscripts_summary">Scripts locais .user.js injetados em páginas HTTPS correspondentes quando a ocultação de elementos está ativada. Permissões privilegiadas entre origens são rejeitadas.</string>
+    <string name="feature_settings_userscripts_empty">Nenhum userscript instalado</string>
+    <string name="feature_settings_userscripts_count">%1$d de %2$d ativados</string>
+    <string name="feature_settings_userscripts_import">Importar arquivo .user.js</string>
+    <string name="feature_settings_userscripts_remove">Remover userscript</string>
+    <string name="feature_settings_userscripts_imported">Userscript importado</string>
+    <string name="feature_settings_userscripts_removed">Userscript removido</string>
 </resources>

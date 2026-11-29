@@ -39,6 +39,7 @@ use crate::malformed::Malformed;
 use crate::paths::Paths;
 use crate::settings::{self, Scope, Settings};
 use crate::sources;
+use crate::stealth::StealthConfig;
 use crate::update;
 
 /// Current backup JSON schema version.
@@ -60,6 +61,8 @@ pub struct Backup {
     pub https_exclusions: Vec<String>,
     #[serde(default)]
     pub dns: DnsConfig,
+    #[serde(default)]
+    pub stealth: StealthConfig,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -103,6 +106,7 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
     let https_exclusions =
         UserExclusions::try_load(&paths.https_exclusions()).context("reading HTTPS exclusions")?;
     let dns = DnsConfig::try_load(&paths.dns()).context("reading DNS config")?;
+    let stealth = StealthConfig::try_load(&paths.stealth()).context("reading stealth config")?;
 
     let mut chosen: Vec<String> = apps::named(&apps_text)
         .into_iter()
@@ -136,6 +140,7 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
         allow: allow.hosts().map(str::to_owned).collect(),
         https_exclusions: https_exclusions.list(),
         dns,
+        stealth,
     })
 }
 
@@ -244,6 +249,7 @@ struct Prepared {
     allow_text: String,
     https_exclusions_text: String,
     dns_text: String,
+    stealth_text: String,
     summary: ImportSummary,
 }
 
@@ -277,6 +283,7 @@ fn prepare(
     let allow_text = Allow::format_checked(&backup.allow)?;
     let https_exclusions_text = UserExclusions::format_checked(&backup.https_exclusions)?;
     let dns_text = backup.dns.format_checked()?;
+    let stealth_text = backup.stealth.format_checked()?;
     let settings_text = format_settings_text(paths, backup.settings);
     let apps_text = format_apps_text(&chosen, &excluded)?;
     let rule_count = backup
@@ -296,6 +303,7 @@ fn prepare(
         allow_text,
         https_exclusions_text,
         dns_text,
+        stealth_text,
         summary: ImportSummary {
             lists: list_count,
             rules: rule_count,
@@ -498,6 +506,7 @@ fn build_writes(paths: &Paths, prepared: &Prepared) -> Result<Vec<(PathBuf, Vec<
             prepared.https_exclusions_text.as_bytes().to_vec(),
         ),
         (paths.dns(), prepared.dns_text.as_bytes().to_vec()),
+        (paths.stealth(), prepared.stealth_text.as_bytes().to_vec()),
         (
             paths.app_policy(),
             prepared.app_policy_text.as_bytes().to_vec(),
@@ -632,6 +641,7 @@ mod tests {
             allow: vec![],
             https_exclusions: vec![],
             dns: DnsConfig::default(),
+            stealth: StealthConfig::default(),
         };
         let json = serde_json::to_string(&doc).unwrap();
         let summary = import(&paths, &json, |apps| {
@@ -669,6 +679,7 @@ mod tests {
             allow: vec![],
             https_exclusions: vec![],
             dns: DnsConfig::default(),
+            stealth: StealthConfig::default(),
         };
         let json = serde_json::to_string(&doc).unwrap();
         assert!(import(&paths, &json, |_| bail!("pm unavailable")).is_err());

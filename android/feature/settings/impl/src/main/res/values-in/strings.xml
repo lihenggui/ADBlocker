@@ -176,4 +176,23 @@
     <string name="feature_settings_dns_block_dot_853">Blokir DNS-over-TLS langsung dari aplikasi (port 853)</string>
     <string name="feature_settings_dns_save">Simpan</string>
     <string name="feature_settings_dns_saved">Pengaturan DNS disimpan</string>
+    <string name="feature_settings_privacy_section">Privasi &amp; skrip</string>
+    <string name="feature_settings_stealth_title">Mode siluman</string>
+    <string name="feature_settings_stealth_off">Mati</string>
+    <string name="feature_settings_stealth_active">%1$d aktif</string>
+    <string name="feature_settings_stealth_summary">Perlindungan pelacakan HTTP opsional untuk lalu lintas terfilter kecuali dikecualikan aturan.</string>
+    <string name="feature_settings_stealth_hide_referer">Sembunyikan Referer dari pihak ketiga</string>
+    <string name="feature_settings_stealth_strip_params">Hapus parameter pelacakan URL</string>
+    <string name="feature_settings_stealth_strip_client_data">Hapus header X-Client-Data</string>
+    <string name="feature_settings_stealth_send_gpc">Kirim Sec-GPC &amp; DNT</string>
+    <string name="feature_settings_stealth_block_3p_cookies">Blokir cookie pihak ketiga</string>
+    <string name="feature_settings_stealth_saved">Mode siluman disimpan</string>
+    <string name="feature_settings_userscripts_title">Userscript</string>
+    <string name="feature_settings_userscripts_summary">Skrip lokal .user.js yang disuntikkan ke halaman HTTPS yang cocok saat penyembunyian elemen aktif. Izin lintas asal berisiko ditolak.</string>
+    <string name="feature_settings_userscripts_empty">Belum ada userscript terpasang</string>
+    <string name="feature_settings_userscripts_count">%1$d dari %2$d aktif</string>
+    <string name="feature_settings_userscripts_import">Impor berkas .user.js</string>
+    <string name="feature_settings_userscripts_remove">Hapus userscript</string>
+    <string name="feature_settings_userscripts_imported">Userscript diimpor</string>
+    <string name="feature_settings_userscripts_removed">Userscript dihapus</string>
 </resources>

@@ -176,4 +176,23 @@
     <string name="feature_settings_dns_block_dot_853">앱 직접 DNS-over-TLS 차단 (포트 853)</string>
     <string name="feature_settings_dns_save">저장</string>
     <string name="feature_settings_dns_saved">DNS 설정이 저장되었습니다</string>
+    <string name="feature_settings_privacy_section">개인정보 및 스크립트</string>
+    <string name="feature_settings_stealth_title">스텔스 보호</string>
+    <string name="feature_settings_stealth_off">꺼짐</string>
+    <string name="feature_settings_stealth_active">%1$d개 활성</string>
+    <string name="feature_settings_stealth_summary">예외 규칙이 없는 필터링 트래픽에 적용되는 선택형 HTTP 추적 방지 기능입니다.</string>
+    <string name="feature_settings_stealth_hide_referer">제3자에게 Referer 숨기기</string>
+    <string name="feature_settings_stealth_strip_params">URL 추적 매개변수 제거</string>
+    <string name="feature_settings_stealth_strip_client_data">X-Client-Data 헤더 제거</string>
+    <string name="feature_settings_stealth_send_gpc">Sec-GPC 및 DNT 전송</string>
+    <string name="feature_settings_stealth_block_3p_cookies">제3자 쿠키 차단</string>
+    <string name="feature_settings_stealth_saved">스텔스 보호 설정이 저장되었습니다</string>
+    <string name="feature_settings_userscripts_title">사용자 스크립트</string>
+    <string name="feature_settings_userscripts_summary">요소 숨기기가 켜져 있을 때 일치하는 HTTPS 페이지에 삽입되는 로컬 .user.js 스크립트입니다. 권한 있는 교차 출처 API는 거부됩니다.</string>
+    <string name="feature_settings_userscripts_empty">설치된 사용자 스크립트 없음</string>
+    <string name="feature_settings_userscripts_count">%2$d개 중 %1$d개 사용</string>
+    <string name="feature_settings_userscripts_import">.user.js 파일 가져오기</string>
+    <string name="feature_settings_userscripts_remove">사용자 스크립트 제거</string>
+    <string name="feature_settings_userscripts_imported">사용자 스크립트를 가져왔습니다</string>
+    <string name="feature_settings_userscripts_removed">사용자 스크립트를 제거했습니다</string>
 </resources>

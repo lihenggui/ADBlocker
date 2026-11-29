@@ -32,6 +32,7 @@ import li.mercury.adblocker.core.data.root.ModulePaths.MODULE_PROP
 import li.mercury.adblocker.core.data.root.RootShell
 import li.mercury.adblocker.core.data.root.shellQuoted
 import li.mercury.adblocker.core.model.BackupImportSummary
+import li.mercury.adblocker.core.model.UserscriptSummary
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
@@ -46,6 +47,9 @@ interface DiagnosticsRepository {
 
     /** Restores a portable JSON backup from the document the user chose. */
     suspend fun importBackup(source: Uri): BackupImportSummary = BackupImportSummary(0, 0, 0)
+
+    /** Imports a local `.user.js` userscript from the document the user chose. */
+    suspend fun importUserscript(source: Uri): UserscriptSummary = UserscriptSummary(id = "script", name = "script")
 }
 
 enum class LogExportResult { Complete, DaemonIncomplete }
@@ -74,9 +78,20 @@ internal class RootDiagnosticsRepository @Inject constructor(
         }
         return changes.changing { abd.importBackup(text) }
     }
+
+    override suspend fun importUserscript(source: Uri): UserscriptSummary {
+        val (name, body) = withContext(ioDispatcher) {
+            val display = queryDisplayName(context, source) ?: "script.user.js"
+            val input = context.contentResolver.openInputStream(source) ?: throw IOException("cannot read the file")
+            val text = input.use { readLimited(it, MAX_USERSCRIPT_BYTES) }.decodeToString()
+            display to text
+        }
+        return changes.changing { abd.importUserscript(name, body) }
+    }
 }
 
 private const val MAX_BACKUP_BYTES = 32 shl 20
+private const val MAX_USERSCRIPT_BYTES = 512 shl 10
 
 internal suspend fun exportLogFile(rootShell: RootShell, appLogs: File, write: suspend (ByteArray) -> Unit): LogExportResult {
     val current = LOG.shellQuoted()
