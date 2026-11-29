@@ -1,0 +1,1 @@
+Fixed Settings rows for upstream DNS, outbound proxy, stealth protection and userscripts showing the pinned-domain status while loading or waiting for a root module update or restart.
