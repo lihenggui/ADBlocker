@@ -359,7 +359,9 @@ the offset, it forwards the playlist as received.
 The engine applies `$jsonprune`, HTML filtering, `$hls`, and `$replace`
 in that order, then inserts cosmetic styles and scripts. The inferred
 resource type also applies to response rules.
-The engine can rewrite an eligible uncompressed text response up to 2 MiB.
+The engine can rewrite an eligible text response up to 2 MiB (plain or
+transparently decompressed from `gzip`, `deflate`, or `br`, failing open to the
+original compressed response if a size, time, or concurrency bound is hit).
 It takes these rules from the user's custom rules and catalog lists marked
 as trusted for response rules.
 
@@ -478,7 +480,9 @@ AdGuard `$$` rules and compatible uBlock Origin `##^` rules cut elements
 out of the HTML on the document's own host in decrypted HTTPS and
 eligible plaintext HTTP. They can match a tag, its
 attributes, its inner HTML, and a chain of direct parents. The engine
-requests an uncompressed body when a rule applies to the host. It also
+strips unsupported encodings from `Accept-Encoding` when a rule applies to
+the host and transparently decompresses eligible `gzip`, `deflate`, and `br`
+responses up to 2 MiB. It also
 checks responses labeled `text/html` or `application/xhtml+xml` when
 the request type is unknown. `$@$` and `#@#^` exceptions cancel the same
 selector on the domains they name. `$content` and `$document` exceptions

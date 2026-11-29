@@ -29,6 +29,7 @@ pub mod clock;
 pub mod cosmetic;
 mod diagnostics;
 pub mod dns;
+mod encoding;
 pub mod exclusions;
 pub mod files;
 pub mod filter;
