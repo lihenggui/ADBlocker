@@ -349,17 +349,43 @@ internal fun RootHttpsRows(
 }
 
 @Composable
-internal fun DataAndAboutRows(appVersion: String, onExportLogs: () -> Unit, onOpenSource: () -> Unit) {
+internal fun DataAndAboutRows(
+    appVersion: String,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    onExportLogs: () -> Unit,
+    onOpenSource: () -> Unit,
+) {
     SectionHeader(stringResource(R.string.feature_settings_data))
-    SegmentedGroup(1) {
-        SegmentedItem(
-            index = 0,
-            count = 1,
-            headline = stringResource(R.string.feature_settings_export_logs),
-            supporting = { Text(stringResource(R.string.feature_settings_export_logs_text)) },
-            leading = { Icon(AdbIcons.Download, contentDescription = null, Modifier.size(20.dp)) },
-            onClick = onExportLogs,
-        )
+    SegmentedGroup(3) { index ->
+        when (index) {
+            0 -> SegmentedItem(
+                index = 0,
+                count = 3,
+                headline = stringResource(R.string.feature_settings_export_backup),
+                supporting = { Text(stringResource(R.string.feature_settings_export_backup_text)) },
+                leading = { Icon(AdbIcons.Download, contentDescription = null, Modifier.size(20.dp)) },
+                onClick = onExportBackup,
+            )
+
+            1 -> SegmentedItem(
+                index = 1,
+                count = 3,
+                headline = stringResource(R.string.feature_settings_import_backup),
+                supporting = { Text(stringResource(R.string.feature_settings_import_backup_text)) },
+                leading = { Icon(AdbIcons.Upload, contentDescription = null, Modifier.size(20.dp)) },
+                onClick = onImportBackup,
+            )
+
+            else -> SegmentedItem(
+                index = 2,
+                count = 3,
+                headline = stringResource(R.string.feature_settings_export_logs),
+                supporting = { Text(stringResource(R.string.feature_settings_export_logs_text)) },
+                leading = { Icon(AdbIcons.Download, contentDescription = null, Modifier.size(20.dp)) },
+                onClick = onExportLogs,
+            )
+        }
     }
 
     SectionHeader(stringResource(R.string.feature_settings_about))

@@ -204,7 +204,10 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   HTTPS and cosmetic overrides), `pauses` (the apps
   the user paused), `allow` (the hosts the user trusts), `https-exclusions`
   (hosts excluded from or forced into HTTPS decryption) and `stats` (counts by
-  package and hour). `forget` and its staging file `forget.new` name a
+  package and hour). `abd backup export` writes only user-initiated
+  configuration snapshots (`settings`, `apps`, `app-policy`, `sources`,
+  `user.txt`, `allow`, `https-exclusions`) to a file the user chose, and never
+  exports `ca`, `pinned`, `stats`, `pauses`, `handoff`, or caches. `forget` and its staging file `forget.new` name a
   package and maybe a host from `abd pinned forget` until the running
   engine confirms persistence.
   `watch.sock` is root's only, and what happens is said on it only while somebody

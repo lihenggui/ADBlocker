@@ -72,6 +72,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     MessageEffect(viewModel.pendingMessages, viewModel::onMessageShown)
     val logs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::exportLogs) }
+    val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::exportBackup) }
+    val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importBackup) }
     SettingsScreen(
         state = state,
         onBack = onBack,
@@ -84,6 +86,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
         onUrlFiltering = viewModel::setUrlFiltering,
         onForgetAllPins = viewModel::forgetAllPinned,
         onExportLogs = { logs.launch("adblocker-log.txt") },
+        onExportBackup = { backupExport.launch("adblocker-backup.json") },
+        onImportBackup = { backupImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
         onForgetPin = viewModel::forgetPinned,
@@ -120,6 +124,8 @@ internal fun SettingsScreen(
     onForgetAllPins: () -> Unit,
     onExportLogs: () -> Unit,
     modifier: Modifier = Modifier,
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onFilteringScope: (FilteringScope) -> Unit = {},
     onCosmetic: (Boolean) -> Unit = {},
     onForgetPin: (packageName: String, host: String?) -> Unit = { _, _ -> },
@@ -146,15 +152,7 @@ internal fun SettingsScreen(
             // VPN it takes, and HTTPS, which the user sets up.
             val usesVpn = data.capabilities.usesVpn
             if (usesVpn) {
-                VpnSettings(
-                    state = state,
-                    actions = vpnActions,
-                    onRemoveRootMode = rootActions.onRemove,
-                    onUrlFiltering = onUrlFiltering,
-                    onCosmetic = onCosmetic,
-                    onOpenCosmeticSecurity = openCosmeticSecurity,
-                    onShowPins = { showingPinned = true },
-                )
+                VpnSettings(state, vpnActions, rootActions.onRemove, onUrlFiltering, onCosmetic, openCosmeticSecurity) { showingPinned = true }
             } else if (service.module == ModuleState.NotInstalled && service.vpnAvailable) {
                 // Nothing filters until root mode is set up: VPN mode can be chosen instead.
                 RootMethodRows(service.busy, rootActions.onSwitchToVpn)
@@ -177,7 +175,7 @@ internal fun SettingsScreen(
                 ModuleService(state, rootActions) { showingPinned = true }
             }
 
-            DataAndAboutRows(state.appVersion, onExportLogs, onOpenSource = { context.openLink(SOURCE_URL) })
+            DataAndAboutRows(state.appVersion, onExportBackup, onImportBackup, onExportLogs) { context.openLink(SOURCE_URL) }
             Spacer(Modifier.height(32.dp))
         }
     }

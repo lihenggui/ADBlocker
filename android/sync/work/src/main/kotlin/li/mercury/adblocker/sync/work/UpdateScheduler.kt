@@ -113,6 +113,12 @@ class UpdateScheduler @Inject constructor(
         workManager.enqueueUniqueWork(ROOT_ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request).await()
     }
 
+    override suspend fun updateAfterRestore() {
+        val wifiOnly = userData.userData.first().updateOnWifiOnly
+        val request = oneTimeUpdate(wifiOnly)
+        workManager.enqueueUniqueWork(ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request).await()
+    }
+
     companion object {
         /** How long [downloadMissing] waits for the lists: well under the limit of a broadcast receiver. */
         val MISSING_LISTS_READ_TIMEOUT = 8.seconds

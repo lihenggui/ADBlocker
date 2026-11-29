@@ -25,6 +25,31 @@ pub fn validate_selection(tokens: &[&str]) -> Result<()> {
     validate_new_apps(tokens, profiles, query_resolved_packages)
 }
 
+/// Returns the subset of personal identities that are currently eligible on
+/// this device, querying Android's personal package inventory once.
+pub fn filter_restorable_personal_apps(tokens: &[&str]) -> Result<Vec<String>> {
+    if tokens.is_empty() {
+        return Ok(Vec::new());
+    }
+    let packages = query_resolved_packages(0).context("personal app inventory unavailable")?;
+    if !packages.shared_registry_available {
+        bail!("personal shared-UID registry unavailable");
+    }
+    let mut kept = Vec::new();
+    for &token in tokens {
+        let Some(app) = Identity::parse(token) else {
+            continue;
+        };
+        if app.profile_serial.is_some() {
+            continue;
+        }
+        if matches!(packages.resolve(app.package), Resolution::Eligible(_)) {
+            kept.push(token.to_owned());
+        }
+    }
+    Ok(kept)
+}
+
 pub(super) fn validate_new_apps(
     tokens: &[&str],
     mut roster: impl FnMut() -> Result<Vec<Profile>>,

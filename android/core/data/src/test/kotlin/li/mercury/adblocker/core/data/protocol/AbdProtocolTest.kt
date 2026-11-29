@@ -363,6 +363,15 @@ class AbdProtocolTest {
     }
 
     @Test
+    fun givenBackupImportFixture_whenDecoded_thenCountsAndSkippedAppsMatch() {
+        val summary = parseBackupImport(case("backup-import.json"))
+        assertEquals(3, summary.lists)
+        assertEquals(12, summary.rules)
+        assertEquals(4, summary.apps)
+        assertEquals(listOf("10:com.example.work"), summary.skippedApps)
+    }
+
+    @Test
     fun givenRulesCheckFixture_whenDecoded_thenIssuesKeepTheLineClassAndReason() {
         val check = parseRulesCheck(case("rules-check.json"))
         assertEquals(7, check.rules)

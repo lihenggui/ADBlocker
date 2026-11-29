@@ -157,4 +157,11 @@
     <string name="feature_settings_remove_certificate_path">安全性與隱私權 › 其他安全性和隱私權設定 › 加密和憑證 › 信任的憑證 › 使用者 › ADBlocker user CA › 解除安裝</string>
     <string name="feature_settings_remove_certificate_vary">選單名稱因裝置製造商而異。</string>
     <string name="feature_settings_remove_certificate_open">關閉並開啟設定</string>
+    <string name="feature_settings_export_backup">匯出設定</string>
+    <string name="feature_settings_export_backup_text">將訂閱、規則、應用程式選擇與排除項目儲存為 JSON 檔案</string>
+    <string name="feature_settings_import_backup">匯入設定</string>
+    <string name="feature_settings_import_backup_text">從先前匯出的 JSON 備份還原設定</string>
+    <string name="feature_settings_backup_exported">設定已匯出</string>
+    <string name="feature_settings_backup_imported">設定已匯入</string>
+    <string name="feature_settings_backup_imported_skipped">設定已匯入（已略過 %1$d 個無法使用的應用程式）</string>
 </resources>

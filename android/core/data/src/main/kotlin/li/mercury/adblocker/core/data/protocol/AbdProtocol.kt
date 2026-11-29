@@ -33,6 +33,7 @@ import li.mercury.adblocker.core.data.AbdOverview
 import li.mercury.adblocker.core.model.AppIdentity
 import li.mercury.adblocker.core.model.AppSelections
 import li.mercury.adblocker.core.model.AppUnavailableReason
+import li.mercury.adblocker.core.model.BackupImportSummary
 import li.mercury.adblocker.core.model.BlockedCount
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
@@ -467,4 +468,17 @@ private fun passReason(name: String): PassReason = when (name) {
     "untrusted" -> PassReason.Untrusted
     "unverified" -> PassReason.Unverified
     else -> PassReason.Other
+}
+
+@Serializable
+private class BackupImportDto(
+    val lists: Int,
+    val rules: Int,
+    val apps: Int,
+    @SerialName("skipped_apps") val skippedApps: List<String> = emptyList(),
+)
+
+fun parseBackupImport(text: String): BackupImportSummary = reading("backup import") {
+    val dto = json.decodeFromString<BackupImportDto>(text)
+    BackupImportSummary(dto.lists, dto.rules, dto.apps, dto.skippedApps)
 }

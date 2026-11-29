@@ -29,7 +29,7 @@ pub const URL_FILTERING: &str = "url-filtering";
 pub const COSMETIC: &str = "cosmetic";
 pub const SCOPE: &str = "scope";
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     #[default]

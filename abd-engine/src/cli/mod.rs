@@ -23,6 +23,7 @@
 
 mod allow;
 mod app;
+mod backup;
 mod https_exclusion;
 mod lists;
 mod pause;
@@ -95,6 +96,15 @@ pub trait Host {
             bail!(Malformed(format!("not a package name: {app:?}")));
         }
         Ok(())
+    }
+    /// Returns the subset of personal app identities eligible on this host.
+    /// System/inventory errors propagate rather than silently skipping every app.
+    fn filter_restorable_apps(&self, apps: &[&str]) -> Result<Vec<String>> {
+        Ok(apps
+            .iter()
+            .filter(|app| apps::valid_package(app))
+            .map(|&app| app.to_owned())
+            .collect())
     }
 }
 
@@ -191,6 +201,7 @@ pub(crate) fn run_with_defaults(
             ..,
         ] => settings::run,
         ["allow", ..] => allow::run,
+        ["backup", ..] => backup::run,
         ["https-exclusion", ..] => https_exclusion::run,
         ["list" | "lists", ..] => lists::run,
         ["rules", ..] => rules::run,

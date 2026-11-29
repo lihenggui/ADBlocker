@@ -80,6 +80,8 @@ usage: abd <command>, as root
   watch [--json] [--app <app>]        what happens, as it happens, until standard input ends
   reload                              have the daemon read everything again
   handoff begin|rollback|finish <uuid>  manage a checkpoint for a switch to root
+  backup export                       print a portable JSON backup of settings and rules
+  backup import [--json]              restore a backup JSON from standard input
   run | trust remove | unhook | module-stop   run by the module
 ";
 
@@ -142,6 +144,9 @@ impl abd_engine::cli::Host for Daemon<'_> {
             );
         }
         android::validate_selection(added)
+    }
+    fn filter_restorable_apps(&self, apps: &[&str]) -> Result<Vec<String>> {
+        android::filter_restorable_personal_apps(apps)
     }
 }
 
