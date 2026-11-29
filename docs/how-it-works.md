@@ -87,7 +87,7 @@ any request, by the same decision and trusted sites: with URL filtering
 off, or for a host whose connections stay encrypted, by the whole-host
 rules; otherwise only where no web exception in the lists could apply to
 the host. A blocked query receives the configured block response (`0.0.0.0`,
-`NXDOMAIN`, or `REFUSED`)—for `0.0.0.0`, A or AAAA queries get the
+`NXDOMAIN`, or `REFUSED`). With `0.0.0.0`, A or AAAA queries get the
 unspecified address and other questions such as HTTPS get NOERROR with no
 records. Blocked replies are valid for 0 seconds: Android's resolver caches
 answers for all apps of a network together and keeps none with that
@@ -97,27 +97,26 @@ at once.
 By default, every other query, including one the daemon cannot parse, goes
 unchanged to its original server from a socket created with the app's
 credentials and network mark, so VPNs and firewall rules see the app. When
-encrypted upstream DNS (DoT or DoH) is configured, parsed allowed queries
-are forwarded over TLS verified against Android's system roots using the
-configured bootstrap IPs. With CNAME uncloaking enabled, the daemon checks
-CNAME targets in the upstream answer against active domain rules and
-synthesizes a blocked reply if a canonical target is blocked. For plain
-upstreams, the daemon relays an answer only when its transaction ID and
-question match the query's; for a query it cannot parse, a response with the
-query's transaction ID. A TCP connection can carry several queries. The
-daemon bounds waiting queries (256, at most 64 for one app), TCP
-connections (32, at most 8 for one app), query size (4 KiB), the wait for a
-server (5 seconds) and an idle connection (10 seconds). At a limit it drops
-the one query, and the app's resolver asks again.
+encrypted upstream DNS (DoT or DoH) is configured, parsed allowed queries go
+over TLS verified against Android's system roots using the configured
+bootstrap IPs. With CNAME uncloaking enabled, the daemon checks CNAME
+targets in the upstream answer against active domain rules and returns a
+blocked reply if a canonical target is blocked. For plain upstreams, the
+daemon relays an answer only when its transaction ID and question match the
+query's; for a query it cannot parse, a response with the query's
+transaction ID. A TCP connection can carry several queries. The daemon
+bounds waiting queries (256, at most 64 for one app), TCP connections (32,
+at most 8 for one app), query size (4 KiB), the wait for a server (5
+seconds) and an idle connection (10 seconds). At a limit it drops the one
+query, and the app's resolver asks again.
 
 Private DNS uses TLS on port 853, and apps' own encrypted DNS uses HTTPS:
-neither is captured on port 53. Optionally enabling `block-dot-853` in root
-mode rejects outbound TCP 853 for active apps under the same fail-open quota
-gate, strictly per address family where port-53 capture is active, and
-withdraws rejection immediately if DNS serving stops. This causes Android's
-automatic Private DNS to fall back to port 53, while strict Private DNS
-fails to resolve. A name Android's resolver cached for another app is
-answered from the cache without a query.
+neither is captured on port 53. Enabling `block-dot-853` in root mode
+rejects outbound TCP 853 for active apps under the same fail-open quota in
+address families where port-53 capture is active, and removes the rejection
+immediately if DNS serving stops. Android's automatic Private DNS then falls
+back to port 53, while strict Private DNS fails to resolve. A name Android's
+resolver cached for another app is answered from the cache without a query.
 
 ## Connecting on as the app
 
@@ -377,7 +376,7 @@ The engine applies `$jsonprune`, HTML filtering, `$hls`, and `$replace`
 in that order, then inserts cosmetic styles, scripts, and any matching local
 userscripts. The inferred resource type also applies to response rules.
 Responses carrying `Cache-Control: no-transform` skip decompression, body
-rewriting, cosmetic injection, and userscript injection altogether.
+rewriting, cosmetic injection, and userscript injection.
 The engine can rewrite an eligible text response up to 2 MiB (plain or
 transparently decompressed from `gzip`, `deflate`, or `br`, failing open to the
 original compressed response if a size, time, or concurrency bound is hit).
@@ -512,17 +511,18 @@ style at the end of the document. The cache keeps compiled permissions,
 JavaScript rule bodies, and parsed HTML rules. Enabled local `.user.js`
 scripts from `userscripts/` whose `@match` or `@include` headers match the
 document URL (and are not excluded by `@exclude`, `$extension`, or
-`$document`) are injected in an isolated IIFE alongside cosmetic scripts,
+`$document`) are injected in page context alongside cosmetic scripts,
 subject to the same head-tag, CSP hash, Trusted Types, and `no-transform`
-checks. Per-app cosmetic overrides in `app-policy` can disable page element
-hiding for individual apps.
+checks. Only `none`, `unsafeWindow`, `GM_addStyle`, and `GM_info` grants are
+accepted. Per-app cosmetic overrides in `app-policy` can disable page
+element hiding for individual apps.
 
-Opt-in Stealth tracking protection (`stealth`, all switches off by default)
-applies five independent HTTP transforms to decrypted requests and
-responses: hiding third-party `Referer`, stripping common tracking query
-parameters, stripping `X-Client-Data`, sending `Sec-GPC: 1`, and blocking
-third-party `Cookie`/`Set-Cookie` headers. Each transform honors `$stealth`
-exceptions checked against both the original and transformed URLs. See
+Stealth mode (`stealth`, all switches off by default) has five independent
+HTTP transforms for decrypted requests and responses: hiding third-party
+`Referer`, stripping common tracking query parameters, stripping
+`X-Client-Data`, sending `Sec-GPC: 1`, and blocking third-party
+`Cookie`/`Set-Cookie` headers. Each transform follows `$stealth` exceptions
+checked against both the original and transformed URLs. See
 [SECURITY.md](../SECURITY.md#hiding-page-elements) for the CSP and trust
 limits.
 

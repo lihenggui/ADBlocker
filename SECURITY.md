@@ -238,20 +238,23 @@ A list can hide legitimate content, change the DOM, or alter page behavior.
   explicit head. It streams the remaining document after any whole-body edits.
   It records neither the selected scripts nor their page URLs.
 
-### Stealth tracking protection and local userscripts
+### Stealth mode and local userscripts
 
-- **Stealth mode** is off by default. Its five opt-in switches (hide
-  third-party `Referer`, strip common tracking query parameters, strip
-  `X-Client-Data`, send `Sec-GPC: 1`, and block third-party cookies) modify
-  decrypted HTTP requests and responses. They honor `$stealth` exceptions
-  against both original and rewritten URLs, and may break cross-site logins or
-  sites that rely on third-party cookies or referrers.
-- **Local userscripts** are imported explicitly by the user into the private
-  `userscripts/` directory and are never downloaded automatically or exported
-  in configuration backups. Enabled scripts run in an isolated wrapper inside
-  matching decrypted HTML documents with the privileges of those pages,
-  subject to the same `Cache-Control: no-transform`, CSP hash, Trusted Types,
-  sandbox, `$document`, and `$extension` checks as cosmetic scripts.
+Stealth mode is off by default. Its five opt-in switches (hide third-party
+`Referer`, strip common tracking query parameters, strip `X-Client-Data`,
+send `Sec-GPC: 1`, and block third-party cookies) modify decrypted HTTP
+requests and responses. They follow `$stealth` exceptions against both
+original and rewritten URLs, and may break cross-site logins or sites that
+depend on third-party cookies or referrers.
+
+Local userscripts are imported by the user into the private `userscripts/`
+directory. ADBlocker never downloads them automatically and never exports
+them in configuration backups. Enabled scripts run in page context inside
+matching decrypted HTML documents with the privileges of those pages. Only
+`none`, `unsafeWindow`, `GM_addStyle`, and `GM_info` grants are accepted;
+privileged cross-origin `GM_*` grants are rejected. Scripts are subject to
+the same `Cache-Control: no-transform`, CSP hash, Trusted Types, sandbox,
+`$document`, and `$extension` checks as cosmetic scripts.
 
 ## DNS in root mode
 
@@ -263,12 +266,12 @@ the rules block with the configured block response (`0.0.0.0`, `NXDOMAIN`,
 or `REFUSED`), valid for 0 seconds,
 so Android's shared resolver cache does not give the answer to another
 app. By default, every other lookup goes unchanged to the server the app chose,
-as the app and on its network; when encrypted upstream DNS (DoT or DoH) is
-configured, allowed lookups are forwarded over TLS verified against Android's
-system roots using the configured bootstrap IPs. When CNAME uncloaking is
-enabled, returned CNAME chains are checked against active domain rules before
-relaying the reply. The daemon relays a plain upstream reply only when its
-transaction ID and question match the query's, or, for a query it cannot
+as the app and on its network. When encrypted upstream DNS (DoT or DoH) is
+configured, allowed lookups go over TLS verified against Android's system
+roots using the configured bootstrap IPs. When CNAME uncloaking is enabled,
+the daemon checks returned CNAME chains against active domain rules before
+relaying the reply. For plain upstreams, the daemon relays a reply only when
+its transaction ID and question match the query's, or, for a query it cannot
 parse, when it is a response with the query's transaction ID. ADBlocker
 does not store query names. Stats count blocked lookups as blocked hosts,
 and Activity shows a blocked name only during a live recording or while the
@@ -276,12 +279,12 @@ opt-in in-memory activity buffer is enabled.
 
 Strict Private DNS and an app's own encrypted DNS, including DoH, bypass
 port-53 DNS filtering, and so does a socket an app bound to an address of its
-own or connected before its lookups were brought to the daemon. Optionally
-enabling TCP 853 rejection (`block-dot-853`) rejects outbound port 853 for
-active apps under the fail-open capture quota only in address families where
-port-53 capture is live, withdrawing rejection immediately if DNS serving
-stops; this causes Android's automatic Private DNS to fall back to port 53,
-while strict Private DNS fails to resolve. A socket that
+own or connected before its lookups were brought to the daemon. Enabling TCP
+853 rejection (`block-dot-853`) rejects outbound port 853 for active apps
+under the fail-open capture quota only in address families where port-53
+capture is live, and removes the rejection immediately if DNS serving stops.
+Android's automatic Private DNS then falls back to port 53, while strict
+Private DNS fails to resolve. A socket that
 took the daemon's loopback source keeps it after the daemon stops, and its
 queries go unanswered until the app closes it. Android can answer a
 filtered app from its cache with an answer it received for another app.
