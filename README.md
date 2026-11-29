@@ -104,21 +104,28 @@ the new `.apk.zip` directly in your root manager.
 - **Overview**: Check filtering status and blocked counts, pause or resume
   filtering, and download any enabled list that has not been fetched yet.
 - **Apps**: Choose **Chosen apps** (default) or **All apps** under **Filtering
-  scope**, and view how each app is filtered. In **All apps**, newly installed
-  personal apps are filtered automatically; use **Exclude** or **Include** for
-  exceptions. ADBlocker itself and system UIDs are never filtered, and work
-  apps always use individual selections.
-- **Filters**: Manage subscribed lists, custom rules (**My rules**), and
-  trusted sites.
+  scope**, and view how each app is filtered. Open any app to override HTTPS
+  decryption or page element hiding for that app alone. In **All apps**, newly
+  installed personal apps are filtered automatically; use **Exclude** or
+  **Include** for exceptions. ADBlocker itself and system UIDs are never
+  filtered, and work apps always use individual selections.
+- **Filters**: Manage subscribed lists (including importing local filter files),
+  custom rules (**My rules**), trusted sites, user HTTPS exclusions (`host` to
+  keep encrypted or `!host` to override a bundled exclusion), and test URLs
+  against the active rules for any app.
 - **Activity**: Start a recording, switch to a filtered app to reproduce an
-  issue, then stop recording to inspect how each request was handled. Open any
-  allowed request to block its domain in that app or in all apps (shared UID
-  groups can only be blocked across all apps). Recordings keep up to the latest
-  500 requests in memory only—nothing is written to disk.
+  issue, then stop recording to inspect how each request was handled. You can
+  also opt in to a bounded in-memory activity buffer (off by default, cleared
+  when disabled, never written to disk). Open any request to block its domain
+  or exact path in that app or all apps, or exclude its host from HTTPS
+  decryption (shared UID groups apply across all apps). Recordings keep up to
+  the latest 500 requests in memory only—nothing is written to disk.
 
 A **Quick Settings** tile pauses or resumes filtering (and starts the VPN in
 VPN mode) after unlocking the device. **Settings** provides HTTPS filtering
-setup and a shortcut to Android's "Always-on VPN" setting.
+setup, encrypted upstream DNS settings, privacy protection and local
+userscripts, local configuration backup/restore, VPN outbound proxy chaining,
+and a shortcut to Android's "Always-on VPN" setting.
 
 ## Filtering capabilities
 
@@ -141,20 +148,33 @@ setup and a shortcut to Android's "Always-on VPN" setting.
   fall back to TCP, where standard HTTPS rules apply. Apps that require QUIC
   may fail to connect.
 - **DNS filtering**: Both modes filter plain DNS queries from active filtered
-  apps (see [Limitations](#limitations) for Private DNS and DoH).
+  apps (see [Limitations](#limitations) for Private DNS and DoH). In
+  **Settings › DNS**, you can optionally forward queries over encrypted
+  upstream DNS (**DoT** or **DoH**, with optional bootstrap IPs), enable
+  **CNAME uncloaking** to catch cloaked trackers, choose the blocked response
+  mode (`0.0.0.0`/`::`, `NXDOMAIN`, or `REFUSED`), and in root mode optionally
+  reject app-owned TCP 853 (DoT) so apps fall back to filtered DNS.
 
-### Page element hiding and rule syntax
+### Page element hiding, privacy, and rule syntax
 
 **Hide page elements** is enabled by default on decrypted pages and can be
-turned off in **Settings** (or via `abd cosmetic off`). Supported rule
-capabilities include:
+turned off globally in **Settings** (or via `abd cosmetic off`) or per app.
+Supported rule and privacy capabilities include:
 
 - **Cosmetic and HTML filtering**: Standard CSS element hiding (`##`),
   procedural filters such as `:has-text()`, AdGuard CSS injection, and
-  pre-load HTML element removal (`$$`, compatible uBlock Origin `##^`).
-- **Scriptlets and JavaScript rules**: Bundled uBlock Origin and compatible
-  AdGuard scriptlets, plus AdGuard JavaScript rules from trusted catalog lists
-  and custom rules (disabled on matching pages by `$jsinject`).
+  pre-load HTML element removal (`$$`, compatible uBlock Origin `##^`), with
+  transparent decompression for `gzip`, `deflate`, and `br` text responses up
+  to 2 MiB.
+- **Scriptlets, JavaScript rules, and userscripts**: Bundled uBlock Origin and
+  compatible AdGuard scriptlets, AdGuard JavaScript rules from trusted catalog
+  lists and custom rules (disabled by `$jsinject`), plus local `.user.js`
+  userscripts imported in **Settings › Privacy & extensions** (disabled on
+  matching pages by `$extension`).
+- **Stealth tracking protection**: Opt-in HTTP tracking protection switches in
+  **Settings › Privacy & extensions** (tracking query-parameter stripping,
+  `DNT`/`Sec-GPC` headers, third-party `Referer` hiding, `X-Client-Data`
+  stripping, and WebRTC blocking; disabled on matching pages by `$stealth`).
 - **Request and response rewriting**: `$replace`, `$jsonprune`, `$hls`,
   `$removeheader`, and `$urltransform` (from custom rules and trusted catalog
   lists), plus `$cookie`, `$removeparam`, and `$csp` from any list.
@@ -294,10 +314,13 @@ a refusal—so a host may need one more restart a minute later. See
   Meta, and outbound connections keep the original app's UID so per-app VPN or
   proxy rules continue to work. If a specific combination loses connectivity,
   please open an issue with the details.
-- **VPN mode**: No—Android allows only one active VPN at a time, and proxy
-  modules see filtered traffic as coming from ADBlocker. Note that if Android's
-  "Block connections without VPN" setting is enabled, selected apps lose
-  network access whenever ADBlocker's VPN is stopped.
+- **VPN mode**: Android allows only one active VPN at a time, so another VPN
+  app cannot hold the VPN slot simultaneously, and proxy modules see filtered
+  traffic as coming from ADBlocker. However, VPN mode supports **outbound proxy
+  chaining** in **Settings › Outbound proxy** (SOCKS5 TCP/UDP or HTTP CONNECT)
+  to forward filtered traffic through a local or remote proxy. Note that if
+  Android's "Block connections without VPN" setting is enabled, selected apps
+  lose network access whenever ADBlocker's VPN is stopped.
 
 ### Battery use
 
@@ -335,12 +358,20 @@ list.
 | `abd app profiles --json` | List work profile serials, eligible packages, and shared UID groups. |
 | `abd ca export` | Print the public CA certificate for a work profile administrator. |
 | `abd app pause <package> --minutes <n>` | Pause filtering for one app. Use `abd app resume <package>` to resume early. |
+| `abd app policy list\|set\|clear` | View or override per-app HTTPS and page-element-hiding policies. |
 | `abd pause [--minutes <n>]` | Pause filtering for all apps. Use `abd resume` to resume early. |
 | `abd url-filtering on\|off` | Enable or disable URL filtering for all filtered apps. |
 | `abd cosmetic on\|off` | Enable or disable page element hiding on decrypted pages (on by default). |
+| `abd activity-buffer on\|off` | Enable or disable the bounded in-memory activity buffer (off by default). Use `abd watch clear` to clear it. |
 | `abd allow add <host>` | Exempt a host and its subdomains from blocking and decryption. Manage with `abd allow remove <host>` and `abd allow list`. |
+| `abd https-exclusions list\|add\|remove` | Manage user HTTPS exclusions (`host` to keep encrypted, `!host` to override a bundled exclusion). |
+| `abd dns [set\|reset]` | View or configure encrypted upstream DNS (DoT/DoH), CNAME uncloaking, block response mode, and root TCP 853 fallback. |
+| `abd stealth [set\|reset]` | View or configure opt-in Stealth tracking protection switches. |
+| `abd userscript list\|import\|enable\|disable\|remove` | Manage local `.user.js` userscripts. |
+| `abd proxy [set\|reset]` | View or configure VPN-mode outbound SOCKS5 / HTTP CONNECT proxy chaining. |
+| `abd backup export\|import` | Export or atomically restore a portable configuration snapshot. |
 | `abd lists` | List filter list subscriptions. |
-| `abd list add <url>` | Subscribe to a list. Manage with `abd list remove\|disable\|enable <url>`. |
+| `abd list add <url>` | Subscribe to a list. Manage with `abd list remove\|disable\|enable <url>` or import a local file with `abd list import <name>`. |
 | `abd update` | Download filter lists. |
 | `abd rules get` | Print custom rules. Use `abd rules set` to replace them from standard input. |
 | `abd rules append [--unique]` | Append rules from standard input. With `--unique`, add a single rule only if absent. |

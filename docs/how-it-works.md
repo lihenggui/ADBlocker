@@ -92,19 +92,24 @@ records. Both are valid for 0 seconds: Android's resolver caches answers
 for all apps of a network together and keeps none with that lifetime, so a
 blocked answer reaches no other app and a pause takes effect at once.
 
-Every other query, including one the daemon cannot parse, goes unchanged
-to its original server from a socket created with the app's credentials
-and network mark, so VPNs and firewall rules see the app. The daemon
-relays an answer only when its transaction ID and question match the
-query's; for a query it cannot parse, a response with the query's
-transaction ID. A TCP connection can carry several queries. The daemon
-bounds waiting queries (256, at most 64 for one app), TCP connections (32,
-at most 8 for one app), query size (4 KiB), the wait for a server (5
-seconds) and an idle connection (10 seconds). At a limit it drops the one
-query, and the app's resolver asks again.
+Every other query, including one the daemon cannot parse, goes either unchanged
+to its original server or—when configured in `dns`—to an encrypted upstream
+DoT/DoH server (verified against Android's system roots) from a socket created
+with the app's credentials and network mark, so VPNs and firewall rules see the
+app. With CNAME uncloaking enabled, the engine inspects CNAME chains in
+upstream replies and substitutes the configured block response (`zero`,
+`nxdomain`, or `refused`) when a canonical name matches a host rule. The daemon
+relays an answer only when its transaction ID and question match the query's;
+for a query it cannot parse, a response with the query's transaction ID. A TCP
+connection can carry several queries. The daemon bounds waiting queries (256,
+at most 64 for one app), TCP connections (32, at most 8 for one app), query
+size (4 KiB), the wait for a server (5 seconds) and an idle connection (10
+seconds). At a limit it drops the one query, and the app's resolver asks again.
 
 Private DNS uses TLS on port 853, and apps' own encrypted DNS uses HTTPS:
-neither is filtered here. A name Android's resolver cached for another app
+neither is decrypted here, though root mode can optionally reject app-owned
+TCP port 853 for active filtered app UIDs under the capture quota so apps retry
+over filtered plain DNS. A name Android's resolver cached for another app
 is answered from the cache without a query.
 
 ## Connecting on as the app
@@ -490,7 +495,14 @@ disable HTML filtering for the matching page.
 Selectors such as `:has()` stay in native CSS where the parser represents
 them as CSS. Rules based on generic classes and IDs can still use a second
 style at the end of the document. The cache keeps compiled permissions,
-JavaScript rule bodies, and parsed HTML rules. See
+JavaScript rule bodies, and parsed HTML rules. When opt-in **Stealth**
+protection is enabled (and not exempted by `$stealth`), the engine strips
+tracking query parameters, adjusts `DNT`/`Sec-GPC`/`Referer`/`X-Client-Data`
+headers, and optionally injects a WebRTC-blocking snippet. Enabled local
+`.user.js` userscripts (unless exempted by `$extension`) are injected in
+isolated `<script>` elements alongside cosmetic injection, each receiving its
+own CSP SHA-256 hash when an enforced Content Security Policy is present and
+marking the response `Cache-Control: no-store`. See
 [SECURITY.md](../SECURITY.md#hiding-page-elements) for the CSP and trust
 limits.
 
@@ -615,17 +627,25 @@ communicate through the [JNI interface](engine-jni.md).
 - If the engine cannot start or stops, or another VPN app takes the VPN,
   the VPN service ends. Apps regain direct network access unless Android
   is configured to block connections without the VPN.
+- When **Outbound proxy** (`proxy`) is configured in VPN mode, the engine
+  chains non-bypassed TCP connections, DNS queries, and SOCKS5 UDP datagrams
+  (via off-loop RFC 1928 `UDP ASSOCIATE`) through the configured SOCKS5 or HTTP
+  CONNECT proxy over protected sockets, keeping private/LAN and configured
+  bypass CIDRs direct.
 
 ### DNS in the VPN
 
 Android sends DNS to a virtual resolver in the VPN subnet. The engine
 handles UDP and TCP port 53 there, using Android's socket owner lookup.
 It uses the same host rules and trusted-site exceptions as for visible
-TLS names. A or AAAA blocks get a zero-address answer with a TTL of zero.
-HTTPS, SVCB and other blocked questions get NOERROR with no records.
-Each allowed query goes to a resolver from the network's link properties
-through a protected socket. The engine checks the transaction ID and
-question before relaying the reply. If a resolver fails, it tries the next one.
+TLS names. Blocked queries receive the configured response (`zero` with TTL 0
+by default, or `nxdomain` / `refused`). Each allowed query goes either to an
+encrypted upstream DoT/DoH resolver (when configured) or to a resolver from the
+network's link properties through a protected socket (or over TCP through the
+active outbound proxy for non-bypassed resolvers). Optional CNAME uncloaking
+inspects CNAME chains in upstream replies before returning them. The engine
+checks the transaction ID and question before relaying the reply. If a resolver
+fails, it tries the next one.
 
 The engine resets TCP 853 to the virtual resolver, so Android's automatic
 Private DNS probes can retry in plain DNS. Strict Private DNS and app DoH
