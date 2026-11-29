@@ -155,4 +155,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">HTTPS 除外リストの準備ができていません。ドメインのみでフィルタリングします。</string>
     <string name="feature_filters_exclusions_failed">一部の HTTPS 除外リストを更新できませんでした。保存済みのリストが引き続き使われます。</string>
+    <string name="feature_filters_https_exclusions">HTTPS 除外</string>
+    <string name="feature_filters_https_exclusions_text">これらのドメインへの接続は暗号化されたまま、ドメイン単位のブロックが適用されます。先頭に ! を付けると組み込み除外を上書きします。</string>
+    <string name="feature_filters_add_https_exclusion">HTTPS 除外を追加</string>
+    <string name="feature_filters_remove_https_exclusion">%1$s を HTTPS 除外から削除</string>
+    <string name="feature_filters_https_excluded">%1$s の HTTPS 除外を更新しました</string>
+    <string name="feature_filters_https_exclusions_unavailable">このバージョンのフィルタリングサービスでは HTTPS 除外を利用できません。</string>
 </resources>

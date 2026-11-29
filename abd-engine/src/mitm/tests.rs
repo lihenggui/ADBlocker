@@ -43,6 +43,7 @@ use tokio::net::TcpListener;
 
 use super::*;
 
+mod app_policy;
 mod cookie;
 mod csp;
 mod hls;
@@ -348,6 +349,7 @@ async fn rig(setup: Setup) -> Rig {
             url_filtering: AtomicBool::new(!setup.domain_only),
             https_inspection_available: AtomicBool::new(true),
             cosmetic: AtomicBool::new(settings.cosmetic),
+            app_policies: RwLock::default(),
         },
         services: Services {
             tls,

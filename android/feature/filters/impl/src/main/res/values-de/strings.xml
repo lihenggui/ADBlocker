@@ -163,4 +163,10 @@
     </plurals>
     <string name="feature_filters_exclusions_pending">HTTPS-Ausnahmen sind noch nicht verfügbar. Nur Domains werden gefiltert.</string>
     <string name="feature_filters_exclusions_failed">Einige HTTPS-Ausnahmelisten konnten nicht aktualisiert werden. Die gespeicherten Kopien bleiben in Verwendung.</string>
+    <string name="feature_filters_https_exclusions">HTTPS-Ausnahmen</string>
+    <string name="feature_filters_https_exclusions_text">Verbindungen zu diesen Domains bleiben verschlüsselt, während Domain-Blockierung aktiv bleibt. Mit ! als Präfix wird eine integrierte Ausnahme überschrieben.</string>
+    <string name="feature_filters_add_https_exclusion">HTTPS-Ausnahme hinzufügen</string>
+    <string name="feature_filters_remove_https_exclusion">%1$s aus HTTPS-Ausnahmen entfernen</string>
+    <string name="feature_filters_https_excluded">HTTPS-Ausnahme für %1$s aktualisiert</string>
+    <string name="feature_filters_https_exclusions_unavailable">HTTPS-Ausnahmen sind mit dieser Version des Filterdienstes nicht verfügbar.</string>
 </resources>

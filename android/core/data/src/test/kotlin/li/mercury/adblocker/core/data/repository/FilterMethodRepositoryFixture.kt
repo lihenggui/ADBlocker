@@ -68,6 +68,9 @@ internal class FilterMethodRepositoryFixture {
             val lists: Map<String, Boolean>,
             val rules: String,
             val trusted: List<String>,
+            val httpsExclusions: List<String>,
+            val appHttpsOff: Set<String>,
+            val appCosmeticOff: Set<String>,
             val urlFiltering: Boolean,
             val filteringScope: FilteringScope,
             val excluded: Set<String>,
@@ -76,6 +79,9 @@ internal class FilterMethodRepositoryFixture {
         val apps = apps.toMutableSet()
         val lists = lists.toMutableMap()
         val trusted = trusted.toMutableList()
+        val httpsExclusions = mutableListOf<String>()
+        val appHttpsOff = mutableSetOf<String>()
+        val appCosmeticOff = mutableSetOf<String>()
         val failing = mutableSetOf<String>()
         val shared = mutableSetOf<String>()
         var eligibility = """{"apps":{},"groups":[]}"""
@@ -104,8 +110,9 @@ internal class FilterMethodRepositoryFixture {
 
                 args[0] == "scope" -> "".also { filteringScope = if (args[1] == "all") FilteringScope.All else FilteringScope.Chosen }
 
-                line == "app list --json" -> apps.joinToString(",", "[", "]") { p ->
-                    val identity = AppIdentity.fromKey(p)
+                line == "app list --json" -> apps.mapNotNull { p ->
+                    runCatching { AppIdentity.fromKey(p) }.getOrNull()?.let { p to it }
+                }.joinToString(",", "[", "]") { (p, identity) ->
                     val profile = identity.profileSerial?.let { ""","profile_serial":$it""" }.orEmpty()
                     val isShared = p in shared
                     val unavailable = if (isShared) ""","unavailable_reason":"shared_uid"""" else ""
@@ -118,12 +125,16 @@ internal class FilterMethodRepositoryFixture {
                     }
                     val reason = if (mode == "hosts") "\"url_filtering_off\"" else "null"
                     val level = """{"level":"$mode","reason":$reason}"""
-                    """{"package":"${identity.packageName}"$profile,"effective":{"http":$level,"https":$level},"paused_until":null$unavailable}"""
+                    val httpsFlag = if (p in appHttpsOff) ""","https_enabled":false""" else ""
+                    val cosmeticFlag = if (p in appCosmeticOff) ""","cosmetic_enabled":false""" else ""
+                    """{"package":"${identity.packageName}"$profile,"effective":{"http":$level,"https":$level},"paused_until":null$unavailable$httpsFlag$cosmeticFlag}"""
                 }
 
                 line == "lists --json" -> lists.entries.joinToString(",", "[", "]") { (url, on) -> """{"url":"$url","enabled":$on}""" }
 
                 line == "allow list --json" -> trusted.joinToString(",", "[", "]") { "\"$it\"" }
+
+                line == "https-exclusion list --json" -> httpsExclusions.joinToString(",", "[", "]") { "\"$it\"" }
 
                 line == "rules get" -> rules
 
@@ -143,9 +154,25 @@ internal class FilterMethodRepositoryFixture {
 
                 args.take(2) == listOf("app", "remove") -> "".also { apps.remove(args[2]) }
 
+                args.take(2) == listOf("app", "https") -> "".also {
+                    if (args[3] == "off") appHttpsOff += args[2] else appHttpsOff -= args[2]
+                }
+
+                args.take(2) == listOf("app", "cosmetic") -> "".also {
+                    if (args[3] == "off") appCosmeticOff += args[2] else appCosmeticOff -= args[2]
+                }
+
                 args.take(2) == listOf("allow", "add") -> "".also { if (args[2] !in trusted) trusted += args[2] }
 
                 args.take(2) == listOf("allow", "remove") -> "".also { trusted.remove(args[2]) }
+
+                args.take(2) == listOf("https-exclusion", "add") -> "".also {
+                    val opposite = if (args[2].startsWith('!')) args[2].substring(1) else "!${args[2]}"
+                    httpsExclusions.remove(opposite)
+                    if (args[2] !in httpsExclusions) httpsExclusions += args[2]
+                }
+
+                args.take(2) == listOf("https-exclusion", "remove") -> "".also { httpsExclusions.remove(args[2]) }
 
                 args.take(2) == listOf("list", "add") -> "".also { lists[args[2]] = true }
 
@@ -165,7 +192,20 @@ internal class FilterMethodRepositoryFixture {
             require(UUID.fromString(token).toString() == token)
             val saved = snapshot
             if (action == "begin") {
-                if (saved?.token != token) snapshot = Snapshot(token, lists.toMap(), rules, trusted.toList(), urlFiltering, filteringScope, excluded)
+                if (saved?.token != token) {
+                    snapshot = Snapshot(
+                        token,
+                        lists.toMap(),
+                        rules,
+                        trusted.toList(),
+                        httpsExclusions.toList(),
+                        appHttpsOff.toSet(),
+                        appCosmeticOff.toSet(),
+                        urlFiltering,
+                        filteringScope,
+                        excluded,
+                    )
+                }
                 return ""
             }
             if (saved == null) return ""
@@ -179,6 +219,12 @@ internal class FilterMethodRepositoryFixture {
                 rules = saved.rules
                 trusted.clear()
                 trusted.addAll(saved.trusted)
+                httpsExclusions.clear()
+                httpsExclusions.addAll(saved.httpsExclusions)
+                appHttpsOff.clear()
+                appHttpsOff.addAll(saved.appHttpsOff)
+                appCosmeticOff.clear()
+                appCosmeticOff.addAll(saved.appCosmeticOff)
             } else {
                 check(action == "finish")
             }

@@ -61,4 +61,10 @@
     <string name="feature_appdetail_counts_unavailable">Zahl der Blockierungen nicht verfügbar</string>
     <string name="feature_appdetail_pinned_checking">Wird geprüft …</string>
     <string name="feature_appdetail_pinned_unavailable">Domains konnten nicht gelesen werden</string>
+    <string name="feature_appdetail_filtering_options">Filteroptionen</string>
+    <string name="feature_appdetail_https_filtering">HTTPS-Filterung</string>
+    <string name="feature_appdetail_https_filtering_text">Geeigneten HTTPS-Datenverkehr zur URL-Filterung entschlüsseln</string>
+    <string name="feature_appdetail_cosmetic">Seitenelemente ausblenden</string>
+    <string name="feature_appdetail_cosmetic_text">Kosmetische Regeln und Scriptlets auf entschlüsselten Seiten anwenden</string>
+    <string name="feature_appdetail_level_app_https_off">HTTPS-Filterung ist für diese App deaktiviert. Es werden nur ganze Domains blockiert.</string>
 </resources>

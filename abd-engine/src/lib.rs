@@ -20,6 +20,7 @@
 //! says how.
 
 pub mod allow;
+pub mod app_policy;
 pub mod apps;
 pub mod ca;
 pub mod catalog;

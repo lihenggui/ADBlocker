@@ -143,6 +143,8 @@ private class AppDto(
     @SerialName("paused_until") val pausedUntil: Long? = null,
     val effective: EffectiveDto,
     @SerialName("unavailable_reason") val unavailableReason: String? = null,
+    @SerialName("https_enabled") val httpsEnabled: Boolean? = null,
+    @SerialName("cosmetic_enabled") val cosmeticEnabled: Boolean? = null,
 )
 
 @Serializable
@@ -168,9 +170,12 @@ fun parseApps(text: String): List<FilteredApp> = reading("apps") {
             httpLevel = http.level.toFilterLevel().takeIf { unavailable == null },
             level = level,
             unavailableReason = unavailable,
+            httpsEnabled = it.httpsEnabled ?: true,
+            cosmeticEnabled = it.cosmeticEnabled ?: true,
             levelReason = when {
                 level == null || level == FilterLevel.Full -> null
                 https.reason == "url_filtering_off" -> LevelReason.UrlFilteringOff
+                https.reason == "app_https_off" -> LevelReason.AppHttpsOff
                 https.reason == "ca_not_installed" -> LevelReason.CaNotInstalled
                 https.reason == "exclusions_pending" -> LevelReason.ExclusionsPending
                 https.reason == "profile_trust_unavailable" -> LevelReason.ProfileTrustUnavailable

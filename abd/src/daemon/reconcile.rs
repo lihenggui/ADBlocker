@@ -366,10 +366,14 @@ fn publish(
         ..
     } = selection;
     // Prepare the trust mounts even for paused personal apps so HTTPS
-    // inspection can resume when the pause ends.
+    // inspection can resume when the pause ends, omitting apps whose
+    // per-app HTTPS inspection is disabled.
+    let app_policies = ctx.selection.app_policies.read().unwrap().clone();
     let mount_apps: BTreeMap<u32, String> = apps
         .iter()
-        .filter(|(uid, _)| settings.url_filtering && **uid < PER_USER_RANGE)
+        .filter(|(uid, package)| {
+            settings.url_filtering && **uid < PER_USER_RANGE && app_policies.https_enabled(package)
+        })
         .map(|(uid, package)| (*uid, package.clone()))
         .collect();
 

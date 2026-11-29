@@ -132,6 +132,24 @@ class AppDetailViewModel @AssistedInject constructor(
         if (!filtered || apps.app(target)?.canEnableFiltering == true) apps.setFiltered(target, filtered)
     }
 
+    fun setHttpsEnabled(enabled: Boolean) {
+        state.update { current ->
+            val entry = current.entry ?: return@update current
+            val filter = entry.filter ?: return@update current
+            current.copy(entry = entry.copy(filter = filter.copy(httpsEnabled = enabled)))
+        }
+        act { apps.setAppHttps(target(), enabled) }
+    }
+
+    fun setCosmeticEnabled(enabled: Boolean) {
+        state.update { current ->
+            val entry = current.entry ?: return@update current
+            val filter = entry.filter ?: return@update current
+            current.copy(entry = entry.copy(filter = filter.copy(cosmeticEnabled = enabled)))
+        }
+        act { apps.setAppCosmetic(target(), enabled) }
+    }
+
     fun pause() = act {
         val target = target()
         apps.pause(target, APP_PAUSE_MINUTES)
