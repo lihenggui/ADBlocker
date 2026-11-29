@@ -195,4 +195,19 @@
     <string name="feature_settings_userscripts_remove">Hapus userscript</string>
     <string name="feature_settings_userscripts_imported">Userscript diimpor</string>
     <string name="feature_settings_userscripts_removed">Userscript dihapus</string>
+    <string name="feature_settings_proxy_title">Proksi keluar</string>
+    <string name="feature_settings_proxy_summary">Teruskan lalu lintas VPN terfilter melalui proksi SOCKS5 atau HTTP CONNECT. Alamat lokal selalu melewati proksi.</string>
+    <string name="feature_settings_proxy_mode_off">Mati</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Host proksi</string>
+    <string name="feature_settings_proxy_port_label">Port</string>
+    <string name="feature_settings_proxy_advanced_label">Autentikasi &amp; pintas</string>
+    <string name="feature_settings_proxy_username_label">Nama pengguna (opsional)</string>
+    <string name="feature_settings_proxy_password_label">Kata sandi (opsional)</string>
+    <string name="feature_settings_proxy_password_saved">Tersimpan (kosongkan untuk tetap)</string>
+    <string name="feature_settings_proxy_clear_password">Hapus</string>
+    <string name="feature_settings_proxy_bypass_label">Pintas IP atau CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">Izinkan cadangan UDP langsung</string>
+    <string name="feature_settings_proxy_saved">Proksi keluar disimpan</string>
 </resources>

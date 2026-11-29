@@ -18,7 +18,8 @@ use std::net::SocketAddr;
 
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::wire::{
-    IpAddress, IpProtocol, Ipv4Packet, Ipv4Repr, Ipv6Packet, Ipv6Repr, UdpPacket, UdpRepr,
+    Icmpv4Packet, Icmpv6Packet, IpAddress, IpProtocol, Ipv4Packet, Ipv4Repr, Ipv6Packet, Ipv6Repr,
+    UdpPacket, UdpRepr,
 };
 
 /// A datagram, with the app's end and the other.
@@ -95,6 +96,61 @@ pub fn packet(from: SocketAddr, to: SocketAddr, payload: &[u8], mtu: usize) -> O
             (bytes.len() <= mtu).then_some(())?;
             ip.emit(&mut Ipv6Packet::new_unchecked(&mut bytes[..]));
             emit(&mut bytes[ip.buffer_len()..]);
+            Some(bytes)
+        }
+        _ => None,
+    }
+}
+
+/// Quote the invoking packet as received, including IPv4 options if present.
+pub(crate) fn port_unreachable(original: &[u8], mtu: usize) -> Option<Vec<u8>> {
+    const ICMP_HEADER: usize = 8;
+    match original.first()? >> 4 {
+        4 => {
+            let ip = Ipv4Packet::new_checked(original).ok()?;
+            let quote = original.get(..usize::from(ip.header_len()) + 8)?;
+            let outer = Ipv4Repr {
+                src_addr: ip.dst_addr(),
+                dst_addr: ip.src_addr(),
+                next_header: IpProtocol::Icmp,
+                payload_len: ICMP_HEADER + quote.len(),
+                hop_limit: 64,
+            };
+            let header = outer.buffer_len();
+            let len = header + outer.payload_len;
+            (len <= mtu).then_some(())?;
+            let mut bytes = vec![0; len];
+            outer.emit(
+                &mut Ipv4Packet::new_unchecked(&mut bytes),
+                &ChecksumCapabilities::default(),
+            );
+            let icmp = &mut bytes[header..];
+            icmp[..2].copy_from_slice(&[3, 3]);
+            icmp[ICMP_HEADER..].copy_from_slice(quote);
+            Icmpv4Packet::new_unchecked(icmp).fill_checksum();
+            Some(bytes)
+        }
+        6 => {
+            let ip = Ipv6Packet::new_checked(original).ok()?;
+            let mut outer = Ipv6Repr {
+                src_addr: ip.dst_addr(),
+                dst_addr: ip.src_addr(),
+                next_header: IpProtocol::Icmpv6,
+                payload_len: 0,
+                hop_limit: 64,
+            };
+            let header = outer.buffer_len();
+            // An ICMPv6 error must fit in the IPv6 minimum MTU.
+            let max_quote = mtu.min(1280).checked_sub(header + ICMP_HEADER)?;
+            let quote = original.get(..original.len().min(max_quote))?;
+            (quote.len() >= header + 8).then_some(())?;
+            outer.payload_len = ICMP_HEADER + quote.len();
+            let mut bytes = vec![0; header + outer.payload_len];
+            outer.emit(&mut Ipv6Packet::new_unchecked(&mut bytes));
+            let icmp = &mut bytes[header..];
+            icmp[..2].copy_from_slice(&[1, 4]);
+            icmp[ICMP_HEADER..].copy_from_slice(quote);
+            Icmpv6Packet::new_unchecked(icmp).fill_checksum(&outer.src_addr, &outer.dst_addr);
             Some(bytes)
         }
         _ => None,

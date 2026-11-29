@@ -199,4 +199,19 @@
     <string name="feature_settings_userscripts_remove">Eliminar userscript</string>
     <string name="feature_settings_userscripts_imported">Userscript importado</string>
     <string name="feature_settings_userscripts_removed">Userscript eliminado</string>
+    <string name="feature_settings_proxy_title">Proxy saliente</string>
+    <string name="feature_settings_proxy_summary">Encadena el tráfico VPN filtrado a un proxy SOCKS5 o HTTP CONNECT. Las direcciones locales siempre omiten el proxy.</string>
+    <string name="feature_settings_proxy_mode_off">Desactivado</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Servidor proxy</string>
+    <string name="feature_settings_proxy_port_label">Puerto</string>
+    <string name="feature_settings_proxy_advanced_label">Autenticación y omisión</string>
+    <string name="feature_settings_proxy_username_label">Usuario (opcional)</string>
+    <string name="feature_settings_proxy_password_label">Contraseña (opcional)</string>
+    <string name="feature_settings_proxy_password_saved">Guardada (dejar vacío para mantener)</string>
+    <string name="feature_settings_proxy_clear_password">Borrar</string>
+    <string name="feature_settings_proxy_bypass_label">Omitir IP o CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">Permitir respaldo UDP directo</string>
+    <string name="feature_settings_proxy_saved">Proxy saliente guardado</string>
 </resources>

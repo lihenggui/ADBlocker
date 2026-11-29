@@ -49,6 +49,7 @@ import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.AdaptiveSheet
 import li.mercury.adblocker.core.ui.ConnectedChoice
@@ -69,7 +70,13 @@ private val DNS_PRESETS = listOf(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ColumnScope.DnsSettingsSection(config: ReadState<DnsConfig>, busy: Boolean, onOpen: () -> Unit) {
+internal fun ColumnScope.DnsSettingsSection(
+    config: ReadState<DnsConfig>,
+    busy: Boolean,
+    onOpen: () -> Unit,
+    proxyConfig: ReadState<ProxyConfig>? = null,
+    onOpenProxy: () -> Unit = {},
+) {
     val ready = config is ReadState.Available
     val summary = when (config) {
         ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
@@ -82,21 +89,32 @@ internal fun ColumnScope.DnsSettingsSection(config: ReadState<DnsConfig>, busy: 
             DnsMode.Doh -> config.value.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
         }
     }
+    val count = if (proxyConfig != null) 2 else 1
     SectionHeader(stringResource(R.string.feature_settings_dns_section))
-    SegmentedGroup(1) {
-        SegmentedItem(
-            index = 0,
-            count = 1,
-            headline = stringResource(R.string.feature_settings_dns_title),
-            supporting = { Text(summary) },
-            leading = { Icon(AdbIcons.Dns, contentDescription = null, Modifier.size(20.dp)) },
-            trailing = if (ready) {
-                { Icon(AdbIcons.ChevronRight, contentDescription = null) }
-            } else {
-                null
-            },
-            onClick = onOpen.takeIf { ready && !busy },
-        )
+    SegmentedGroup(count) { index ->
+        when (index) {
+            0 -> SegmentedItem(
+                index = 0,
+                count = count,
+                headline = stringResource(R.string.feature_settings_dns_title),
+                supporting = { Text(summary) },
+                leading = { Icon(AdbIcons.Dns, contentDescription = null, Modifier.size(20.dp)) },
+                trailing = if (ready) {
+                    { Icon(AdbIcons.ChevronRight, contentDescription = null) }
+                } else {
+                    null
+                },
+                onClick = onOpen.takeIf { ready && !busy },
+            )
+
+            else -> ProxySettingsItem(
+                index = 1,
+                count = count,
+                config = proxyConfig ?: ReadState.Pending,
+                busy = busy,
+                onOpen = onOpenProxy,
+            )
+        }
     }
 }
 
@@ -125,7 +143,7 @@ internal fun DnsSheet(
                 onSelect = { mode = it },
                 label = { stringResource(dnsModeLabel(it)) },
             )
-            Reveal(mode != DnsMode.System) {
+            Reveal(visible = mode != DnsMode.System) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     DnsPresetsRow { preset ->
                         mode = preset.mode

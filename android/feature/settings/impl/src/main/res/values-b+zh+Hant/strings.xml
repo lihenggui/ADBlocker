@@ -195,4 +195,19 @@
     <string name="feature_settings_userscripts_remove">移除使用者指令碼</string>
     <string name="feature_settings_userscripts_imported">使用者指令碼已匯入</string>
     <string name="feature_settings_userscripts_removed">使用者指令碼已移除</string>
+    <string name="feature_settings_proxy_title">出站代理</string>
+    <string name="feature_settings_proxy_summary">將 VPN 過濾後的流量串接轉發至上游 SOCKS5 或 HTTP CONNECT 代理。本機與區域網路位址一律直連略過。</string>
+    <string name="feature_settings_proxy_mode_off">關閉</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">代理主機</string>
+    <string name="feature_settings_proxy_port_label">連接埠</string>
+    <string name="feature_settings_proxy_advanced_label">驗證與略過規則</string>
+    <string name="feature_settings_proxy_username_label">使用者名稱（選填）</string>
+    <string name="feature_settings_proxy_password_label">密碼（選填）</string>
+    <string name="feature_settings_proxy_password_saved">已儲存（留空則維持不變）</string>
+    <string name="feature_settings_proxy_clear_password">清除</string>
+    <string name="feature_settings_proxy_bypass_label">略過 IP 或 CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">允許 UDP 回退直連</string>
+    <string name="feature_settings_proxy_saved">出站代理設定已儲存</string>
 </resources>

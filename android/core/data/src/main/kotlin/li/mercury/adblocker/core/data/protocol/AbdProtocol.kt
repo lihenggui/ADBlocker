@@ -568,3 +568,31 @@ fun parseUserscripts(text: String): List<li.mercury.adblocker.core.model.Userscr
 fun parseUserscript(text: String): li.mercury.adblocker.core.model.UserscriptSummary = reading("userscript") {
     json.decodeFromString<UserscriptDto>(text).toSummary()
 }
+
+@Serializable
+private class ProxyConfigDto(
+    val mode: String = "off",
+    val host: String? = null,
+    val port: Int = 0,
+    val username: String? = null,
+    @SerialName("has_password") val hasPassword: Boolean = false,
+    val bypass: List<String> = emptyList(),
+    @SerialName("udp_direct_fallback") val udpDirectFallback: Boolean = false,
+)
+
+fun parseProxyConfig(text: String): li.mercury.adblocker.core.model.ProxyConfig = reading("proxy config") {
+    val dto = json.decodeFromString<ProxyConfigDto>(text)
+    li.mercury.adblocker.core.model.ProxyConfig(
+        mode = when (dto.mode) {
+            "socks5" -> li.mercury.adblocker.core.model.ProxyMode.Socks5
+            "http" -> li.mercury.adblocker.core.model.ProxyMode.Http
+            else -> li.mercury.adblocker.core.model.ProxyMode.Off
+        },
+        host = dto.host,
+        port = dto.port,
+        username = dto.username,
+        hasPassword = dto.hasPassword,
+        bypass = dto.bypass,
+        udpDirectFallback = dto.udpDirectFallback,
+    )
+}
