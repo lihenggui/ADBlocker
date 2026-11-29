@@ -28,6 +28,7 @@ pub const MAX_SIZE: usize = 4096;
 pub const URL_FILTERING: &str = "url-filtering";
 pub const COSMETIC: &str = "cosmetic";
 pub const SCOPE: &str = "scope";
+pub const ACTIVITY_BUFFER: &str = "activity-buffer";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -44,6 +45,8 @@ pub struct Settings {
     pub scope: Scope,
     /// Whether cosmetic rules can modify decrypted pages (`cosmetic.rs`).
     pub cosmetic: bool,
+    /// Whether recent watch events are buffered in memory while nobody watches.
+    pub activity_buffer: bool,
 }
 
 impl Settings {
@@ -57,6 +60,7 @@ impl Settings {
         url_filtering: true,
         scope: Scope::Chosen,
         cosmetic: true,
+        activity_buffer: false,
     };
 
     /// What the file says, and `unsaid` for what it does not: the program
@@ -72,6 +76,7 @@ impl Settings {
                 (Some(SCOPE), Some("all")) => settings.scope = Scope::All,
                 (Some(SCOPE), Some(_)) => settings.scope = Scope::Chosen,
                 (Some(COSMETIC), Some(value)) => settings.cosmetic = value == "on",
+                (Some(ACTIVITY_BUFFER), Some(value)) => settings.activity_buffer = value == "on",
                 _ => {}
             }
         }
@@ -101,6 +106,7 @@ mod tests {
         url_filtering: true,
         scope: Scope::Chosen,
         cosmetic: true,
+        activity_buffer: false,
     };
     const OFF: Settings = Settings {
         url_filtering: false,

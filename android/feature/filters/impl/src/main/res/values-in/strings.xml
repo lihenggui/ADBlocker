@@ -161,4 +161,7 @@
     <string name="feature_filters_remove_https_exclusion">Hapus %1$s dari pengecualian HTTPS</string>
     <string name="feature_filters_https_excluded">Pengecualian HTTPS diperbarui untuk %1$s</string>
     <string name="feature_filters_https_exclusions_unavailable">Pengecualian HTTPS tidak tersedia pada versi layanan penyaringan ini.</string>
+    <string name="feature_filters_app_label">Paket aplikasi (opsional)</string>
+    <string name="feature_filters_import_local_list">Impor file</string>
+    <string name="feature_filters_local_list_imported">Daftar filter lokal diimpor</string>
 </resources>

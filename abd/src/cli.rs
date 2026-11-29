@@ -59,6 +59,7 @@ usage: abd <command>, as root
   resume
   url-filtering on|off                filter URLs for all filtered apps where available
   cosmetic on|off                     hide on decrypted pages what the lists name, changing the pages
+  activity-buffer on|off              keep a bounded in-memory ring buffer of recent activity
   allow add|remove <host>             trust a host: never decrypted, never blocked
   allow list [--json]
   https-exclusion add|remove <host>   skip HTTPS decryption for a host (prefix with ! to force decryption)
@@ -66,6 +67,7 @@ usage: abd <command>, as root
   lists [--json]                      the filter lists
   list configure                    read subscription choices from standard input
   list add|remove|enable|disable <url>
+  list import <name> [--json]         import a local filter list from standard input
   update [--json]                     download the filter lists
   update [--json] --list <url>         download one enabled list or refresh a parked previous copy
   rules get                           print your own rules
@@ -78,6 +80,7 @@ usage: abd <command>, as root
   pinned [--json [<app>]]             the hosts apps would not let us read
   pinned forget <app> [<host>]        have them read again
   watch [--json] [--app <app>]        what happens, as it happens, until standard input ends
+  watch clear                         discard events held in the in-memory activity buffer
   reload                              have the daemon read everything again
   handoff begin|rollback|finish <uuid>  manage a checkpoint for a switch to root
   backup export                       print a portable JSON backup of settings and rules
@@ -275,6 +278,9 @@ fn update(paths: &Paths, args: &[&str]) -> Result<()> {
 }
 
 fn watch(paths: &Paths, args: &[&str]) -> Result<()> {
+    if args == ["clear"] {
+        return live::clear_buffer(&paths.watch(), lifecycle::daemon(paths).is_some());
+    }
     let app = abd_engine::cli::parse_watch_args(args, |name| {
         abd_engine::apps::Identity::parse(name).is_some()
     })?;

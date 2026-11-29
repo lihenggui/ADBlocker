@@ -16,6 +16,12 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +31,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.fixedAbdClient
@@ -33,6 +42,7 @@ import li.mercury.adblocker.core.data.transport.RootTransport
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.UpdateEvent
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
@@ -54,6 +64,9 @@ interface ListsRepository {
 
     /** Subscribes to [url] or enables it again. It is downloaded at the next update. */
     suspend fun add(url: String)
+
+    /** Imports a local filter list file chosen by the user, returning its `local://` URL. */
+    suspend fun importLocal(uri: Uri): String = ""
 
     suspend fun remove(url: String)
 
@@ -80,9 +93,18 @@ internal class AbdListsRepository(
     private val root: AbdClient,
     private val changes: DataChanges,
     private val userData: UserDataRepository,
+    private val context: Context? = null,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ListsRepository {
     @Inject
-    constructor(abd: AbdClient, root: RootTransport, changes: DataChanges, userData: UserDataRepository) : this(abd, root.fixedAbdClient(), changes, userData)
+    constructor(
+        @ApplicationContext context: Context,
+        abd: AbdClient,
+        root: RootTransport,
+        changes: DataChanges,
+        userData: UserDataRepository,
+        @Dispatcher(IO) ioDispatcher: CoroutineDispatcher,
+    ) : this(abd, root.fixedAbdClient(), changes, userData, context, ioDispatcher)
 
     private val lock = Mutex()
     private val running = MutableStateFlow(false)
@@ -96,6 +118,17 @@ internal class AbdListsRepository(
     override suspend fun configure(choices: Map<String, Boolean>) = changes.changing { abd.configureLists(choices) }
 
     override suspend fun add(url: String) = changes.changing { abd.addList(url) }
+
+    override suspend fun importLocal(uri: Uri): String {
+        val ctx = context ?: throw IOException("context unavailable")
+        val (name, body) = withContext(ioDispatcher) {
+            val display = queryDisplayName(ctx, uri) ?: "local-list"
+            val input = ctx.contentResolver.openInputStream(uri) ?: throw IOException("cannot read the file")
+            val text = input.use { readLimited(it, MAX_RULES_BYTES) }.decodeToString()
+            display to text
+        }
+        return changes.changing { abd.importLocalList(name, body) }
+    }
 
     override suspend fun remove(url: String) = changes.changing { abd.removeList(url) }
 
@@ -128,3 +161,9 @@ internal class AbdListsRepository(
         }
     }
 }
+
+private fun queryDisplayName(context: Context, uri: Uri): String? = context.contentResolver
+    .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    ?.use { cursor ->
+        if (cursor.moveToFirst()) cursor.getString(0)?.takeIf { it.isNotBlank() } else null
+    }

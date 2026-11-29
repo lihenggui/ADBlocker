@@ -24,10 +24,11 @@
 //! that falls behind loses events and is told how many; a connection never
 //! waits for it.
 
+use std::collections::VecDeque;
 use std::io::{self, BufRead as _, Read as _, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -43,6 +44,8 @@ use crate::protocol_types::{Dropped, Event, Reason, Seen};
 pub const MAX_WATCHERS: usize = 2;
 /// The events a watcher may fall behind by before it loses some.
 pub const QUEUE: usize = 256;
+/// Maximum recent events held strictly in memory when the rolling buffer is enabled.
+pub const BUFFER_CAPACITY: usize = 1000;
 /// What is told of an address or a page at most: an address can be as
 /// long as the app likes.
 const MAX_URL: usize = 2048;
@@ -69,8 +72,14 @@ struct Watcher {
 pub struct Hub {
     /// How many watch: what a connection looks at, without a lock.
     watching: AtomicUsize,
+    /// Opt-in rolling memory buffer, off by default and never written to disk.
+    buffer_enabled: AtomicBool,
+    /// Bumped on every clear or disable to invalidate in-flight backlog replays.
+    buffer_epoch: AtomicU64,
     watchers: Mutex<Vec<Watcher>>,
+    buffer: Mutex<VecDeque<Arc<Event>>>,
     capacity: usize,
+    buffer_capacity: usize,
     ids: AtomicU64,
     /// Milliseconds since the epoch.
     clock: fn() -> u64,
@@ -80,6 +89,8 @@ pub struct Hub {
 pub struct Joined {
     hub: Arc<Hub>,
     id: u64,
+    backlog_epoch: u64,
+    backlog: VecDeque<Arc<Event>>,
     events: mpsc::Receiver<Arc<Event>>,
     dropped: Arc<AtomicU64>,
 }
@@ -105,11 +116,41 @@ impl Hub {
     pub fn with(capacity: usize, clock: fn() -> u64) -> Arc<Self> {
         Arc::new(Self {
             watching: AtomicUsize::new(0),
+            buffer_enabled: AtomicBool::new(false),
+            buffer_epoch: AtomicU64::new(0),
             watchers: Mutex::default(),
+            buffer: Mutex::default(),
             capacity,
+            buffer_capacity: BUFFER_CAPACITY,
             ids: AtomicU64::new(0),
             clock,
         })
+    }
+
+    /// Enables or disables the in-memory rolling buffer. Disabling clears
+    /// buffered events immediately and invalidates any in-progress replay.
+    pub fn set_buffer_enabled(&self, enabled: bool) {
+        if enabled {
+            self.buffer_enabled.store(true, Ordering::Release);
+        } else {
+            let mut buf = self.buffer.lock().unwrap();
+            self.buffer_enabled.store(false, Ordering::Release);
+            self.buffer_epoch.fetch_add(1, Ordering::Release);
+            buf.clear();
+        }
+    }
+
+    pub fn buffer_enabled(&self) -> bool {
+        self.buffer_enabled.load(Ordering::Acquire)
+    }
+
+    /// Discards all events currently held in the in-memory rolling buffer
+    /// and invalidates any pending backlog replay under the buffer lock so a
+    /// joining watcher can never pair stale entries with the new epoch.
+    pub fn clear_buffer(&self) {
+        let mut buf = self.buffer.lock().unwrap();
+        self.buffer_epoch.fetch_add(1, Ordering::Release);
+        buf.clear();
     }
 
     /// A request in a decrypted connection, blocked or let through.
@@ -171,10 +212,12 @@ impl Hub {
         });
     }
 
-    /// Gives the event `make` makes to every watcher of `app`; made only
-    /// if there is one.
+    /// Gives the event `make` makes to every watcher of `app` and (when
+    /// opted in) to the bounded in-memory rolling buffer. Lock order is
+    /// always `watchers` then `buffer` to keep `join` replay linearizable.
     fn send(&self, app: &str, make: impl FnOnce(u64) -> Event) {
-        if self.watching.load(Relaxed) == 0 {
+        let buffering = self.buffer_enabled.load(Relaxed);
+        if self.watching.load(Relaxed) == 0 && !buffering {
             return;
         }
         let watchers = self.watchers.lock().unwrap();
@@ -192,10 +235,23 @@ impl Hub {
                 w.dropped.fetch_add(1, Relaxed);
             }
         }
+        if self.buffer_enabled.load(Relaxed) {
+            let event = event.unwrap_or_else(|| {
+                let make = make.take().expect("made once");
+                Arc::new(make((self.clock)()))
+            });
+            let mut buf = self.buffer.lock().unwrap();
+            if self.buffer_enabled.load(Relaxed) {
+                if buf.len() >= self.buffer_capacity {
+                    buf.pop_front();
+                }
+                buf.push_back(event);
+            }
+        }
     }
 
     /// A new watcher, of `app`'s connections or of all; none if there are
-    /// [`MAX_WATCHERS`] already.
+    /// [`MAX_WATCHERS`] already. Replays any buffered matching events first.
     pub fn join(self: &Arc<Self>, app: Option<String>) -> Option<Joined> {
         let mut watchers = self.watchers.lock().unwrap();
         if watchers.len() >= MAX_WATCHERS {
@@ -204,6 +260,20 @@ impl Hub {
         let (queue, events) = mpsc::channel(self.capacity);
         let dropped = Arc::new(AtomicU64::new(0));
         let id = self.ids.fetch_add(1, Relaxed);
+        let (backlog_epoch, backlog) = {
+            let buf = self.buffer.lock().unwrap();
+            let epoch = self.buffer_epoch.load(Ordering::Acquire);
+            if self.buffer_enabled.load(Ordering::Acquire) {
+                let items = buf
+                    .iter()
+                    .filter(|e| app.as_deref().is_none_or(|a| a == e.app))
+                    .cloned()
+                    .collect();
+                (epoch, items)
+            } else {
+                (epoch, VecDeque::new())
+            }
+        };
         watchers.push(Watcher {
             id,
             app,
@@ -214,6 +284,8 @@ impl Hub {
         Some(Joined {
             hub: self.clone(),
             id,
+            backlog_epoch,
+            backlog,
             events,
             dropped,
         })
@@ -230,6 +302,26 @@ fn line(batch: &mut Vec<u8>, value: &impl Serialize) {
 /// fails or takes longer than [`WRITE_TIME`].
 pub async fn feed(joined: &mut Joined, out: &mut (impl AsyncWrite + Unpin)) -> io::Result<()> {
     let mut batch = Vec::new();
+    while !joined.backlog.is_empty() {
+        if joined.hub.buffer_epoch.load(Ordering::Acquire) != joined.backlog_epoch {
+            joined.backlog.clear();
+            break;
+        }
+        batch.clear();
+        for _ in 0..BATCH {
+            match joined.backlog.pop_front() {
+                Some(event) => line(&mut batch, &*event),
+                None => break,
+            }
+        }
+        if joined.hub.buffer_epoch.load(Ordering::Acquire) != joined.backlog_epoch {
+            joined.backlog.clear();
+            break;
+        }
+        tokio::time::timeout(WRITE_TIME, out.write_all(&batch))
+            .await
+            .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+    }
     while let Some(event) = joined.events.recv().await {
         batch.clear();
         line(&mut batch, &*event);
@@ -301,8 +393,14 @@ async fn serve(hub: Arc<Hub>, stream: UnixStream, owner: u32) {
     if !matches!(asked, Ok(Ok(n)) if n > 0) {
         return;
     }
-    let app = match hello.trim_end().split_once(' ') {
-        None if hello.trim_end() == "all" => None,
+    let trimmed = hello.trim_end();
+    if trimmed == "clear" {
+        hub.clear_buffer();
+        let _ = tokio::time::timeout(WRITE_TIME, write.write_all(b"ok\n")).await;
+        return;
+    }
+    let app = match trimmed.split_once(' ') {
+        None if trimmed == "all" => None,
         Some(("app", key)) if crate::apps::Identity::parse(key).is_some() => Some(key.to_owned()),
         _ => return,
     };
@@ -341,6 +439,28 @@ pub fn watch(path: &Path, app: Option<&str>, running: bool) -> Result<()> {
         std::process::exit(0);
     });
     copy_lines(&mut from, &mut io::stdout().lock())
+}
+
+/// Clears the running daemon's in-memory rolling buffer. Succeeds silently
+/// when no daemon is running since no buffer exists.
+pub fn clear_buffer(path: &Path, running: bool) -> Result<()> {
+    let mut stream = match std::os::unix::net::UnixStream::connect(path) {
+        Ok(stream) => stream,
+        Err(_) if !running => return Ok(()),
+        Err(e) => {
+            return Err(e)
+                .context("the daemon runs, but could not open what it tells this on: see its log");
+        }
+    };
+    stream.set_read_timeout(Some(HELLO_TIME))?;
+    stream.write_all(b"clear\n")?;
+    let mut from = io::BufReader::new(stream);
+    let mut answer = String::new();
+    from.by_ref().take(MAX_HELLO).read_line(&mut answer)?;
+    match answer.trim_end() {
+        "ok" => Ok(()),
+        _ => bail!("the daemon did not answer"),
+    }
 }
 
 /// Says what is watched on `stream`, and reads the answer.
@@ -554,5 +674,26 @@ mod tests {
         assert_eq!(said(false), "the daemon is not running");
         // Running, and not listening: not sent to start what runs.
         assert!(said(true).starts_with("the daemon runs"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn rolling_buffer_replays_matching_events_and_clears_when_disabled() {
+        let hub = Hub::with(8, || 42);
+        hub.set_buffer_enabled(true);
+        hub.passed("com.a", "a.example", Reason::Pinned);
+        hub.passed("com.b", "b.example", Reason::Pinned);
+        let mut watcher = hub.join(Some("com.b".to_owned())).unwrap();
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(1), feed(&mut watcher, &mut out)).await;
+        let got = lines(&out);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0]["host"], "b.example");
+        drop(watcher);
+
+        hub.set_buffer_enabled(false);
+        let mut after = hub.join(None).unwrap();
+        out.clear();
+        let _ = tokio::time::timeout(Duration::from_millis(50), feed(&mut after, &mut out)).await;
+        assert!(lines(&out).is_empty());
     }
 }

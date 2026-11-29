@@ -254,7 +254,7 @@ internal class DefaultFilterMethodRepository(
 
     private suspend fun configuration(client: AbdClient) = Configuration(
         apps = client.appSelections(),
-        lists = client.lists().associate { it.url to it.enabled },
+        lists = client.lists().filterNot { it.url.startsWith("local://") }.associate { it.url to it.enabled },
         rules = client.userRules(),
         trusted = client.allowList().toSet(),
         httpsExclusions = client.httpsExclusions().toSet(),
@@ -442,7 +442,7 @@ internal class DefaultFilterMethodRepository(
         val status = suspendRunCatching { from.status() }.getOrNull()
         return Carried(
             apps = apps,
-            lists = suspendRunCatching { from.lists() }.getOrNull(),
+            lists = suspendRunCatching { from.lists().filterNot { it.url.startsWith("local://") } }.getOrNull(),
             rules = suspendRunCatching { from.userRules() }.getOrNull(),
             trusted = suspendRunCatching { from.allowList() }.getOrNull(),
             httpsExclusions = suspendRunCatching { from.httpsExclusions().toSet() }.getOrNull(),
@@ -493,7 +493,7 @@ internal class DefaultFilterMethodRepository(
         if (lists == null) {
             written.failed += listsPart
         } else {
-            read(listsPart) { to.lists().associate { it.url to it.enabled } }?.let { had ->
+            read(listsPart) { to.lists().filterNot { it.url.startsWith("local://") }.associate { it.url to it.enabled } }?.let { had ->
                 val wanted = lists.map { it.url }.toSet()
                 had.keys.filterNot { it in wanted }.forEach { each(listsPart) { to.removeList(it) } }
                 for (list in lists) {

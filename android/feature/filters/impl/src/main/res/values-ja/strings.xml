@@ -161,4 +161,7 @@
     <string name="feature_filters_remove_https_exclusion">%1$s を HTTPS 除外から削除</string>
     <string name="feature_filters_https_excluded">%1$s の HTTPS 除外を更新しました</string>
     <string name="feature_filters_https_exclusions_unavailable">このバージョンのフィルタリングサービスでは HTTPS 除外を利用できません。</string>
+    <string name="feature_filters_app_label">アプリパッケージ（任意）</string>
+    <string name="feature_filters_import_local_list">ファイルをインポート</string>
+    <string name="feature_filters_local_list_imported">ローカルフィルターリストをインポートしました</string>
 </resources>

@@ -80,6 +80,7 @@ fun FiltersScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     MessageEffect(viewModel.pendingMessages, viewModel::onMessageShown)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::import) }
+    val localListImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importLocalList) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::export) }
     FiltersScreen(
         state = state,
@@ -89,6 +90,7 @@ fun FiltersScreen(
             setEnabled = viewModel::setEnabled,
             subscribeEntry = viewModel::subscribe,
             subscribeUrl = viewModel::subscribe,
+            importLocalList = { localListImporter.launch(arrayOf("text/plain", "*/*")) },
             remove = viewModel::remove,
             blockDomain = viewModel::blockDomain,
             trust = viewModel::trust,
@@ -113,13 +115,14 @@ internal data class FiltersActions(
     val setEnabled: (FilterList, Boolean) -> Unit,
     val subscribeEntry: (CatalogEntry) -> Unit,
     val subscribeUrl: (String) -> Unit,
+    val importLocalList: () -> Unit = {},
     val remove: (FilterList) -> Unit,
     val blockDomain: (String) -> Unit,
     val trust: (String) -> Unit,
     val untrust: (String) -> Unit,
     val addHttpsExclusion: (String) -> Unit = {},
     val removeHttpsExclusion: (String) -> Unit = {},
-    val checkUrl: (String, String, String) -> Unit,
+    val checkUrl: (String, String, String, String) -> Unit,
     val clearUrlCheck: () -> Unit,
     val import: () -> Unit,
     val export: () -> Unit,
@@ -236,6 +239,8 @@ private fun FiltersOverlay(overlay: Overlay?, state: FiltersUiState, actions: Fi
             confirm = stringResource(R.string.feature_filters_add),
             onConfirm = actions.subscribeUrl,
             onDismiss = onDismiss,
+            secondaryLabel = stringResource(R.string.feature_filters_import_local_list),
+            onSecondary = actions.importLocalList,
         )
 
         Overlay.BlockDomain -> TextInputSheet(

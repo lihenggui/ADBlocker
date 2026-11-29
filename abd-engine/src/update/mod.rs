@@ -226,8 +226,9 @@ where
     let urls: Vec<String> = {
         let _lock = files::lock(lists.sources)?;
         let configured = lists.kind.start_sources(lists.sources, lists.default)?;
-        let mut enabled = subscribed(&configured);
+        let mut enabled = subscribed(&configured).filter(|url| !crate::list_url::is_local(url));
         match lists.only {
+            Some(target) if crate::list_url::is_local(target) => Vec::new(),
             Some(target) => (enabled.any(|url| url == target)
                 || lists.parked_previous(target, &configured).is_some())
             .then(|| target.to_owned())

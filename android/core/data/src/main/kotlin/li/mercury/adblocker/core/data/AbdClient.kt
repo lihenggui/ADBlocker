@@ -132,6 +132,12 @@ interface AbdClient {
     /** Turns the hiding of the elements the lists name on decrypted pages on or off. */
     suspend fun setCosmetic(on: Boolean)
 
+    /** Enables or disables the bounded in-memory rolling activity buffer. */
+    suspend fun setActivityBuffer(on: Boolean) {}
+
+    /** Discards events held in the running engine's in-memory rolling activity buffer. */
+    suspend fun clearActivityBuffer() {}
+
     /** Filters [packageName]. How deeply follows the global URL filtering setting. */
     suspend fun addApp(packageName: String)
 
@@ -160,6 +166,9 @@ interface AbdClient {
     suspend fun importBackup(json: String): BackupImportSummary = BackupImportSummary(0, 0, 0)
 
     suspend fun addList(url: String)
+
+    /** Imports a local filter list from raw text, returning its `local://` identifier. */
+    suspend fun importLocalList(name: String, content: String): String = "local://$name"
 
     suspend fun configureLists(choices: Map<String, Boolean>)
 
@@ -292,6 +301,12 @@ internal class DefaultAbdClient @Inject constructor(
 
     override suspend fun setCosmetic(on: Boolean) = write("cosmetic", if (on) "on" else "off", label = "cosmetic")
 
+    override suspend fun setActivityBuffer(on: Boolean) = write("activity-buffer", if (on) "on" else "off", label = "activity-buffer")
+
+    override suspend fun clearActivityBuffer() {
+        abd("watch", "clear", label = "watch clear")
+    }
+
     override suspend fun pause(minutes: Int?) = write(*(listOf("pause") + (minutes?.let { listOf("--minutes", "$it") } ?: emptyList())).toTypedArray(), label = "pause")
 
     override suspend fun resume() = write("resume", label = "resume")
@@ -328,6 +343,10 @@ internal class DefaultAbdClient @Inject constructor(
     }
 
     override suspend fun addList(url: String) = write("list", "add", url, label = "list add")
+
+    override suspend fun importLocalList(name: String, content: String): String = writes.mutex.withLock {
+        abd("list", "import", name, label = "list import", input = content).trim()
+    }
 
     override suspend fun configureLists(choices: Map<String, Boolean>) {
         val selection = choices.entries.joinToString("\n") { (url, enabled) -> if (enabled) url else "#$url" }

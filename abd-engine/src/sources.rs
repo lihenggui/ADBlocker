@@ -27,8 +27,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::files;
 use crate::list_files::{MAX_LIST, check_budget, read_list};
-pub use crate::list_url::valid;
 use crate::list_url::{MOVED, base_file_name, copy_names, previous_address};
+pub use crate::list_url::{is_local, valid, valid_https, valid_local};
 use crate::malformed::Malformed;
 use crate::paths::Paths;
 
@@ -190,11 +190,79 @@ pub fn configure(paths: &Paths, selection: &str) -> Result<()> {
         }
     }
     for (url, enabled) in remaining {
+        if is_local(url) {
+            bail!(Malformed(format!(
+                "local list must be imported before subscribing: {url:?}"
+            )));
+        }
         append_source(&mut next, url, enabled);
     }
     validate_size(&next)?;
-    files::replace(&path, next.as_bytes())?;
-    prune_unsubscribed(&next, &paths.lists(), Some(&paths.list_info()), &lock)?;
+    let dir = paths.lists();
+    let local_moves = apply_local_moves(paths, &dir, &choices)?;
+    if let Err(err) = files::replace(&path, next.as_bytes()) {
+        for (from, to) in local_moves.into_iter().rev() {
+            let _ = std::fs::rename(to, from);
+        }
+        return Err(err.into());
+    }
+    prune_unsubscribed(&next, &dir, Some(&paths.list_info()), &lock)?;
+    Ok(())
+}
+
+/// Parks or restores local imported list files during bulk configuration so
+/// user-imported data is never evicted by pruning. Rolls back every move if
+/// any later budget check or filesystem operation fails.
+fn apply_local_moves(
+    paths: &Paths,
+    dir: &Path,
+    choices: &BTreeMap<&str, bool>,
+) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let mut moves = Vec::new();
+    let result = apply_local_moves_inner(paths, dir, choices, &mut moves);
+    if let Err(err) = result {
+        for (from, to) in moves.into_iter().rev() {
+            let _ = std::fs::rename(to, from);
+        }
+        return Err(err);
+    }
+    Ok(moves)
+}
+
+fn apply_local_moves_inner(
+    paths: &Paths,
+    dir: &Path,
+    choices: &BTreeMap<&str, bool>,
+    moves: &mut Vec<(PathBuf, PathBuf)>,
+) -> Result<()> {
+    let mut occupied = disabled_bytes(dir)?;
+    for (&url, &enabled) in choices {
+        if !is_local(url) {
+            continue;
+        }
+        if !enabled {
+            for active in copy_paths(dir, url, "txt") {
+                if active.is_file() {
+                    let size = active.metadata()?.len();
+                    if occupied.saturating_add(size) > MAX_DISABLED_BYTES {
+                        bail!("disabled lists exceed their size limit");
+                    }
+                    let disabled = active.with_extension("disabled");
+                    std::fs::rename(&active, &disabled)?;
+                    occupied = occupied.saturating_add(size);
+                    moves.push((active, disabled));
+                }
+            }
+        } else {
+            check_restore_budget(paths, url)?;
+            let disabled = copy_path(dir, url, "disabled");
+            if disabled.is_file() && !copy_path(dir, url, "txt").is_file() {
+                let active = disabled.with_extension("txt");
+                std::fs::rename(&disabled, &active)?;
+                moves.push((disabled, active));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -218,7 +286,7 @@ fn validate_size(selection: &str) -> Result<()> {
 /// Changes the source `url`. Returns whether the active files changed or
 /// were withdrawn. A disabled list can be restored without a download.
 pub fn edit(paths: &Paths, url: &str, change: Change) -> Result<bool> {
-    if !valid(url) {
+    if !valid(url) || (matches!(change, Change::Add) && is_local(url)) {
         bail!(Malformed(format!(
             "not an https address of a list: {url:?}"
         )));
@@ -291,6 +359,16 @@ fn withdraw(paths: &Paths, url: &str, selection: &str, keep_cached: bool) -> Res
     } else {
         0
     };
+    if keep_cached && is_local(url) {
+        // User-imported files cannot be re-downloaded; refuse disabling if they
+        // would overflow the disabled-list cache instead of deleting them.
+        let active_bytes: u64 = copy_paths(&dir, url, "txt")
+            .filter_map(|p| p.metadata().ok().map(|m| m.len()))
+            .sum();
+        if occupied.saturating_add(active_bytes) > MAX_DISABLED_BYTES {
+            bail!("disabled lists exceed their size limit");
+        }
+    }
     let mut parked = Vec::new();
     // Withdraw the active copy before recording the choice, but keep enough
     // information to restore the file if saving the choice fails.

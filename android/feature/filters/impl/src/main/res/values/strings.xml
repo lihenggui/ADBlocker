@@ -201,4 +201,7 @@
     <string name="feature_filters_remove_https_exclusion">Remove %1$s from HTTPS exclusions</string>
     <string name="feature_filters_https_excluded">Updated HTTPS exclusion for %1$s</string>
     <string name="feature_filters_https_exclusions_unavailable">HTTPS exclusions are unavailable with this version of the filtering service.</string>
+    <string name="feature_filters_app_label">App package (optional)</string>
+    <string name="feature_filters_import_local_list">Import file</string>
+    <string name="feature_filters_local_list_imported">Local filter list imported</string>
 </resources>

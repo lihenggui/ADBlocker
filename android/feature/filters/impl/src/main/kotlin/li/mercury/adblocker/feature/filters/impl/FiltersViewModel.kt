@@ -362,11 +362,20 @@ class FiltersViewModel @Inject constructor(
 
     fun removeHttpsExclusion(entry: String) = act { rules.removeHttpsExclusion(entry) }
 
-    fun checkUrl(url: String, page: String, kind: String) = act {
-        state.update { it.copy(urlCheck = rules.checkEnteredUrl(url, page, kind)) }
+    fun checkUrl(url: String, page: String, kind: String, app: String = "") = act {
+        state.update { it.copy(urlCheck = rules.checkEnteredUrl(url, page, kind, app)) }
     }
 
     fun clearUrlCheck() = state.update { it.copy(urlCheck = null) }
+
+    fun importLocalList(uri: Uri) = act {
+        try {
+            listsRepository.importLocal(uri)
+            messages.show(UiMessage(R.string.feature_filters_local_list_imported))
+        } catch (_: RulesTooLargeException) {
+            messages.show(UiMessage(R.string.feature_filters_import_too_large))
+        }
+    }
 
     /** Adds the rules in a file the user picked to their own. */
     fun import(uri: Uri) = act {

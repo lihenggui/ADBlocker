@@ -177,4 +177,7 @@
     <string name="feature_filters_remove_https_exclusion">Quitar %1$s de exclusiones HTTPS</string>
     <string name="feature_filters_https_excluded">Exclusión HTTPS actualizada para %1$s</string>
     <string name="feature_filters_https_exclusions_unavailable">Las exclusiones HTTPS no están disponibles en esta versión del servicio de filtrado.</string>
+    <string name="feature_filters_app_label">Paquete de aplicación (opcional)</string>
+    <string name="feature_filters_import_local_list">Importar archivo</string>
+    <string name="feature_filters_local_list_imported">Lista de filtros local importada</string>
 </resources>

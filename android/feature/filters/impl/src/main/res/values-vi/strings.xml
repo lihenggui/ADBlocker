@@ -161,4 +161,7 @@
     <string name="feature_filters_remove_https_exclusion">Xóa %1$s khỏi loại trừ HTTPS</string>
     <string name="feature_filters_https_excluded">Đã cập nhật loại trừ HTTPS cho %1$s</string>
     <string name="feature_filters_https_exclusions_unavailable">Loại trừ HTTPS không khả dụng với phiên bản dịch vụ lọc này.</string>
+    <string name="feature_filters_app_label">Gói ứng dụng (tùy chọn)</string>
+    <string name="feature_filters_import_local_list">Nhập tệp</string>
+    <string name="feature_filters_local_list_imported">Đã nhập danh sách bộ lọc cục bộ</string>
 </resources>

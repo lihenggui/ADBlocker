@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">HTTPS-Ausnahmen noch nicht verfügbar</string>
     <string name="feature_activity_apps_unavailable">App-Namen oder Filteroptionen konnten nicht geladen werden</string>
     <string name="feature_activity_status_unavailable">Filterstatus nicht verfügbar</string>
+    <string name="feature_activity_buffer_menu">Puffer für letzte Aktivitäten</string>
+    <string name="feature_activity_buffer_enable">Letzte Aktivitäten im Speicher behalten</string>
+    <string name="feature_activity_buffer_disable">Aktivitäten nicht im Speicher behalten</string>
+    <string name="feature_activity_buffer_clear">Aktivitätspuffer leeren</string>
+    <string name="feature_activity_block_path">Pfad blockieren</string>
+    <string name="feature_activity_blocked_path">Pfadregel %1$s hinzugefügt</string>
+    <string name="feature_activity_exclude_https">Von HTTPS ausschließen</string>
+    <string name="feature_activity_https_excluded">%1$s von der HTTPS-Entschlüsselung ausgeschlossen</string>
 </resources>

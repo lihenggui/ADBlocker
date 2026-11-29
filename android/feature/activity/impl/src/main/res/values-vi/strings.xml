@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">Danh sách loại trừ HTTPS chưa sẵn sàng</string>
     <string name="feature_activity_apps_unavailable">Không tải được tên ứng dụng hoặc tùy chọn lọc</string>
     <string name="feature_activity_status_unavailable">Không xem được trạng thái lọc</string>
+    <string name="feature_activity_buffer_menu">Bộ đệm hoạt động gần đây</string>
+    <string name="feature_activity_buffer_enable">Giữ hoạt động gần đây trong bộ nhớ</string>
+    <string name="feature_activity_buffer_disable">Ngừng giữ hoạt động trong bộ nhớ</string>
+    <string name="feature_activity_buffer_clear">Xóa bộ đệm hoạt động</string>
+    <string name="feature_activity_block_path">Chặn đường dẫn</string>
+    <string name="feature_activity_blocked_path">Đã thêm quy tắc đường dẫn %1$s</string>
+    <string name="feature_activity_exclude_https">Loại trừ khỏi HTTPS</string>
+    <string name="feature_activity_https_excluded">Đã loại trừ %1$s khỏi giải mã HTTPS</string>
 </resources>

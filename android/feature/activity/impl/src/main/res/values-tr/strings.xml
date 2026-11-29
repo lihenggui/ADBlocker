@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">HTTPS hariç tutma listeleri hazır değil</string>
     <string name="feature_activity_apps_unavailable">Uygulama adları veya filtre seçenekleri yüklenemedi</string>
     <string name="feature_activity_status_unavailable">Filtreleme durumu alınamadı</string>
+    <string name="feature_activity_buffer_menu">Son etkinlik arabelleği</string>
+    <string name="feature_activity_buffer_enable">Son etkinlikleri bellekte tut</string>
+    <string name="feature_activity_buffer_disable">Etkinlikleri bellekte tutmayı durdur</string>
+    <string name="feature_activity_buffer_clear">Etkinlik arabelleğini temizle</string>
+    <string name="feature_activity_block_path">Yolu engelle</string>
+    <string name="feature_activity_blocked_path">Yol kuralı eklendi: %1$s</string>
+    <string name="feature_activity_exclude_https">HTTPS dışı bırak</string>
+    <string name="feature_activity_https_excluded">%1$s HTTPS şifre çözme dışı bırakıldı</string>
 </resources>

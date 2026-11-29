@@ -185,4 +185,7 @@
     <string name="feature_filters_remove_https_exclusion">Удалить %1$s из исключений HTTPS</string>
     <string name="feature_filters_https_excluded">Исключение HTTPS для %1$s обновлено</string>
     <string name="feature_filters_https_exclusions_unavailable">Исключения HTTPS недоступны в этой версии службы фильтрации.</string>
+    <string name="feature_filters_app_label">Пакет приложения (необязательно)</string>
+    <string name="feature_filters_import_local_list">Импорт файла</string>
+    <string name="feature_filters_local_list_imported">Локальный список фильтров импортирован</string>
 </resources>

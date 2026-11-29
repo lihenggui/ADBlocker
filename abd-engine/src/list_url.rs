@@ -69,12 +69,40 @@ pub(crate) fn previous_address(url: &str) -> Option<&'static str> {
         .find_map(|&(old, new)| (new == url).then_some(old))
 }
 
-/// Whether `url` is an address a list can be fetched from.
-pub fn valid(url: &str) -> bool {
+/// Scheme prefix for locally imported filter list files.
+pub const LOCAL_SCHEME: &str = "local://";
+const MAX_LOCAL_ID: usize = 64;
+
+/// Whether `url` is a locally imported filter list identifier (`local://<id>`).
+pub fn is_local(url: &str) -> bool {
+    url.starts_with(LOCAL_SCHEME)
+}
+
+/// Whether `url` is a valid `local://<id>` identifier.
+pub fn valid_local(url: &str) -> bool {
+    let Some(id) = url.strip_prefix(LOCAL_SCHEME) else {
+        return false;
+    };
+    !id.is_empty()
+        && id.len() <= MAX_LOCAL_ID
+        && !id.contains("..")
+        && id.as_bytes()[0].is_ascii_alphanumeric()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Whether `url` is a valid `https://` address a list can be fetched from.
+pub fn valid_https(url: &str) -> bool {
     url.len() <= MAX_URL
         && url.bytes().all(|b| b.is_ascii_graphic())
         && split(url)
             .is_ok_and(|(host, _, _)| rustls::pki_types::ServerName::try_from(host).is_ok())
+}
+
+/// Whether `url` is an address a subscribed list can have (remote HTTPS or local import).
+pub fn valid(url: &str) -> bool {
+    valid_https(url) || valid_local(url)
 }
 
 /// The most of an address that is kept in the name of its file.
@@ -240,9 +268,10 @@ fn normalized_path(path: &str) -> Option<String> {
 }
 
 pub(crate) fn trusted_download(url: &str) -> bool {
-    [Trust::Scriptlets, Trust::Scripts, Trust::ResponseRules]
-        .into_iter()
-        .any(|trust| trust.urls().contains(&url))
+    !is_local(url)
+        && [Trust::Scriptlets, Trust::Scripts, Trust::ResponseRules]
+            .into_iter()
+            .any(|trust| trust.urls().contains(&url))
 }
 
 /// Copies made before response-rule trust stay usable for ordinary filtering
@@ -352,5 +381,34 @@ mod tests {
         );
         assert_ne!(one, other);
         assert!(one.len() <= MAX_NAME + 21);
+    }
+
+    #[test]
+    fn local_list_urls_are_valid_never_trusted_and_import_round_trips() {
+        assert!(valid("local://my-rules.txt"));
+        assert!(!valid_https("local://my-rules.txt"));
+        assert!(!valid("local://../escape"));
+        assert!(!trusted_download("local://my-rules.txt"));
+        let dir = tempfile::tempdir().unwrap();
+        let paths = crate::paths::Paths::new(dir.path());
+        let url = crate::sources_local::import_local(
+            &paths,
+            "My Custom List!",
+            "! Title: My Local List\n||ads.local^\n",
+        )
+        .unwrap();
+        assert_eq!(url, "local://My-Custom-List");
+        let second =
+            crate::sources_local::import_local(&paths, "My Custom List!", "||more.local^\n")
+                .unwrap();
+        assert_eq!(second, "local://My-Custom-List-2");
+        let lists = crate::protocol::lists(&paths);
+        let imported = lists.iter().find(|l| l.url == url).unwrap();
+        assert!(imported.enabled);
+        assert_eq!(imported.title.as_deref(), Some("My Local List"));
+        assert_eq!(imported.rules, Some(1));
+        assert!(crate::sources::edit(&paths, &url, crate::sources::Change::Add).is_err());
+        assert!(crate::sources::edit(&paths, &url, crate::sources::Change::Disable).unwrap());
+        assert!(crate::sources::edit(&paths, &url, crate::sources::Change::Enable).unwrap());
     }
 }
