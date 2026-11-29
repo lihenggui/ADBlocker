@@ -4,11 +4,12 @@
 
 English | [简体中文](README.zh-CN.md)
 
-ADBlocker blocks ads and trackers in Android apps using standard browser filter
-lists such as EasyList, uBlock Origin, and AdGuard. Filtering runs locally on
-your device, either through a root module or a local VPN. You can filter
-selected apps or all personal apps. ADBlocker only downloads the lists you
-subscribe to and sends no telemetry.
+ADBlocker is an open-source, on-device ad and tracker blocker for Android built
+around a single Rust filtering engine. It runs either as a fail-open root
+module or as a local VPN—packaged in one APK—and applies standard browser
+filter lists (EasyList, uBlock Origin, and AdGuard) across DNS, HTTPS URLs,
+and web page content. You can filter chosen apps or all personal apps.
+ADBlocker downloads only the lists you subscribe to and sends no telemetry.
 
 <p>
   <img src="android/feature/overview/impl/src/test/screenshots/Overview_phone.png" width="200" alt="Overview: filtering status and requests blocked today">
@@ -16,6 +17,28 @@ subscribe to and sends no telemetry.
   <img src="android/feature/filters/impl/src/test/screenshots/Filters_phone.png" width="200" alt="Filters: subscribed lists and their rule counts">
   <img src="android/feature/activity/impl/src/test/screenshots/Activity_phone.png" width="200" alt="Activity: recorded requests, blocked and allowed">
 </p>
+
+## Why ADBlocker
+
+- **One Rust engine, two deployment modes**: Root mode and VPN mode share the
+  same filtering core (`adblock-rust`, transparent HTTPS inspection, response
+  decompression, cosmetic/HTML filtering, Stealth tracking protection, and
+  encrypted DNS) inside a single APK that also serves as the flashable root
+  module and LSPosed/Vector hook.
+- **Non-invasive, fail-open root architecture**: Root mode never modifies
+  `/system`, uses no `post-fs-data` script or SELinux rules, isolates its local
+  CA inside per-process mount namespaces of filtered personal apps only, and
+  preserves each app's original UID and routing mark so per-app VPN and
+  firewall rules keep working. If the daemon stops, traffic immediately resumes
+  through Android's normal network path.
+- **No-root flexibility with proxy chaining**: When root is unavailable, VPN
+  mode runs the same engine over a userspace TCP/IP stack and can chain
+  filtered TCP, DNS, and SOCKS5 UDP traffic through a local or remote SOCKS5 or
+  HTTP CONNECT proxy.
+- **Local-first privacy**: All filtering, HTTPS verification, DNS resolution,
+  and diagnostics happen on the device. Activity history is kept in memory only
+  when you record or opt into the rolling buffer, and configuration backups
+  never export private keys, proxy credentials, local userscripts, or history.
 
 ## Root mode vs. VPN mode
 
@@ -25,14 +48,10 @@ access is available:
 | | Root mode | VPN mode |
 | --- | --- | --- |
 | Requirements | Root access | No root |
-| Android VPN slot | Free for another VPN app | Used by ADBlocker |
-| HTTPS URL filtering | Filtered personal apps; work apps need the profile admin to install the CA | Apps that trust user certificates (after installing ADBlocker's CA) |
-| DNS filtering | Plain DNS lookups from filtered apps | DNS queries from filtered apps |
+| Android VPN slot | Free for another VPN app | Used by ADBlocker (supports outbound SOCKS5 / HTTP CONNECT proxy chaining) |
+| HTTPS URL filtering | Process-isolated local CA for filtered personal apps; work apps via profile admin | Apps that trust user certificates (after installing ADBlocker's CA) |
+| DNS filtering | Plain DNS from filtered apps, with optional DoT/DoH upstream, CNAME uncloaking, and optional TCP 853 fallback | Virtual resolver for filtered apps, with optional DoT/DoH upstream and CNAME uncloaking |
 | Per-app attribution | Preserved by Android (works alongside VPN and firewall per-app rules) | Counted under ADBlocker |
-
-Root mode does not modify `/system`, uses no `post-fs-data` script or SELinux
-rules, and fails open: if the daemon stops, traffic resumes through Android's
-normal network path.
 
 ## Requirements
 
@@ -104,25 +123,32 @@ the new `.apk.zip` directly in your root manager.
 - **Overview**: Check filtering status and blocked counts, pause or resume
   filtering, and download any enabled list that has not been fetched yet.
 - **Apps**: Choose **Chosen apps** (default) or **All apps** under **Filtering
-  scope**, and view how each app is filtered. In **All apps**, newly installed
-  personal apps are filtered automatically; use **Exclude** or **Include** for
-  exceptions. ADBlocker itself and system UIDs are never filtered, and work
-  apps always use individual selections.
-- **Filters**: Manage subscribed lists, custom rules (**My rules**), and
-  trusted sites.
-- **Activity**: Start a recording, switch to a filtered app to reproduce an
-  issue, then stop recording to inspect how each request was handled. Open any
-  allowed request to block its domain in that app or in all apps (shared UID
-  groups can only be blocked across all apps). Recordings keep up to the latest
-  500 requests in memory only—nothing is written to disk.
+  scope**, inspect how each app is filtered, and open any filtered app to
+  override HTTPS URL filtering or page element hiding individually. In **All
+  apps**, newly installed personal apps are filtered automatically; use
+  **Exclude** or **Include** for exceptions. ADBlocker itself and system UIDs
+  are never filtered, and work apps always use individual selections.
+- **Filters**: Manage subscribed lists (including importing local filter list
+  files), edit custom rules (**My rules**), test a URL against active rules for
+  a chosen app (**Test URL**), and manage trusted sites and user HTTPS
+  exclusions.
+- **Activity**: Start a live recording, or opt into the rolling in-memory
+  activity buffer (off by default, cleared immediately when turned off or
+  cleared, and never written to disk) to inspect recent requests without
+  holding a recording open. Open any request to inspect the matching rule,
+  block its domain or exact path (`||host/path^`), allow the domain, or edit a
+  custom rule directly.
+- **Settings**: Switch between Root and VPN modes, manage HTTPS filtering,
+  configure DNS (and Outbound Proxy in VPN mode), enable Stealth tracking
+  protection or local userscripts, export or restore configuration backups, and
+  open Android's "Always-on VPN" setting.
 
 A **Quick Settings** tile pauses or resumes filtering (and starts the VPN in
-VPN mode) after unlocking the device. **Settings** provides HTTPS filtering
-setup and a shortcut to Android's "Always-on VPN" setting.
+VPN mode) after unlocking the device.
 
 ## Filtering capabilities
 
-### Domain, URL, and DNS filtering
+### Domain, URL, and per-app HTTPS control
 
 - **URL filtering** is enabled by default and applies request-level rules
   wherever available—blocking `news.example/ads/banner` while allowing
@@ -132,6 +158,17 @@ setup and a shortcut to Android's "Always-on VPN" setting.
   that trust user certificates accept it. Until HTTPS inspection is available,
   connections stay encrypted and only domain rules apply. Turn off **URL
   filtering** in **Settings** to filter every app by domain only.
+- **Transparent response decompression**: Eligible `gzip`, `deflate`, and
+  `br` responses up to 2 MiB are transparently decompressed within bounded time
+  and concurrency budgets so response rewriting and element hiding work on
+  compressed pages too. Responses marked `Cache-Control: no-transform` or
+  exceeding a budget pass through unchanged with their original encoding.
+- **Per-app overrides and user HTTPS exclusions**: Individual filtered apps can
+  opt out of HTTPS URL filtering or page element hiding from their detail
+  screen. In **Filters › Trusted**, you can also add user-managed HTTPS
+  exclusions (`host` to keep encrypted while keeping domain blocking, or
+  `!host` to override a bundled exclusion list entry for that host and its
+  subdomains).
 - **Path-level exceptions and substitutes**: With URL filtering on, a host
   blocked by a list stays reachable if an exception allows specific paths, so
   the engine inspects individual requests instead of refusing the connection.
@@ -140,14 +177,32 @@ setup and a shortcut to Android's "Always-on VPN" setting.
 - **QUIC fallback**: ADBlocker refuses QUIC from active filtered apps so they
   fall back to TCP, where standard HTTPS rules apply. Apps that require QUIC
   may fail to connect.
-- **DNS filtering**: Both modes filter plain DNS queries from active filtered
-  apps (see [Limitations](#limitations) for Private DNS and DoH).
 
-### Page element hiding and rule syntax
+### DNS filtering, encrypted upstream, and CNAME uncloaking
+
+- **Local DNS filtering**: Both modes filter plain DNS queries from active
+  filtered apps using the same domain rules and trusted-site exceptions, with a
+  configurable block response (`0.0.0.0`, `NXDOMAIN`, or `REFUSED`). Blocked
+  answers carry a 0-second TTL so Android's shared resolver cache never leaks a
+  block to unselected apps.
+- **Encrypted upstream DNS (DoT / DoH)**: By default, allowed queries forward
+  to the network's resolver. In **Settings › DNS**, you can forward allowed
+  queries over DNS-over-TLS (DoT) or DNS-over-HTTPS (DoH) with custom servers
+  or built-in presets and bootstrap IPs, verified against Android's system
+  roots.
+- **CNAME uncloaking**: Optionally inspects returned CNAME chains and blocks
+  responses whose canonical target matches a domain rule, catching third-party
+  trackers hidden behind first-party subdomains.
+- **Root Private DNS fallback**: In root mode, you can optionally reject
+  outbound TCP port 853 for active apps under the same fail-open quota gate so
+  Android's automatic Private DNS falls back to filtered port-53 lookups. This
+  rejection stays tied to live port-53 capture per address family and is
+  withdrawn immediately if DNS serving stops.
+
+### Content filtering, Stealth mode, and local userscripts
 
 **Hide page elements** is enabled by default on decrypted pages and can be
-turned off in **Settings** (or via `abd cosmetic off`). Supported rule
-capabilities include:
+turned off globally in **Settings** (or via `abd cosmetic off`) or per app.
 
 - **Cosmetic and HTML filtering**: Standard CSS element hiding (`##`),
   procedural filters such as `:has-text()`, AdGuard CSS injection, and
@@ -161,24 +216,41 @@ capabilities include:
 - **App and IP rules**: Per-app targeting with `$app=` (package names, `*`
   prefixes, or `/regex/`), IP/port rules with `$network`, and nested `!#if` /
   `!#else` / `!#endif` conditionals.
+- **Stealth tracking protection (opt-in)**: Five independent HTTP privacy
+  switches in **Settings › Privacy & extensions** (all off by default)—hide
+  third-party `Referer`, strip common tracking query parameters, strip
+  `X-Client-Data`, send `Sec-GPC: 1`, and block third-party cookies—honoring
+  `$stealth` exceptions.
+- **Local userscripts**: Import local `.user.js` scripts in **Settings ›
+  Privacy & extensions** and toggle or remove them individually. Matching
+  scripts run in an isolated wrapper on decrypted HTML documents and honor
+  `$extension`, `$document`, and `Cache-Control: no-transform`.
 
 See [docs/how-it-works.md](docs/how-it-works.md#filtering) for exact syntax,
 matching behavior, and trusted-list rules.
 
-### Filter lists
+### Filter lists, local rules, and backups
 
-ADBlocker supports EasyList, uBlock Origin, and AdGuard filter lists. During
-setup, it suggests general lists along with regional lists matched to your
-system language, locale region, or single-country time zone (for example,
-EasyList China, AdGuard Chinese, AWAvenue Ads Rule, and anti-AD for Chinese
-locales or mainland China, Hong Kong, Macau, and Taiwan).
-
-Subscriptions update in the background on a schedule. Lists use their
-appropriate upstream builds (Android builds for AdGuard Base, AdGuard Chinese,
-and AdGuard Mobile Ads; uBlock Origin build for AdGuard Tracking Protection;
-AdGuard Base already includes EasyList). Active `!#include` directives are
-followed only within the list's HTTPS origin and directory; if a required file
-fails to download, the previous copy stays active.
+- **Standard and regional lists**: Supports EasyList, uBlock Origin, and
+  AdGuard filter lists. During setup, ADBlocker suggests general lists along
+  with regional lists matched to your system language, locale region, or
+  single-country time zone (for example, EasyList China, AdGuard Chinese,
+  AWAvenue Ads Rule, and anti-AD for Chinese locales or mainland China, Hong
+  Kong, Macau, and Taiwan).
+- **Safe background updates**: Subscriptions update on a schedule using their
+  appropriate upstream builds (Android builds for AdGuard Base, AdGuard
+  Chinese, and AdGuard Mobile Ads; uBlock Origin build for AdGuard Tracking
+  Protection; AdGuard Base already includes EasyList). Active `!#include`
+  directives are followed only within the list's HTTPS origin and directory; if
+  a required file fails to download, the previous copy stays active.
+- **Local filter list import**: Import custom `.txt` filter list files from
+  device storage (`local://`) alongside remote subscriptions.
+- **Portable configuration backups**: Export settings, app choices, per-app
+  overrides, subscribed lists, custom rules, trusted sites, HTTPS exclusions,
+  DNS settings, and Stealth preferences to a JSON file and restore them
+  atomically. Device-bound secrets and runtime data (CA private key, proxy
+  credentials, local userscripts, pinned hosts, pauses, statistics, and caches)
+  are never exported.
 
 ### Shared UIDs and work profiles (root mode)
 
@@ -195,8 +267,9 @@ fails to download, the previous copy stays active.
 
 ## Security and privacy
 
-All filtering and HTTPS inspection happen locally on your device. ADBlocker
-sends no telemetry and does not log visited hosts or addresses by default.
+All filtering, HTTPS verification, DNS resolution, and diagnostics happen
+locally on your device. ADBlocker sends no telemetry and does not log visited
+hosts or addresses by default.
 
 When **URL filtering** decrypts an HTTPS connection, the app or browser sees
 ADBlocker's local certificate rather than the site's original certificate, so
@@ -226,9 +299,11 @@ traffic encrypted.
 ### Root mode
 
 - Plain DNS filtering covers unencrypted DNS lookups from filtered apps.
-  Queries sent through Android's Private DNS (always when a provider hostname
-  is set; in Automatic mode when the network supports it) or an app's own
-  encrypted DNS (such as DoH) are not filtered. Android may also answer from
+  Queries sent through Android's strict Private DNS (when a provider hostname
+  is configured) or an app's own encrypted DNS (such as DoH) bypass port-53
+  filtering; enabling **Block Private DNS fallback (TCP 853)** lets Android's
+  automatic Private DNS fall back to filtered DNS, while strict Private DNS
+  will fail to resolve instead of falling back. Android may also answer from
   its shared resolver cache if another app recently looked up the same domain.
   With URL filtering on, a domain whose HTTPS traffic can be inspected is
   blocked at DNS only if no web exception could apply to it; otherwise
@@ -241,7 +316,9 @@ traffic encrypted.
 
 ### VPN mode
 
-- Occupies Android's single VPN slot—starting another VPN stops ADBlocker.
+- Occupies Android's single VPN slot—starting another VPN stops ADBlocker. To
+  route filtered traffic through a proxy, use ADBlocker's built-in **Outbound
+  proxy** (SOCKS5 or HTTP CONNECT) instead.
 - Android counts filtered apps' traffic under ADBlocker's data usage.
 - Most third-party apps trust only system certificates and therefore receive
   domain filtering rather than URL filtering.
@@ -251,9 +328,9 @@ traffic encrypted.
 - Refuses recognized QUIC Initial packets on any UDP port for active filtered
   apps unless exempted by a `$network` address rule.
 - `$network` address rules cover both TCP and UDP destinations (including when
-  URL filtering is off). For allowed TCP addresses, the VPN opens the upstream
-  connection before reading the hostname; if a domain rule blocks the host, it
-  closes the connection without sending application data.
+  URL filtering is off). For allowed direct TCP addresses, the VPN opens the
+  upstream connection before reading the hostname; if a domain rule blocks the
+  host, it closes the connection without sending application data.
 
 ## FAQ
 
@@ -267,12 +344,13 @@ inside the ADBlocker app.
 ### A filtered app stopped working
 
 Open the app in **Apps**, pause filtering for an hour, and try again. If that
-resolves the issue, leave filtering off for that app—or resume filtering, start
-a recording in **Activity**, and repeat the failing action. Stop the recording
-and open blocked requests to inspect which rule matched, allow the domain for
-that app or all apps, or delete a custom rule from **My rules** (you can also
-tap **Undo** right after changing a rule). When reporting a broken app, include
-its name.
+resolves the issue, leave filtering off for that app—or disable only HTTPS URL
+filtering or page element hiding for that app in its detail screen. To pinpoint
+a rule, resume filtering, enable the rolling activity buffer or start a
+recording in **Activity**, and repeat the failing action. Open blocked requests
+to inspect which rule matched, allow the domain for that app or all apps, or
+delete a custom rule from **My rules** (you can also tap **Undo** right after
+changing a rule). When reporting a broken app, include its name.
 
 ### An app keeps rejecting HTTPS filtering
 
@@ -294,16 +372,19 @@ a refusal—so a host may need one more restart a minute later. See
   Meta, and outbound connections keep the original app's UID so per-app VPN or
   proxy rules continue to work. If a specific combination loses connectivity,
   please open an issue with the details.
-- **VPN mode**: No—Android allows only one active VPN at a time, and proxy
-  modules see filtered traffic as coming from ADBlocker. Note that if Android's
-  "Block connections without VPN" setting is enabled, selected apps lose
-  network access whenever ADBlocker's VPN is stopped.
+- **VPN mode**: Android allows only one active VPN at a time, so starting
+  another VPN app stops ADBlocker. However, you can chain filtered traffic to a
+  local or remote proxy using **Settings › Outbound proxy** (SOCKS5 with
+  optional UDP relay, or HTTP CONNECT, with optional credentials and CIDR
+  bypass rules). Note that if Android's "Block connections without VPN" setting
+  is enabled, selected apps lose network access whenever ADBlocker's VPN is
+  stopped.
 
 ### Battery use
 
 HTTPS inspection decrypts and re-encrypts traffic on the device; domain-only
-filtering avoids this overhead. In VPN mode, packets from selected apps also
-pass through ADBlocker's userspace tunnel.
+filtering (globally or per app) avoids this overhead. In VPN mode, packets from
+selected apps also pass through ADBlocker's userspace tunnel.
 
 ### Where is data stored?
 
@@ -333,20 +414,30 @@ list.
 | `abd app selections --json` | Show the scope, saved selections, and exclusions. |
 | `abd app eligibility --json` | List personal app eligibility and members of each named group. |
 | `abd app profiles --json` | List work profile serials, eligible packages, and shared UID groups. |
+| `abd app https <app> on\|off` | Enable or disable HTTPS URL filtering for one app. |
+| `abd app cosmetic <app> on\|off` | Enable or disable page element hiding for one app. |
 | `abd ca export` | Print the public CA certificate for a work profile administrator. |
 | `abd app pause <package> --minutes <n>` | Pause filtering for one app. Use `abd app resume <package>` to resume early. |
 | `abd pause [--minutes <n>]` | Pause filtering for all apps. Use `abd resume` to resume early. |
 | `abd url-filtering on\|off` | Enable or disable URL filtering for all filtered apps. |
 | `abd cosmetic on\|off` | Enable or disable page element hiding on decrypted pages (on by default). |
+| `abd activity-buffer on\|off` | Enable or disable the bounded in-memory activity ring buffer (off by default). |
+| `abd watch clear` | Discard events currently held in the in-memory activity ring buffer. |
 | `abd allow add <host>` | Exempt a host and its subdomains from blocking and decryption. Manage with `abd allow remove <host>` and `abd allow list`. |
+| `abd https-exclusion add <host>` | Skip HTTPS decryption for a host (prefix with `!` to override a bundled exclusion). Manage with `remove` and `list`. |
+| `abd dns [--json]` | Show upstream DNS and DNS blocking configuration. Configure with `abd dns set ...` or reset with `abd dns reset`. |
+| `abd stealth [--json]` | Show Stealth tracking protection switches. Configure with `abd stealth set ...` or reset with `abd stealth reset`. |
+| `abd userscripts [--json]` | List local `.user.js` userscripts. Manage with `abd userscript import\|enable\|disable\|remove`. |
 | `abd lists` | List filter list subscriptions. |
-| `abd list add <url>` | Subscribe to a list. Manage with `abd list remove\|disable\|enable <url>`. |
+| `abd list add <url>` | Subscribe to a remote list. Manage with `abd list remove\|disable\|enable <url>` or `abd list import <name>`. |
 | `abd update` | Download filter lists. |
 | `abd rules get` | Print custom rules. Use `abd rules set` to replace them from standard input. |
 | `abd rules append [--unique]` | Append rules from standard input. With `--unique`, add a single rule only if absent. |
 | `abd rules remove` | Remove exact rule lines supplied on standard input (ignoring surrounding whitespace). |
 | `abd rules check` | Validate custom rules from standard input and report the class and reason for each unapplied line. |
 | `abd pinned` | List hosts whose local certificate an app rejected. Use `abd pinned forget <package> [<host>]` to retry decryption later. |
+| `abd backup export` | Print a portable JSON backup of settings, app selections, overrides, lists, rules, DNS, and Stealth settings (never secrets or history). |
+| `abd backup import [--json]` | Atomically restore a configuration backup from standard input. |
 | `abd reload` | Reload lists, rules, and app selections. |
 | `abd stats` | Show filtering statistics. |
 | `abd check [--app <package>] <url>` | Test whether the lists block a URL and show the matching list. With `--app`, app-specific rules apply as well. |
@@ -361,15 +452,20 @@ list.
 
 **Configuration files in `/data/adb/adblocker`:**
 
-- `sources`: Subscribed filter list URLs, one per line. Until subscriptions are
-  saved, `sources` does not exist and ADBlocker uses the general and matching
-  regional defaults. Any default list omitted from `sources` remains enabled;
-  prefix its URL with `#` to disable it.
+- `sources`: Subscribed filter list URLs (and imported `local://` entries), one
+  per line. Until subscriptions are saved, `sources` does not exist and
+  ADBlocker uses the general and matching regional defaults. Any default list
+  omitted from `sources` remains enabled; prefix its URL with `#` to disable
+  it.
 - `exclusion-sources`: Lists of hosts that are never decrypted, one per line.
   Updates add missing bundled exclusion sources to an existing selection; an
   empty selection keeps decryption off.
+- `https-exclusions`: User-managed HTTPS exclusions (`host` or `!host`), one
+  per line.
 - `rules/*.txt`: Custom filter rules. Run `abd update` or `abd reload` after
   manual edits.
+- `userscripts/`: Local `.user.js` scripts managed through `abd userscript` or
+  the app.
 
 </details>
 
@@ -378,9 +474,10 @@ list.
 In root mode, ADBlocker resolves the sending app's UID before passing a
 connection to the filter and connects upstream using that same app's network
 identity. In VPN mode, the same Rust filtering engine runs inside the app over
-a userspace TCP/IP stack. Follow a connection end-to-end—from kernel routing
-and HTTPS verification to the [adblock-rust](https://github.com/brave/adblock-rust)
-rule engine—in [docs/how-it-works.md](docs/how-it-works.md).
+a userspace TCP/IP stack with optional outbound proxy chaining. Follow a
+connection end-to-end—from kernel routing and HTTPS verification to the
+[adblock-rust](https://github.com/brave/adblock-rust) rule engine—in
+[docs/how-it-works.md](docs/how-it-works.md).
 
 ## Languages
 

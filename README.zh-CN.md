@@ -6,7 +6,7 @@
 
 > 本文译自英文版 README。如内容有出入，以英文版为准。
 
-ADBlocker 是一款运行在本地的 Android 广告拦截工具，直接复用 EasyList、uBlock Origin、AdGuard 等主流浏览器过滤列表来拦截应用内的广告与跟踪器。你可以按需挑选要过滤的应用，也可以一键覆盖全部个人应用。除下载你订阅的过滤列表外，ADBlocker 不收集也不上传任何遥测数据。
+ADBlocker 是一款开源的本地 Android 广告与跟踪器拦截工具，核心基于同一套 Rust 过滤引擎构建。单个 APK 同时内置故障开放（fail-open）的 root 模块与无需 root 的本地 VPN 两种运行模式，直接复用 EasyList、uBlock Origin、AdGuard 等主流浏览器过滤列表，覆盖 DNS、HTTPS 网址与网页内容过滤。可按需挑选目标应用，或一键覆盖全部个人应用。除下载订阅的过滤列表外，ADBlocker 不收集也不上传任何遥测数据。
 
 <p>
   <img src="android/feature/overview/impl/src/test/screenshots/Overview_phone_zh.png" width="200" alt="概览：过滤状态和今日拦截的请求">
@@ -15,6 +15,13 @@ ADBlocker 是一款运行在本地的 Android 广告拦截工具，直接复用 
   <img src="android/feature/activity/impl/src/test/screenshots/Activity_phone_zh.png" width="200" alt="活动：录制结果中被拦截和放行的请求">
 </p>
 
+## 核心特点
+
+- **一套 Rust 引擎，两种部署模式**：root 模式与 VPN 模式共用同一套过滤核心（`adblock-rust` 规则引擎、HTTPS 透明检查、响应自动解压、页面元素隐藏与 HTML 过滤、隐私防跟踪保护以及加密上游 DNS），打包在同一个 APK 中，该安装包同时可作为 root 模块刷入并提供 LSPosed/Vector 钩子。
+- **无侵入、故障开放的 root 架构**：root 模式不修改 `/system` 分区，不包含 `post-fs-data` 脚本或 SELinux 规则；本地 CA 证书仅通过独立挂载命名空间注入到已过滤的个人应用进程中；转发连接保留原应用的 UID 与路由标记，与 VPN 和防火墙的按应用规则天然兼容。守护进程一旦停止，网络立即自动恢复直连。
+- **免 root 灵活运行与代理链支持**：在未 root 设备上，VPN 模式通过用户态 TCP/IP 协议栈运行同一套过滤引擎，并内置出站代理链（SOCKS5 与 HTTP CONNECT），可将过滤后的 TCP、DNS 与 SOCKS5 UDP 流量转发至本地或远端代理。
+- **本地优先的隐私边界**：全部过滤、HTTPS 证书校验、DNS 解析与诊断均在设备本地完成。活动记录仅在主动录制或显式开启滚动缓冲时驻留内存，配置备份永不导出私钥、代理凭据、本地用户脚本或历史统计。
+
 ## root 模式与 VPN 模式对比
 
 ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作模式：
@@ -22,12 +29,10 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 | | root 模式 | VPN 模式 |
 | --- | --- | --- |
 | 权限要求 | 需要 root 权限 | 无需 root |
-| Android VPN 通道 | 不占用，可与其他 VPN 共存 | 由 ADBlocker 占用 |
-| 按网址过滤 HTTPS | 支持已过滤的个人应用；工作应用需由管理员安装 CA 证书 | 安装 ADBlocker 证书后，适用于信任用户证书的应用 |
-| DNS 过滤 | 过滤所选应用的明文 DNS 查询 | 过滤所选应用的 DNS 查询 |
+| Android VPN 通道 | 不占用，可与其他 VPN 共存 | 由 ADBlocker 占用（支持 SOCKS5 / HTTP CONNECT 出站代理链） |
+| 按网址过滤 HTTPS | 为已过滤个人应用隔离挂载本地 CA；工作应用由管理员安装 CA | 安装本地 CA 后，适用于信任用户证书的应用 |
+| DNS 过滤 | 过滤所选应用的明文 DNS，支持 DoT/DoH 上游、CNAME 反伪装及可选 TCP 853 回退 | 虚拟解析器过滤所选应用的 DNS，支持 DoT/DoH 上游及 CNAME 反伪装 |
 | 应用流量归属 | 保留原应用身份（兼容 VPN 和防火墙的按应用规则） | 统一计入 ADBlocker |
-
-在 root 模式下，ADBlocker 不会修改 `/system` 分区，不包含 `post-fs-data` 脚本或 SELinux 规则，且采用故障开放（fail-open）设计：一旦守护进程停止，网络会自动恢复直连，不会导致断网。
 
 ## 系统要求
 
@@ -49,7 +54,7 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 
 ### 作为 root 模块安装
 
-发布页中的 `adblocker-<version>.apk.zip` 与 APK 内容完全一致，只是换了扩展名方便 root 管理器识别。如果你想在 KernelSU、Magisk 或 APatch 中统一管理它，直接刷入 `.apk.zip` 即可（刷入时也会尝试安装应用本体）：
+发布页中的 `adblocker-<version>.apk.zip` 与 APK 内容完全一致，只是换了扩展名方便 root 管理器识别。如果希望在 KernelSU、Magisk 或 APatch 中统一管理它，直接刷入 `.apk.zip` 即可（刷入时也会尝试安装应用本体）：
 
 - **KernelSU** 刷入后立即生效。
 - **Magisk** 和 **APatch** 需重启后生效。若重启前先打开了 ADBlocker，它会先临时启动 root 模式，重启后由模块无缝接管，原有配置不受影响。
@@ -69,37 +74,49 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 ## 使用说明
 
 - **概览**：查看当前过滤状态和拦截统计，随时暂停或恢复过滤；若存在尚未下载的已启用列表，也会在此提醒并提供下载入口。
-- **应用**：在 **过滤范围** 中选择 **选定应用**（默认）或 **全部应用**，并查看各应用当前的过滤方式。切换到 **全部应用** 后，新安装的个人应用也会自动纳入过滤，个别不需要的应用可随时点 **排除** 或 **重新纳入**。ADBlocker 自身及系统 UID 始终不会被过滤；工作应用仍需逐个手动选择。
-- **规则**：管理过滤列表订阅、自定义规则（**我的规则**）以及信任的网站。
-- **活动**：点击 **开始录制** 后切回目标应用复现操作，再回来 **停止录制**，即可查看每条请求的命中与放行情况。点开已放行的请求，可以一键仅在该应用或所有应用中拦截对应域名（共享 UID 组仅支持在所有应用中拦截）。录制结果最多在内存中保留最近 500 条，不会写入磁盘。
+- **应用**：在 **过滤范围** 中选择 **选定应用**（默认）或 **全部应用**，查看各应用当前的过滤方式，点开任一已过滤应用即可单独覆写该应用的 HTTPS 按网址过滤或页面元素隐藏开关。切换到 **全部应用** 后，新安装的个人应用会自动纳入过滤，个别不需要的应用可随时点 **排除** 或 **重新纳入**。ADBlocker 自身及系统 UID 始终不会被过滤；工作应用仍需逐个手动选择。
+- **规则**：管理远程订阅列表与导入本地过滤列表文件，编辑自定义规则（**我的规则**），按指定应用上下文校验网址命中情况（**测试网址**），以及管理信任网站和自定义 HTTPS 排除项。
+- **活动**：支持主动开始实时录制，或按需开启内存滚动活动缓冲（默认关闭，关闭或清空时立即清除，永不写入磁盘），无需一直保持录制即可回顾近期请求。点开任意请求可查看命中规则、一键拦截域名或精确路径（`||host/path^`）、放行域名或直接创建自定义规则。
+- **设置**：切换 root / VPN 模式、配置 HTTPS 过滤、设置 DNS（及 VPN 模式下的出站代理）、启用隐私防跟踪开关或本地用户脚本、导出或恢复配置备份，以及快捷跳转至系统的“始终开启的 VPN”设置。
 
-你还可以把 ADBlocker 添加到系统快捷设置磁贴，解锁屏幕后即可快速暂停/恢复过滤（VPN 模式下也能一键启动 VPN）。HTTPS 过滤配置以及系统的“始终开启的 VPN”入口均位于 **设置** 中。
+还可以将 ADBlocker 添加到系统快捷设置磁贴，解锁屏幕后即可快速暂停/恢复过滤（VPN 模式下也能一键启动 VPN）。
 
 ## 过滤能力
 
-### 域名、网址与 DNS 过滤
+### 域名、网址与按应用 HTTPS 控制
 
-- **按网址过滤** 默认开启，在支持 HTTPS 解密或明文 HTTP/1（80 端口）的场景下精确到具体路径——例如拦截 `news.example/ads/banner`，同时放行 `news.example/articles/today`。在 root 模式下，本地 CA 仅对已过滤的个人应用可见；在 VPN 模式下，需先在 **设置** 中安装证书，且只有信任用户证书的应用才会生效。在未完成证书信任或无法解密时，连接保持加密并自动回退为按域名过滤。你也可以随时在 **设置** 中关闭 **按网址过滤**，让全部应用只做域名过滤。
+- **按网址过滤** 默认开启，在支持 HTTPS 解密或明文 HTTP/1（80 端口）的场景下精确到具体路径——例如拦截 `news.example/ads/banner`，同时放行 `news.example/articles/today`。在 root 模式下，本地 CA 仅对已过滤的个人应用可见；在 VPN 模式下，需先在 **设置** 中安装证书，且只有信任用户证书的应用才会生效。在未完成证书信任或无法解密时，连接保持加密并自动回退为按域名过滤。随时可在 **设置** 中关闭 **按网址过滤**，让全部应用只做域名过滤。
+- **响应透明解压**：对于 2 MiB 以内、采用 `gzip`、`deflate` 或 `br` 压缩的合规响应，引擎会在受控时间与并发额度内透明解压，使响应改写与页面元素隐藏在压缩页面上同样生效；带有 `Cache-Control: no-transform` 或超出额度的响应会保持原样透传。
+- **按应用覆写与自定义 HTTPS 排除**：在应用详情页可针对单个已过滤应用独立关闭 HTTPS 按网址过滤或页面元素隐藏；在 **规则 › 信任** 中可维护自定义 HTTPS 排除项（填入 `host` 跳过解密同时保留域名拦截，或填入 `!host` 覆盖内置排除列表中对应主机及其子域名的条目）。
 - **路径放行与本地替代**：开启按网址过滤后，若某域名虽被列表拦截，但同时存在针对部分路径的放行规则，引擎会放行连接并逐条检查请求，避免误杀。若规则为被拦截请求指定了内置替代资源，ADBlocker 会在本地返回该资源并计入拦截数。
 - **QUIC 回退**：ADBlocker 会拒绝已过滤应用的 QUIC 连接，促使应用回退到 TCP 协议以正常应用 HTTPS 规则。少数强制依赖 QUIC 的应用可能因此无法联网。
-- **DNS 过滤**：两种模式均支持拦截已过滤应用的明文 DNS 查询（加密 DNS 相关说明见[限制](#限制)）。
 
-### 页面元素隐藏与高阶规则
+### DNS 过滤、加密上游与 CNAME 反伪装
 
-**隐藏页面元素** 默认开启，作用于已解密的网页内容，可在 **设置** 中（或通过 `abd cosmetic off`）关闭。支持的规则能力包括：
+- **本地 DNS 过滤**：两种模式均基于同一套域名规则和信任站点过滤所选应用的明文 DNS 查询，拦截应答模式支持 `0.0.0.0`、`NXDOMAIN` 与 `REFUSED`。拦截应答的 TTL 固定为 0 秒，避免 Android 共享解析缓存将拦截结果影响至未选中的应用。
+- **加密上游 DNS（DoT / DoH）**：默认将放行查询转发至当前网络解析器；在 **设置 › DNS** 中可切换为 DNS-over-TLS（DoT）或 DNS-over-HTTPS（DoH），支持内置预设、自定义上游与引导 IP，并依据 Android 系统根证书校验上游服务端。
+- **CNAME 反伪装**：按需检查返回应答中的 CNAME 解析链，当规范目标命中域名规则时拦截响应，识别伪装在第一方子域名背后的第三方跟踪器。
+- **root 模式专用 DNS 回退**：在 root 模式下，可按需启用对已过滤应用出站 TCP 853 端口的拒绝规则（受同一故障开放配额门控），引导系统“自动”模式的专用 DNS 回退至受过滤的 53 端口查询。该规则严格按地址族与活跃的 53 端口捕获绑定，一旦 DNS 服务停止会立即撤回。
+
+### 页面内容过滤、防跟踪模式与本地用户脚本
+
+**隐藏页面元素** 默认在已解密网页上开启，可在 **设置** 中（或通过 `abd cosmetic off`）全局关闭，也可在应用详情中单独关闭。
 
 - **元素隐藏与 HTML 过滤**：支持标准 CSS 隐藏规则（`##`）、`:has-text()` 等程序化规则、AdGuard CSS 注入，以及在页面加载前直接裁剪 HTML 元素的规则（`$$` 与兼容的 uBlock Origin `##^`）。
 - **脚本片段与 JS 规则**：内置 uBlock Origin 与兼容的 AdGuard 脚本片段库，并支持受信任官方目录列表与自定义规则中的 AdGuard JavaScript 规则（可通过 `$jsinject` 在指定页面停用）。
 - **请求与响应改写**：支持来自自定义规则及受信任目录列表的 `$replace`、`$jsonprune`、`$hls`、`$removeheader`、`$urltransform` 规则，以及任意列表中的 `$cookie`、`$removeparam`、`$csp` 规则。
 - **按应用与按 IP 过滤**：支持 `$app=` 按包名、前缀（`*`）或正则匹配目标应用，支持 `$network` 按远端 IP/端口过滤，并支持嵌套的 `!#if` / `!#else` / `!#endif` 条件指令。
+- **隐私防跟踪保护（可选开启）**：在 **设置 › 隐私与扩展** 中提供 5 个相互独立的 HTTP 隐私开关（默认全部关闭）——隐藏第三方 `Referer`、清理常见跟踪查询参数、移除 `X-Client-Data`、发送 `Sec-GPC: 1`、拦截第三方 Cookie，并遵循 `$stealth` 放行规则。
+- **本地用户脚本**：在 **设置 › 隐私与扩展** 中可导入并管理本地 `.user.js` 脚本（独立启用、停用或删除）。匹配脚本会以独立封装形式注入到已解密的 HTML 文档中，并遵循 `$extension`、`$document` 与 `Cache-Control: no-transform`。
 
 各类规则的完整语法、匹配逻辑与信任边界请参阅 [docs/how-it-works.md](docs/how-it-works.md#filtering)。
 
-### 过滤列表
+### 过滤列表、本地规则与配置备份
 
-支持 EasyList、uBlock Origin 与 AdGuard 规则格式。首次引导会自动推荐通用列表以及与系统语言、地区或单一国家时区对应的地区列表（当系统语言为中文，或地区为中国大陆、香港、澳门、台湾时，默认勾选 EasyList China、AdGuard Chinese、AWAvenue Ads Rule 与 anti-AD）。
-
-订阅列表会按设定周期在后台自动更新。内置目录会自动选用对应平台构建版本（AdGuard Base、AdGuard Chinese、AdGuard Mobile Ads 使用 Android 版，AdGuard Base 已包含 EasyList；AdGuard Tracking Protection 使用 uBlock Origin 版）。更新时仅处理同一 HTTPS 源和目录内生效的 `!#include` 指令，若任意必需文件下载失败，系统会保留原有完整副本继续生效。
+- **标准列表与地区推荐**：支持 EasyList、uBlock Origin 与 AdGuard 规则格式。首次引导会自动推荐通用列表以及与系统语言、地区或单一国家时区对应的地区列表（当系统语言为中文，或地区为中国大陆、香港、澳门、台湾时，默认勾选 EasyList China、AdGuard Chinese、AWAvenue Ads Rule 与 anti-AD）。
+- **安全的后台更新**：订阅列表按设定周期自动更新，内置目录自动选用对应平台构建版本（AdGuard Base、AdGuard Chinese、AdGuard Mobile Ads 使用 Android 版，AdGuard Base 已包含 EasyList；AdGuard Tracking Protection 使用 uBlock Origin 版）。更新时仅处理同一 HTTPS 源和目录内生效的 `!#include` 指令，若任意必需文件下载失败，原有完整副本保持生效。
+- **本地列表导入**：支持从设备存储导入自定义 `.txt` 过滤列表文件（`local://`），与远程订阅共同管理。
+- **可移植的配置备份**：可将过滤设置、应用选择、按应用覆写、订阅列表、自定义规则、信任站点、HTTPS 排除项、DNS 配置和防跟踪设置导出为 JSON 文件并原子化恢复。与设备绑定的密钥及运行态数据（本地 CA 私钥、代理凭据、本地用户脚本、固定主机记录、暂停状态、统计数据与缓存）永不导出。
 
 ### 共享 UID 与工作资料（root 模式）
 
@@ -108,7 +125,7 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 
 ## 安全与隐私
 
-所有过滤和 HTTPS 检查均在设备本地完成。ADBlocker 不发送任何遥测数据，默认日志也不会记录应用访问过的主机或地址。
+所有过滤、HTTPS 校验、DNS 解析和诊断均在设备本地完成。ADBlocker 不发送任何遥测数据，默认日志也不会记录应用访问过的主机或地址。
 
 开启 **按网址过滤** 解密 HTTPS 流量时，应用或浏览器看到的是 ADBlocker 本地签发的证书而非站点原始证书，因此浏览器的部分校验（如证书透明度 CT、内置证书固定等）将不再适用。对于排除列表中的银行、支付等敏感网站、使用扩展验证（EV）证书的网站，以及启用了证书固定的应用，ADBlocker 会保持其加密连接并自动回退为仅按域名过滤。
 
@@ -125,19 +142,19 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 
 ### root 模式
 
-- 仅过滤已过滤应用发出的明文 DNS 查询；经 Android“专用 DNS”（指定提供商主机名时始终生效；设为“自动”时在网络支持的情况下生效）或应用自带的加密 DNS（如 DoH）发出的查询不经过滤。若其他应用近期刚查询过同一域名，Android 也可能直接返回系统缓存而不再经过 ADBlocker。开启按网址过滤后，对于能够解密读取请求的主机，仅当过滤列表中不存在可能适用于该主机的网页放行规则时才会在 DNS 阶段拦截，否则留待请求阶段再做判断。
+- 仅过滤已过滤应用发出的明文 DNS 查询；经 Android 严格模式“专用 DNS”（指定提供商主机名时）或应用自带的加密 DNS（如 DoH）发出的查询会绕过 53 端口过滤。启用 **屏蔽专用 DNS 回退（TCP 853）** 可让“自动”模式的专用 DNS 回退至受过滤 DNS，但在严格模式下系统会直接解析失败而非回退。若其他应用近期刚查询过同一域名，Android 也可能直接返回系统缓存。开启按网址过滤后，对于能够解密读取请求的主机，仅当过滤列表中不存在可能适用于该主机的网页放行规则时才会在 DNS 阶段拦截，否则留待请求阶段再做判断。
 - 对已选中且未暂停的应用，会拒绝发往 443 端口的所有 UDP 流量（包括非 QUIC 协议）。
 - `$network` 地址规则仅作用于捕获到的 80 和 443 端口 TCP 连接（关闭按网址过滤时同样生效）。
 - 仅支持主用户及其受管理的工作资料，不支持其他多用户。
 
 ### VPN 模式
 
-- 占用 Android 唯一的 VPN 通道，启动其他 VPN 应用会中断 ADBlocker。
+- 占用 Android 唯一的 VPN 通道，启动其他 VPN 应用会中断 ADBlocker。如需将过滤后的流量经代理转发，可使用内置的 **出站代理**（SOCKS5 或 HTTP CONNECT）。
 - Android 系统会将已过滤应用的网络流量统一统计到 ADBlocker 名下。
 - 大多数第三方应用默认只信任系统证书，因此通常只能做到域名级过滤，无法进行按网址过滤。
 - 仅过滤经系统解析器发出的 DNS 查询（涵盖非 HTTP 流量）；Android 严格模式“专用 DNS”以及应用自带的 DoH 等加密 DNS 会绕过过滤。
 - 对已选中且未暂停的应用，会拒绝任意 UDP 端口上识别到的 QUIC 初始包（命中 `$network` 放行规则时除外）。
-- `$network` 地址规则覆盖 TCP 和 UDP 目标地址（关闭按网址过滤时同样生效）。对于允许的 TCP 地址，VPN 需在读取到主机名之前先与远端建立连接；若域名规则拦截该主机，VPN 会立即断开连接，不会发送应用数据。
+- `$network` 地址规则覆盖 TCP 和 UDP 目标地址（关闭按网址过滤时同样生效）。对于允许直连的 TCP 地址，VPN 需在读取到主机名之前先与远端建立连接；若域名规则拦截该主机，VPN 会立即断开连接，不会发送应用数据。
 
 ## 常见问题
 
@@ -147,7 +164,7 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 
 ### 某个应用开启过滤后无法正常使用
 
-先到 **应用** 里点开该应用，**暂停** 过滤 1 小时再试。如果恢复正常，可以直接关掉它的过滤开关；如果想保留过滤并精准放行，先恢复过滤，到 **活动** 中点 **开始录制** 后复现故障，停止录制即可点开被拦截的请求查看命中的规则，选择仅在该应用或所有应用中放行对应域名。如果命中了 **我的规则**，可以直接在详情里删除，或利用操作提示栏里的 **撤销** 按钮回退。反馈问题时请附上受影响的应用名称。
+先到 **应用** 里点开该应用，**暂停** 过滤 1 小时再试。如果恢复正常，可以关闭它的过滤开关，或仅在该应用详情中关闭 HTTPS 按网址过滤或页面元素隐藏。如需精准排查规则，可恢复过滤后在 **活动** 中开启滚动缓冲或点击 **开始录制** 复现故障，点开被拦截的请求查看命中的规则，选择仅在该应用或所有应用中放行对应域名。如果命中了 **我的规则**，可以直接在详情里删除，或利用操作提示栏里的 **撤销** 按钮回退。反馈问题时请附上受影响的应用名称。
 
 ### 应用反复拒绝 HTTPS 过滤
 
@@ -158,11 +175,11 @@ ADBlocker 会根据设备是否具备 root 权限，自动采用对应的工作�
 ### 能否与其他 VPN 或代理模块同时使用？
 
 - **root 模式**：可以。由于不占用系统 VPN 通道，可与 Clash Meta 等 VPN 应用同时运行，且转发连接保留原应用身份，VPN 或代理模块的按应用分流规则照常生效。若遇到与特定 VPN 或代理模块组合断网的情况，欢迎提 Issue 反馈具体组合。
-- **VPN 模式**：不能。Android 同一时间只允许运行一个 VPN，启动其他 VPN 会停止 ADBlocker；代理模块也会把已过滤应用的流量全部识别为 ADBlocker 的流量。此外，若系统开启了“屏蔽未使用 VPN 的所有连接”，ADBlocker 的 VPN 停止期间所选应用将无法联网。
+- **VPN 模式**：Android 同一时间只允许运行一个 VPN，启动其他 VPN 会停止 ADBlocker；但可通过 **设置 › 出站代理** 将过滤后的流量串联转发至本地或远端代理（支持 SOCKS5 含可选 UDP 中继，或 HTTP CONNECT，支持认证凭据与 CIDR 绕过列表）。此外，若系统开启了“屏蔽未使用 VPN 的所有连接”，ADBlocker 的 VPN 停止期间所选应用将无法联网。
 
 ### 耗电情况如何？
 
-HTTPS 按网址过滤需要在本地对流量进行解密和重新加密，会带来一定 CPU 开销；关闭按网址过滤仅做域名过滤可省去这部分计算。VPN 模式下，所选应用的所有数据包还需经过 ADBlocker 的用户态协议栈转发。
+HTTPS 按网址过滤需要在本地对流量进行解密和重新加密，会带来一定 CPU 开销；全局或按应用关闭按网址过滤仅做域名过滤可省去这部分计算。VPN 模式下，所选应用的所有数据包还需经过 ADBlocker 的用户态协议栈转发。
 
 ### 数据存放在哪里？
 
@@ -190,20 +207,30 @@ HTTPS 按网址过滤需要在本地对流量进行解密和重新加密，会�
 | `abd app selections --json` | 查看过滤范围、已保存的选择和排除项。 |
 | `abd app eligibility --json` | 列出个人应用的过滤资格以及各具名共享 UID 组的成员。 |
 | `abd app profiles --json` | 列出工作资料序列号、可用包名及共享 UID 组。 |
+| `abd app https <app> on\|off` | 为单个应用开启或关闭 HTTPS 按网址过滤。 |
+| `abd app cosmetic <app> on\|off` | 为单个应用开启或关闭页面元素隐藏。 |
 | `abd ca export` | 导出公开 CA 证书，供工作资料管理员安装。 |
 | `abd app pause <package> --minutes <n>` | 暂停过滤单个应用；用 `abd app resume <package>` 提前恢复。 |
 | `abd pause [--minutes <n>]` | 暂停过滤所有应用；用 `abd resume` 提前恢复。 |
 | `abd url-filtering on\|off` | 全局开启或关闭按网址过滤。 |
 | `abd cosmetic on\|off` | 开启或关闭已解密页面的元素隐藏（默认开启）。 |
+| `abd activity-buffer on\|off` | 开启或关闭有界内存活动滚动缓冲（默认关闭）。 |
+| `abd watch clear` | 立即清空内存活动滚动缓冲中的记录。 |
 | `abd allow add <host>` | 将指定主机及其子域名加入信任列表（跳过拦截与解密）；用 `abd allow remove <host>` 和 `abd allow list` 管理。 |
+| `abd https-exclusion add <host>` | 跳过指定主机的 HTTPS 解密（前缀 `!` 可覆盖内置排除项）；用 `remove` 和 `list` 管理。 |
+| `abd dns [--json]` | 查看上游 DNS 与拦截应答配置；用 `abd dns set ...` 修改或 `abd dns reset` 重置。 |
+| `abd stealth [--json]` | 查看隐私防跟踪保护开关；用 `abd stealth set ...` 修改或 `abd stealth reset` 重置。 |
+| `abd userscripts [--json]` | 列出本地 `.user.js` 用户脚本；用 `abd userscript import\|enable\|disable\|remove` 管理。 |
 | `abd lists` | 查看已订阅的过滤列表。 |
-| `abd list add <url>` | 添加过滤列表订阅；用 `abd list remove\|disable\|enable <url>` 管理。 |
+| `abd list add <url>` | 添加远程过滤列表订阅；用 `abd list remove\|disable\|enable <url>` 或 `abd list import <name>` 管理。 |
 | `abd update` | 立即下载/更新过滤列表。 |
 | `abd rules get` | 输出自定义规则；用 `abd rules set` 从标准输入整体替换。 |
 | `abd rules append [--unique]` | 从标准输入追加规则；加 `--unique` 时仅在单条规则尚不存在时写入。 |
 | `abd rules remove` | 删除与标准输入完全匹配的规则行（忽略首尾空白）。 |
 | `abd rules check` | 校验标准输入中的自定义规则，报告每条未生效规则的类别与原因。 |
 | `abd pinned` | 列出曾被应用拒绝本地证书的主机；用 `abd pinned forget <package> [<host>]` 在后续连接时重新尝试解密。 |
+| `abd backup export` | 导出设置、应用选择、覆写、列表、规则、DNS 与防跟踪配置为 JSON（不含密钥或历史数据）。 |
+| `abd backup import [--json]` | 从标准输入原子化恢复配置备份。 |
 | `abd reload` | 重新加载过滤列表、自定义规则与应用选择。 |
 | `abd stats` | 查看过滤统计数据。 |
 | `abd check [--app <package>] <url>` | 测试指定网址是否会被拦截及命中的列表；加 `--app` 时一并计入该应用的专属规则。 |
@@ -215,15 +242,17 @@ HTTPS 按网址过滤需要在本地对流量进行解密和重新加密，会�
 
 **`/data/adb/adblocker` 目录下的主要配置文件：**
 
-- `sources`：订阅的过滤列表网址，每行一条。尚未保存自定义订阅前该文件不存在，ADBlocker 会自动使用通用列表及匹配的地区列表；默认列表即使未出现在 `sources` 中也会保持开启，在对应网址前加 `#` 可将其关闭。
+- `sources`：订阅的过滤列表网址及导入的 `local://` 条目，每行一条。尚未保存自定义订阅前该文件不存在，ADBlocker 会自动使用通用列表及匹配的地区列表；默认列表即使未出现在 `sources` 中也会保持开启，在对应网址前加 `#` 可将其关闭。
 - `exclusion-sources`：不进行 HTTPS 解密的排除列表网址，每行一条。更新时会自动补全缺失的内置排除源；若排除列表为空，HTTPS 解密将保持关闭。
+- `https-exclusions`：自定义 HTTPS 排除项（`host` 或 `!host`），每行一条。
 - `rules/*.txt`：自定义规则文件。手动修改后请运行 `abd update` 或 `abd reload` 使变更生效。
+- `userscripts/`：通过 `abd userscript` 或应用管理的本地 `.user.js` 脚本。
 
 </details>
 
 ## 工作原理
 
-在 root 模式下，ADBlocker 在接管连接前会先识别发起应用的 UID，并在转发上游连接时沿用同一应用的网络身份；在 VPN 模式下，同一套 Rust 过滤引擎直接运行在应用进程内，通过用户态 TCP/IP 协议栈处理流量。如果你想深入了解一条连接如何从内核路由、HTTPS 证书校验一路流经 [adblock-rust](https://github.com/brave/adblock-rust) 规则引擎，请参阅 [docs/how-it-works.md](docs/how-it-works.md)。
+在 root 模式下，ADBlocker 在接管连接前会先识别发起应用的 UID，并在转发上游连接时沿用同一应用的网络身份；在 VPN 模式下，同一套 Rust 过滤引擎直接运行在应用进程内，通过用户态 TCP/IP 协议栈处理流量并支持出站代理链。如需深入了解一条连接如何从内核路由、HTTPS 证书校验一路流经 [adblock-rust](https://github.com/brave/adblock-rust) 规则引擎，请参阅 [docs/how-it-works.md](docs/how-it-works.md)。
 
 ## 多语言支持
 
@@ -237,6 +266,6 @@ ADBlocker 支持英语、简体中文、繁体中文、法语、德语、印尼�
 
 Copyright (C) 2026 Mercury Li
 
-本程序是自由软件，依据自由软件基金会发布的 GNU 通用公共许可证第 3 版（GPL-3.0-only）发布；你可以按该许可证条款自由分发或修改。详情见 [LICENSE](LICENSE)。
+本程序是自由软件，依据自由软件基金会发布的 GNU 通用公共许可证第 3 版（GPL-3.0-only）发布；可按该许可证条款自由分发或修改。详情见 [LICENSE](LICENSE)。
 
 过滤列表及 [AdGuard HTTPS 排除列表](https://github.com/AdguardTeam/HttpsExclusions) 均从各自维护方下载。AdGuard 在其 [`package.json`](https://github.com/AdguardTeam/HttpsExclusions/blob/master/package.json) 中声明排除列表采用 MIT 许可证。上游署名及随版本附带的第三方许可证材料见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
