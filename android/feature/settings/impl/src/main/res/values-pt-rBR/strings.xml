@@ -199,4 +199,19 @@
     <string name="feature_settings_userscripts_remove">Remover userscript</string>
     <string name="feature_settings_userscripts_imported">Userscript importado</string>
     <string name="feature_settings_userscripts_removed">Userscript removido</string>
+    <string name="feature_settings_proxy_title">Proxy de saída</string>
+    <string name="feature_settings_proxy_summary">Encadeia o tráfego VPN filtrado para um proxy SOCKS5 ou HTTP CONNECT. Endereços locais sempre ignoram o proxy.</string>
+    <string name="feature_settings_proxy_mode_off">Desativado</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Host do proxy</string>
+    <string name="feature_settings_proxy_port_label">Porta</string>
+    <string name="feature_settings_proxy_advanced_label">Autenticação e exceções</string>
+    <string name="feature_settings_proxy_username_label">Usuário (opcional)</string>
+    <string name="feature_settings_proxy_password_label">Senha (opcional)</string>
+    <string name="feature_settings_proxy_password_saved">Salva (deixe em branco para manter)</string>
+    <string name="feature_settings_proxy_clear_password">Limpar</string>
+    <string name="feature_settings_proxy_bypass_label">Ignorar IPs ou CIDRs</string>
+    <string name="feature_settings_proxy_udp_fallback">Permitir fallback UDP direto</string>
+    <string name="feature_settings_proxy_saved">Proxy de saída salvo</string>
 </resources>

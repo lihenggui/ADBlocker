@@ -62,6 +62,8 @@ import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.PinnedHost
+import li.mercury.adblocker.core.model.ProxyConfig
+import li.mercury.adblocker.core.model.ProxyPasswordUpdate
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.ThemeMode
@@ -108,6 +110,7 @@ data class ServiceInfo(
     val notificationsAllowed: Boolean = true,
     val pinnedLabels: Map<String, String> = emptyMap(),
     val dnsConfig: ReadState<DnsConfig> = ReadState.Pending,
+    val proxyConfig: ReadState<ProxyConfig> = ReadState.Pending,
     val stealthConfig: ReadState<StealthConfig> = ReadState.Pending,
     val userscripts: ReadState<List<UserscriptSummary>> = ReadState.Pending,
 )
@@ -222,6 +225,7 @@ class SettingsViewModel @Inject constructor(
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
         val dns = readSection { daemon.dnsConfig() }
+        val proxy = readSection { daemon.proxyConfig() }
         val stealth = readSection { daemon.stealthConfig() }
         val userscripts = readSection { daemon.userscripts() }
         val installed = withContext(io) { https.certificateInstalled() }
@@ -234,6 +238,7 @@ class SettingsViewModel @Inject constructor(
                 status = statusAfterRead(it.status, status, revision),
                 rootManager = rootManager,
                 dnsConfig = dns,
+                proxyConfig = proxy,
                 stealthConfig = stealth,
                 userscripts = userscripts,
                 pinned = pinned,
@@ -488,6 +493,12 @@ class SettingsViewModel @Inject constructor(
         daemon.setDnsConfig(config)
         service.update { it.copy(dnsConfig = ReadState.Available(config)) }
         messages.show(UiMessage(R.string.feature_settings_dns_saved))
+    }
+
+    fun saveProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate) = busy {
+        daemon.setProxyConfig(config, password)
+        service.update { it.copy(proxyConfig = ReadState.Available(config)) }
+        messages.show(UiMessage(R.string.feature_settings_proxy_saved))
     }
 
     fun saveStealthConfig(config: StealthConfig) = busy {

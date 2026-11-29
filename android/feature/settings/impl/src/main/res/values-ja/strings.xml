@@ -196,4 +196,19 @@
     <string name="feature_settings_userscripts_remove">ユーザースクリプトを削除</string>
     <string name="feature_settings_userscripts_imported">ユーザースクリプトをインポートしました</string>
     <string name="feature_settings_userscripts_removed">ユーザースクリプトを削除しました</string>
+    <string name="feature_settings_proxy_title">送信プロキシ</string>
+    <string name="feature_settings_proxy_summary">フィルタ済み VPN トラフィックを SOCKS5 または HTTP CONNECT プロキシへ中継します。ローカルアドレスは常に迂回されます。</string>
+    <string name="feature_settings_proxy_mode_off">オフ</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">プロキシホスト</string>
+    <string name="feature_settings_proxy_port_label">ポート</string>
+    <string name="feature_settings_proxy_advanced_label">認証とバイパス</string>
+    <string name="feature_settings_proxy_username_label">ユーザー名（任意）</string>
+    <string name="feature_settings_proxy_password_label">パスワード（任意）</string>
+    <string name="feature_settings_proxy_password_saved">保存済み（空欄で維持）</string>
+    <string name="feature_settings_proxy_clear_password">消去</string>
+    <string name="feature_settings_proxy_bypass_label">バイパスする IP または CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">UDP 直接フォールバックを許可</string>
+    <string name="feature_settings_proxy_saved">送信プロキシを保存しました</string>
 </resources>

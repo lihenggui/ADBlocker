@@ -16,34 +16,67 @@
 //! rules and QUIC fallback for active apps.
 //! Replies must come from the original peer.
 
+mod io;
+
 use std::collections::{HashMap, VecDeque};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, RwLock, Weak};
 use std::time::{Duration, Instant};
 
 use abd_engine::filter::AddressDecision;
 use abd_engine::mitm::{Ctx, Origin};
+use abd_engine::proxy_config::{ProxyConfig, ProxyMode};
 use abd_engine::quic::is_initial;
-use smoltcp::phy::ChecksumCapabilities;
-use smoltcp::wire::{
-    Icmpv4Packet, Icmpv6Packet, IpProtocol, Ipv4Packet, Ipv4Repr, Ipv6Packet, Ipv6Repr,
-};
-use tokio::net::UdpSocket;
+use tokio::net::{TcpStream, UdpSocket};
 use tokio::sync::{Notify, Semaphore, mpsc};
 
-use crate::datagram::{Datagram, packet, parse};
+use self::io::{answers, write_to_port};
+use crate::datagram::{Datagram, parse, port_unreachable};
 use crate::log::log;
-use crate::platform::{Protect, lookup_owner, protect_socket};
+use crate::platform::{Connect, Protect, lookup_owner, protect_socket};
+use crate::proxy;
 
 /// Separate relays for ordinary UDP and UDP 443 share the 256-socket budget.
 const MAX_PORTS: usize = 128;
 const MAX_PEERS_PER_PORT: usize = 64;
 const MAX_ADMISSIONS: usize = 512;
+const MAX_PENDING_SOCKS5: usize = 16;
+const MAX_PENDING_DATAGRAMS: usize = 4;
 const ADMISSION_TTL: Duration = Duration::from_secs(2);
+const SOCKS5_FALLBACK_BACKOFF: Duration = Duration::from_secs(30);
 
 /// How long a socket is kept with nothing passing either way.
 const IDLE: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+enum RouteKind {
+    Direct,
+    Proxied,
+}
+
+type PortKey = (SocketAddr, Option<(SocketAddr, Owner)>, RouteKind);
+
+#[derive(Clone, Eq, PartialEq)]
+struct ProxyIdentity {
+    mode: ProxyMode,
+    host: Option<String>,
+    port: u16,
+    username: Option<String>,
+    password: Option<String>,
+}
+
+impl ProxyIdentity {
+    fn of(cfg: &ProxyConfig) -> Self {
+        Self {
+            mode: cfg.mode,
+            host: cfg.host.clone(),
+            port: cfg.port,
+            username: cfg.username.clone(),
+            password: cfg.password.clone(),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Admission {
@@ -68,6 +101,8 @@ pub struct Policy {
     pub lookup: Lookup,
     pub current: Arc<dyn Fn(Admission) -> bool + Send + Sync>,
     pub(crate) ctx: Option<Arc<Ctx>>,
+    pub(crate) proxy_cfg: Option<Arc<RwLock<Arc<ProxyConfig>>>>,
+    pub(crate) direct_connect: Option<Connect>,
 }
 
 #[cfg(test)]
@@ -84,11 +119,19 @@ impl Policy {
             }),
             current: Arc::new(|_| true),
             ctx: None,
+            proxy_cfg: None,
+            direct_connect: None,
         }
     }
 }
 
 impl Policy {
+    fn proxy_config(&self) -> Option<Arc<ProxyConfig>> {
+        self.proxy_cfg
+            .as_ref()
+            .map(|cfg| cfg.read().unwrap().clone())
+    }
+
     fn has_address_rules(&self) -> bool {
         self.ctx.as_ref().is_some_and(|ctx| ctx.has_address_rules())
     }
@@ -111,67 +154,16 @@ impl Policy {
     }
 }
 
-/// Quote the invoking packet as received, including IPv4 options if present.
-fn port_unreachable(original: &[u8], mtu: usize) -> Option<Vec<u8>> {
-    const ICMP_HEADER: usize = 8;
-    match original.first()? >> 4 {
-        4 => {
-            let ip = Ipv4Packet::new_checked(original).ok()?;
-            let quote = original.get(..usize::from(ip.header_len()) + 8)?;
-            let outer = Ipv4Repr {
-                src_addr: ip.dst_addr(),
-                dst_addr: ip.src_addr(),
-                next_header: IpProtocol::Icmp,
-                payload_len: ICMP_HEADER + quote.len(),
-                hop_limit: 64,
-            };
-            let header = outer.buffer_len();
-            let len = header + outer.payload_len;
-            (len <= mtu).then_some(())?;
-            let mut bytes = vec![0; len];
-            outer.emit(
-                &mut Ipv4Packet::new_unchecked(&mut bytes),
-                &ChecksumCapabilities::default(),
-            );
-            let icmp = &mut bytes[header..];
-            icmp[..2].copy_from_slice(&[3, 3]);
-            icmp[ICMP_HEADER..].copy_from_slice(quote);
-            Icmpv4Packet::new_unchecked(icmp).fill_checksum();
-            Some(bytes)
-        }
-        6 => {
-            let ip = Ipv6Packet::new_checked(original).ok()?;
-            let mut outer = Ipv6Repr {
-                src_addr: ip.dst_addr(),
-                dst_addr: ip.src_addr(),
-                next_header: IpProtocol::Icmpv6,
-                payload_len: 0,
-                hop_limit: 64,
-            };
-            let header = outer.buffer_len();
-            // An ICMPv6 error must fit in the IPv6 minimum MTU.
-            let max_quote = mtu.min(1280).checked_sub(header + ICMP_HEADER)?;
-            let quote = original.get(..original.len().min(max_quote))?;
-            (quote.len() >= header + 8).then_some(())?;
-            outer.payload_len = ICMP_HEADER + quote.len();
-            let mut bytes = vec![0; header + outer.payload_len];
-            outer.emit(&mut Ipv6Packet::new_unchecked(&mut bytes));
-            let icmp = &mut bytes[header..];
-            icmp[..2].copy_from_slice(&[1, 4]);
-            icmp[ICMP_HEADER..].copy_from_slice(quote);
-            Icmpv6Packet::new_unchecked(icmp).fill_checksum(&outer.src_addr, &outer.dst_addr);
-            Some(bytes)
-        }
-        _ => None,
-    }
-}
-
 /// A socket of ours for one port of an app, and for one kind of address.
 struct Port {
     /// Recent destinations for a shared, unconnected UDP socket.
     peers: VecDeque<SocketAddr>,
     /// The answer task owns the socket so it closes even if the relay is busy.
     socket: Weak<UdpSocket>,
+    /// SOCKS5 UDP relay destination when proxying UDP; `None` for direct UDP.
+    relay: Option<SocketAddr>,
+    /// Proxy identity (endpoint and credentials) so any change reopens cleanly.
+    proxy_tag: Option<ProxyIdentity>,
     /// When something last passed, in milliseconds since `Forwarder::started`.
     used: Arc<AtomicU64>,
     task: tokio::task::AbortHandle,
@@ -190,6 +182,7 @@ pub struct Reply {
     open: Arc<AtomicBool>,
     packet: Vec<u8>,
     owner: Option<Owner>,
+    route: RouteKind,
 }
 
 struct CachedAdmission {
@@ -197,9 +190,31 @@ struct CachedAdmission {
     expires: Instant,
 }
 
+struct PendingSocks5 {
+    id: ProxyIdentity,
+    datagrams: VecDeque<(SocketAddr, Vec<u8>)>,
+}
+
+struct Socks5Ready {
+    key: PortKey,
+    id: ProxyIdentity,
+    result: std::io::Result<proxy::Socks5UdpRelay>,
+}
+
+struct AnswerTarget {
+    app: SocketAddr,
+    owner: Option<Owner>,
+    route: RouteKind,
+    expected_peer: Option<SocketAddr>,
+}
+
 pub struct Forwarder {
     admissions: HashMap<(SocketAddr, SocketAddr), CachedAdmission>,
-    ports: HashMap<(SocketAddr, Option<(SocketAddr, Owner)>), Port>,
+    ports: HashMap<PortKey, Port>,
+    pending_socks5: HashMap<PortKey, PendingSocks5>,
+    socks5_tx: mpsc::Sender<Socks5Ready>,
+    socks5_rx: Option<mpsc::Receiver<Socks5Ready>>,
+    socks5_backoff: Option<(ProxyIdentity, Instant)>,
     /// The packets for the apps, for whoever has the VPN's descriptor.
     back: mpsc::Sender<Reply>,
     protect: Protect,
@@ -216,9 +231,14 @@ pub struct Forwarder {
 
 impl Forwarder {
     pub fn new(back: mpsc::Sender<Reply>, protect: Protect, policy: Policy, mtu: usize) -> Self {
+        let (socks5_tx, socks5_rx) = mpsc::channel(32);
         Self {
             admissions: HashMap::new(),
             ports: HashMap::new(),
+            pending_socks5: HashMap::new(),
+            socks5_tx,
+            socks5_rx: Some(socks5_rx),
+            socks5_backoff: None,
             back,
             protect,
             policy,
@@ -231,70 +251,157 @@ impl Forwarder {
         }
     }
 
-    async fn open(
+    fn take_socks5_rx(&mut self) -> mpsc::Receiver<Socks5Ready> {
+        self.socks5_rx
+            .take()
+            .expect("SOCKS5 receiver taken once by relay")
+    }
+
+    fn in_socks5_backoff(&mut self, id: &ProxyIdentity) -> bool {
+        if let Some((failed, until)) = &self.socks5_backoff {
+            if failed == id && Instant::now() < *until {
+                return true;
+            }
+            self.socks5_backoff = None;
+        }
+        false
+    }
+
+    fn record_open_failure(&mut self, error: &std::io::Error) {
+        if !std::mem::replace(&mut self.told_open_failure, true) {
+            log(&format!("udp: a socket could not be opened: {error}"));
+        }
+    }
+
+    async fn open_direct_port(
         &mut self,
-        datagram: &Datagram<'_>,
+        app: SocketAddr,
+        server: SocketAddr,
         owner: Option<Owner>,
     ) -> std::io::Result<&mut Port> {
-        let key = (datagram.app, owner.map(|owner| (datagram.server, owner)));
+        let key = (app, owner.map(|o| (server, o)), RouteKind::Direct);
         if self.ports.get(&key).is_some_and(|p| !p.open.load(Relaxed)) {
             self.ports.remove(&key);
         }
         if !self.ports.contains_key(&key) {
-            if self.ports.len() >= MAX_PORTS {
-                self.reap_closed();
-            }
-            // Still full: the one unused for longest makes room. Its
-            // task ends when it finds itself closed.
-            if self.ports.len() >= MAX_PORTS {
-                let oldest = self
-                    .ports
-                    .iter()
-                    .min_by_key(|(_, port)| port.used.load(Relaxed))
-                    .map(|(key, _)| *key);
-                if let Some(key) = oldest {
-                    self.ports.remove(&key);
-                }
-            }
-            let any: SocketAddr = if datagram.server.is_ipv4() {
-                (Ipv4Addr::UNSPECIFIED, 0).into()
-            } else {
-                (Ipv6Addr::UNSPECIFIED, 0).into()
-            };
-            let socket = std::net::UdpSocket::bind(any)?;
-            socket.set_nonblocking(true)?;
-            let socket = protect_socket(self.protect.clone(), socket).await?;
-            if owner.is_some() {
-                socket.connect(datagram.server)?;
-            }
-            let socket = Arc::new(UdpSocket::from_std(socket)?);
-            let upstream = Arc::downgrade(&socket);
-            let used = Arc::new(AtomicU64::new(self.started.elapsed().as_millis() as u64));
-            let open = Arc::new(AtomicBool::new(true));
-            let closed = self.closed.clone();
-            let receiving = answers(
-                socket,
-                used.clone(),
-                open.clone(),
-                (datagram.app, owner),
-                self.back.clone(),
-                self.mtu,
-                self.started,
-            );
-            let task = tokio::spawn(async move {
-                receiving.await;
-                closed.notify_one();
-            });
-            let port = Port {
-                peers: VecDeque::new(),
-                socket: upstream,
-                used,
-                open,
-                task: task.abort_handle(),
-            };
+            self.make_room();
+            let port = self.bind_direct(app, server, owner).await?;
             self.ports.insert(key, port);
         }
-        Ok(self.ports.get_mut(&key).expect("open UDP port"))
+        Ok(self.ports.get_mut(&key).expect("open direct UDP port"))
+    }
+
+    fn make_room(&mut self) {
+        if self.ports.len() >= MAX_PORTS {
+            self.reap_closed();
+        }
+        // Still full: the one unused for longest makes room. Its
+        // task ends when it finds itself closed.
+        if self.ports.len() >= MAX_PORTS {
+            let oldest = self
+                .ports
+                .iter()
+                .min_by_key(|(_, port)| port.used.load(Relaxed))
+                .map(|(key, _)| *key);
+            if let Some(key) = oldest {
+                self.ports.remove(&key);
+            }
+        }
+    }
+
+    async fn bind_direct(
+        &self,
+        app: SocketAddr,
+        server: SocketAddr,
+        owner: Option<Owner>,
+    ) -> std::io::Result<Port> {
+        let any: SocketAddr = if server.is_ipv4() {
+            (Ipv4Addr::UNSPECIFIED, 0).into()
+        } else {
+            (Ipv6Addr::UNSPECIFIED, 0).into()
+        };
+        let socket = std::net::UdpSocket::bind(any)?;
+        socket.set_nonblocking(true)?;
+        let socket = protect_socket(self.protect.clone(), socket).await?;
+        if owner.is_some() {
+            socket.connect(server)?;
+        }
+        let socket = Arc::new(UdpSocket::from_std(socket)?);
+        let target = AnswerTarget {
+            app,
+            owner,
+            route: RouteKind::Direct,
+            expected_peer: owner.map(|_| server),
+        };
+        Ok(self.spawn_port(socket, target, None, None, None))
+    }
+
+    async fn bind_socks5(
+        &self,
+        key: PortKey,
+        relay: proxy::Socks5UdpRelay,
+        id: ProxyIdentity,
+    ) -> std::io::Result<Port> {
+        let any: SocketAddr = if relay.relay_addr.is_ipv4() {
+            (Ipv4Addr::UNSPECIFIED, 0).into()
+        } else {
+            (Ipv6Addr::UNSPECIFIED, 0).into()
+        };
+        let socket = std::net::UdpSocket::bind(any)?;
+        socket.set_nonblocking(true)?;
+        let socket = protect_socket(self.protect.clone(), socket).await?;
+        socket.connect(relay.relay_addr)?;
+        let socket = Arc::new(UdpSocket::from_std(socket)?);
+        let target = AnswerTarget {
+            app: key.0,
+            owner: key.1.map(|(_, o)| o),
+            route: RouteKind::Proxied,
+            expected_peer: key.1.map(|(peer, _)| peer),
+        };
+        Ok(self.spawn_port(
+            socket,
+            target,
+            Some(relay.relay_addr),
+            Some(relay.control),
+            Some(id),
+        ))
+    }
+
+    fn spawn_port(
+        &self,
+        socket: Arc<UdpSocket>,
+        target: AnswerTarget,
+        relay: Option<SocketAddr>,
+        control: Option<TcpStream>,
+        proxy_tag: Option<ProxyIdentity>,
+    ) -> Port {
+        let upstream = Arc::downgrade(&socket);
+        let used = Arc::new(AtomicU64::new(self.started.elapsed().as_millis() as u64));
+        let open = Arc::new(AtomicBool::new(true));
+        let closed = self.closed.clone();
+        let receiving = answers(
+            socket,
+            used.clone(),
+            open.clone(),
+            target,
+            self.back.clone(),
+            self.mtu,
+            self.started,
+            control,
+        );
+        let task = tokio::spawn(async move {
+            receiving.await;
+            closed.notify_one();
+        });
+        Port {
+            peers: VecDeque::new(),
+            socket: upstream,
+            relay,
+            proxy_tag,
+            used,
+            open,
+            task: task.abort_handle(),
+        }
     }
 
     fn reap_closed(&mut self) {
@@ -377,42 +484,193 @@ impl Forwarder {
     }
 
     async fn forward(&mut self, datagram: &Datagram<'_>, owner: Option<Owner>) {
-        let now = self.started.elapsed().as_millis() as u64;
-        let port = match self.open(datagram, owner).await {
-            Ok(port) => port,
-            // The datagram is dropped, as the network may drop it: the app
-            // sends again, and the next one tries a socket anew. Told of
-            // once, since every datagram may fail alike.
-            Err(error) => {
-                if !std::mem::replace(&mut self.told_open_failure, true) {
-                    log(&format!("udp: a socket could not be opened: {error}"));
+        let proxy_cfg = self.policy.proxy_config();
+        let active_proxy = proxy_cfg
+            .as_deref()
+            .filter(|cfg| cfg.is_enabled() && !cfg.should_bypass(datagram.server.ip()));
+        match active_proxy {
+            Some(cfg) if cfg.mode == ProxyMode::Socks5 => {
+                let id = ProxyIdentity::of(cfg);
+                if self.in_socks5_backoff(&id) {
+                    if cfg.udp_direct_fallback {
+                        self.send_direct(datagram.app, owner, datagram.server, datagram.payload)
+                            .await;
+                    }
+                    return;
                 }
+                let key = (
+                    datagram.app,
+                    owner.map(|o| (datagram.server, o)),
+                    RouteKind::Proxied,
+                );
+                let now = self.started.elapsed().as_millis() as u64;
+                if let Some(port) = self.ports.get_mut(&key)
+                    && port.open.load(Relaxed)
+                    && port.proxy_tag.as_ref() == Some(&id)
+                {
+                    write_to_port(port, now, owner, datagram.server, datagram.payload);
+                    return;
+                }
+                self.ports.remove(&key);
+                self.queue_socks5(key, datagram, cfg, id);
+            }
+            Some(cfg) if cfg.mode == ProxyMode::Http => {
+                if cfg.udp_direct_fallback {
+                    self.send_direct(datagram.app, owner, datagram.server, datagram.payload)
+                        .await;
+                }
+            }
+            _ => {
+                self.send_direct(datagram.app, owner, datagram.server, datagram.payload)
+                    .await;
+            }
+        }
+    }
+
+    fn queue_socks5(
+        &mut self,
+        key: PortKey,
+        datagram: &Datagram<'_>,
+        cfg: &ProxyConfig,
+        id: ProxyIdentity,
+    ) {
+        if let Some(pending) = self.pending_socks5.get_mut(&key)
+            && pending.id == id
+        {
+            if pending.datagrams.len() >= MAX_PENDING_DATAGRAMS {
+                pending.datagrams.pop_front();
+            }
+            pending
+                .datagrams
+                .push_back((datagram.server, datagram.payload.to_vec()));
+            return;
+        }
+        if !self.pending_socks5.contains_key(&key)
+            && self.pending_socks5.len() >= MAX_PENDING_SOCKS5
+        {
+            return;
+        }
+        let Some(direct) = self.policy.direct_connect.clone() else {
+            return;
+        };
+        let mut datagrams = VecDeque::with_capacity(MAX_PENDING_DATAGRAMS);
+        datagrams.push_back((datagram.server, datagram.payload.to_vec()));
+        self.pending_socks5.insert(
+            key,
+            PendingSocks5 {
+                id: id.clone(),
+                datagrams,
+            },
+        );
+        let cfg = cfg.clone();
+        let tx = self.socks5_tx.clone();
+        tokio::spawn(async move {
+            let result = proxy::associate_udp(&direct, &cfg).await;
+            let _ = tx.send(Socks5Ready { key, id, result }).await;
+        });
+    }
+
+    async fn finish_socks5(&mut self, ready: Socks5Ready) {
+        let Some(pending) = self.pending_socks5.get(&ready.key) else {
+            return;
+        };
+        if pending.id != ready.id {
+            return;
+        }
+        let pending = self.pending_socks5.remove(&ready.key).unwrap();
+        let owner = ready.key.1.map(|(_, o)| o);
+        let matches_current = |cfg: Option<&ProxyConfig>| {
+            cfg.is_some_and(|c| {
+                c.is_enabled() && c.mode == ProxyMode::Socks5 && ProxyIdentity::of(c) == ready.id
+            })
+        };
+        let current = self.policy.proxy_config();
+        if !matches_current(current.as_deref()) {
+            self.redispatch_queued(ready.key.0, owner, pending.datagrams)
+                .await;
+            return;
+        }
+        let opened = match ready.result {
+            Ok(relay) => self.bind_socks5(ready.key, relay, ready.id.clone()).await,
+            Err(err) => Err(err),
+        };
+        // Recheck proxy policy after awaiting socket protection so a concurrent
+        // change never flushes queued datagrams through a stale endpoint.
+        let current = self.policy.proxy_config();
+        let Some(cfg) = current.as_deref().filter(|c| matches_current(Some(*c))) else {
+            self.redispatch_queued(ready.key.0, owner, pending.datagrams)
+                .await;
+            return;
+        };
+        match opened {
+            Ok(mut port) => {
+                self.make_room();
+                let now = self.started.elapsed().as_millis() as u64;
+                let mut bypassed = Vec::new();
+                for (server, payload) in pending.datagrams {
+                    if cfg.should_bypass(server.ip()) {
+                        bypassed.push((server, payload));
+                    } else {
+                        write_to_port(&mut port, now, owner, server, &payload);
+                    }
+                }
+                self.ports.insert(ready.key, port);
+                for (server, payload) in bypassed {
+                    self.send_direct(ready.key.0, owner, server, &payload).await;
+                }
+            }
+            Err(error) => {
+                if cfg.udp_direct_fallback {
+                    self.socks5_backoff =
+                        Some((ready.id, Instant::now() + SOCKS5_FALLBACK_BACKOFF));
+                    for (server, payload) in pending.datagrams {
+                        self.send_direct(ready.key.0, owner, server, &payload).await;
+                    }
+                } else {
+                    self.record_open_failure(&error);
+                }
+            }
+        }
+    }
+
+    async fn redispatch_queued(
+        &mut self,
+        app: SocketAddr,
+        owner: Option<Owner>,
+        datagrams: VecDeque<(SocketAddr, Vec<u8>)>,
+    ) {
+        let proxy_cfg = self.policy.proxy_config();
+        for (server, payload) in datagrams {
+            let direct_ok = match proxy_cfg
+                .as_deref()
+                .filter(|c| c.is_enabled() && !c.should_bypass(server.ip()))
+            {
+                None => true,
+                Some(c) if c.mode == ProxyMode::Http => c.udp_direct_fallback,
+                Some(_) => false,
+            };
+            if direct_ok {
+                self.send_direct(app, owner, server, &payload).await;
+            }
+        }
+    }
+
+    async fn send_direct(
+        &mut self,
+        app: SocketAddr,
+        owner: Option<Owner>,
+        server: SocketAddr,
+        payload: &[u8],
+    ) {
+        let now = self.started.elapsed().as_millis() as u64;
+        let port = match self.open_direct_port(app, server, owner).await {
+            Ok(port) => port,
+            Err(error) => {
+                self.record_open_failure(&error);
                 return;
             }
         };
-        let Some(socket) = port.socket.upgrade() else {
-            return;
-        };
-        port.used.fetch_max(now, Relaxed);
-        // Try the nonblocking syscall even before Tokio sees the first
-        // writable event for a newly registered socket.
-        let socket = socket2::SockRef::from(&*socket);
-        if owner.is_some() {
-            let _ = socket.send(datagram.payload);
-        } else if socket
-            .send_to(datagram.payload, &datagram.server.into())
-            .is_ok()
-        {
-            // Ordinary UDP can use one local port with several peers, as
-            // in ICE. Keep its external port stable and admit only replies
-            // from destinations the app has actually contacted.
-            if let Some(i) = port.peers.iter().position(|p| *p == datagram.server) {
-                port.peers.remove(i);
-            } else if port.peers.len() == MAX_PEERS_PER_PORT {
-                port.peers.pop_front();
-            }
-            port.peers.push_back(datagram.server);
-        }
+        write_to_port(port, now, owner, server, payload);
     }
 
     /// The app port may have changed hands while its reply waited for TUN.
@@ -430,7 +688,7 @@ impl Forwarder {
             }
         } else if !self
             .ports
-            .get(&(packet.server, None))?
+            .get(&(packet.server, None, reply.route))?
             .peers
             .contains(&packet.app)
         {
@@ -464,6 +722,7 @@ pub async fn relay(
 ) {
     let (to_relay, mut replies) = mpsc::channel(256);
     let mut forwarder = Forwarder::new(to_relay, protect, policy, mtu);
+    let mut socks5_rx = forwarder.take_socks5_rx();
     let closed = forwarder.closed.clone();
     loop {
         tokio::select! {
@@ -476,6 +735,7 @@ pub async fn relay(
                     let _ = to_tun.try_send(error);
                 }
             }
+            Some(ready) = socks5_rx.recv() => forwarder.finish_socks5(ready).await,
             () = closed.notified() => forwarder.reap_closed(),
             Some(reply) = replies.recv() => {
                 if let Some(packet) = forwarder.deliver(reply).await {
@@ -486,49 +746,11 @@ pub async fn relay(
     }
 }
 
-/// Gives the answers that come to a socket back to the app, until the
-/// socket has been idle for long enough or was closed to make room.
-async fn answers(
-    socket: Arc<UdpSocket>,
-    used: Arc<AtomicU64>,
-    open: Arc<AtomicBool>,
-    (app, owner): (SocketAddr, Option<Owner>),
-    back: mpsc::Sender<Reply>,
-    mtu: usize,
-    started: tokio::time::Instant,
-) {
-    let mut buf = vec![0u8; mtu];
-    while open.load(Relaxed) {
-        let deadline = || started + Duration::from_millis(used.load(Relaxed)) + IDLE;
-        match tokio::time::timeout_at(deadline(), socket.recv_from(&mut buf)).await {
-            Ok(Ok((n, from))) => {
-                used.fetch_max(started.elapsed().as_millis() as u64, Relaxed);
-                // An answer longer than a packet may be is dropped: the
-                // app asked with one that was not.
-                if let Some(packet) = packet(from, app, &buf[..n], mtu) {
-                    // Dropped if the apps are not taking what they are
-                    // given: nothing waits on a datagram.
-                    let _ = back.try_send(Reply {
-                        packet,
-                        owner,
-                        open: open.clone(),
-                    });
-                }
-            }
-            Ok(Err(_)) => break,
-            Err(_) => {
-                if tokio::time::Instant::now() >= deadline() {
-                    break;
-                }
-            }
-        }
-    }
-    open.store(false, Relaxed);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::datagram::packet;
+    use smoltcp::wire::{Icmpv4Packet, Icmpv6Packet, IpProtocol, Ipv4Packet, Ipv6Packet};
 
     const MTU: usize = 1500;
 
@@ -624,6 +846,8 @@ mod tests {
                     lookup,
                     current: Arc::new(|_| true),
                     ctx: None,
+                    proxy_cfg: None,
+                    direct_connect: None,
                 };
                 // Passed on, as far as asking for a socket to send it by.
                 let passed = Arc::new(AtomicBool::new(false));
@@ -679,6 +903,7 @@ mod tests {
             packet: packet(peer, app, b"reply", 1500).unwrap(),
             open: Arc::new(AtomicBool::new(true)),
             owner: Some(owner),
+            route: RouteKind::Direct,
         };
         let first = forwarder.admission(app, peer).await.unwrap();
         assert_eq!(forwarder.admission(app, peer).await, Some(first));
@@ -717,7 +942,8 @@ mod tests {
             f.deliver(Reply {
                 packet,
                 open: Arc::new(AtomicBool::new(true)),
-                owner: Some((10001, 1))
+                owner: Some((10001, 1)),
+                route: RouteKind::Direct,
             })
             .await
             .is_none()
@@ -740,6 +966,8 @@ mod tests {
             }),
             current: Arc::new(|_| true),
             ctx: None,
+            proxy_cfg: None,
+            direct_connect: None,
         };
         let owner = policy
             .admission(
@@ -930,5 +1158,82 @@ mod tests {
             .await;
         assert!(forwarder.is_empty());
         assert!(packets.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn socks5_setup_does_not_block_direct_udp_and_backoff_reuses_direct_port() {
+        let lan = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let lan_addr = lan.local_addr().unwrap();
+
+        // Proxy dialer that stalls until released, then fails so fallback engages.
+        let gate = Arc::new(Notify::new());
+        let gate_ref = gate.clone();
+        let dial_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let dial_count_ref = dial_count.clone();
+        let direct_connect: Connect = Arc::new(move |_| {
+            dial_count_ref.fetch_add(1, Relaxed);
+            let gate = gate_ref.clone();
+            Box::pin(async move {
+                gate.notified().await;
+                Err(std::io::ErrorKind::ConnectionRefused.into())
+            })
+        });
+        let proxy_cfg = Arc::new(RwLock::new(Arc::new(ProxyConfig {
+            mode: ProxyMode::Socks5,
+            host: Some("127.0.0.1".into()),
+            port: 1080,
+            udp_direct_fallback: true,
+            ..ProxyConfig::default()
+        })));
+        let policy = Policy {
+            lookup: Policy::test(None).lookup,
+            current: Arc::new(|_| true),
+            ctx: None,
+            proxy_cfg: Some(proxy_cfg),
+            direct_connect: Some(direct_connect),
+        };
+        let (back, _replies) = mpsc::channel(8);
+        let mut forwarder = Forwarder::new(back, Arc::new(|_| true), policy, MTU);
+        let mut socks5_rx = forwarder.take_socks5_rx();
+
+        let app: SocketAddr = "10.0.0.2:41000".parse().unwrap();
+        // Public peer queues SOCKS5 association without blocking.
+        forwarder
+            .send(&Datagram {
+                app,
+                server: "198.51.100.7:5000".parse().unwrap(),
+                payload: b"pub1",
+            })
+            .await;
+        assert_eq!(forwarder.pending_socks5.len(), 1);
+
+        // Bypassed LAN peer on the same app port is forwarded immediately while SOCKS5 is pending.
+        forwarder
+            .send(&Datagram {
+                app,
+                server: lan_addr,
+                payload: b"lan",
+            })
+            .await;
+        let mut buf = [0u8; 16];
+        let (n, _) = tokio::time::timeout(Duration::from_secs(1), lan.recv_from(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(&buf[..n], b"lan");
+
+        // Release SOCKS5 dial failure -> fallback engages backoff, so a second public datagram does not re-dial.
+        gate.notify_one();
+        let ready = socks5_rx.recv().await.unwrap();
+        forwarder.finish_socks5(ready).await;
+        assert_eq!(dial_count.load(Relaxed), 1);
+        forwarder
+            .send(&Datagram {
+                app,
+                server: "198.51.100.7:5000".parse().unwrap(),
+                payload: b"pub2",
+            })
+            .await;
+        assert_eq!(dial_count.load(Relaxed), 1);
     }
 }

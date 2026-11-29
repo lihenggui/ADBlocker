@@ -201,4 +201,19 @@
     <string name="feature_settings_userscripts_remove">Удалить скрипт</string>
     <string name="feature_settings_userscripts_imported">Скрипт импортирован</string>
     <string name="feature_settings_userscripts_removed">Скрипт удалён</string>
+    <string name="feature_settings_proxy_title">Исходящий прокси</string>
+    <string name="feature_settings_proxy_summary">Направлять отфильтрованный VPN-трафик через SOCKS5 или HTTP CONNECT. Локальные адреса всегда идут напрямую.</string>
+    <string name="feature_settings_proxy_mode_off">Выкл.</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Хост прокси</string>
+    <string name="feature_settings_proxy_port_label">Порт</string>
+    <string name="feature_settings_proxy_advanced_label">Авторизация и исключения</string>
+    <string name="feature_settings_proxy_username_label">Имя пользователя (необязательно)</string>
+    <string name="feature_settings_proxy_password_label">Пароль (необязательно)</string>
+    <string name="feature_settings_proxy_password_saved">Сохранён (оставьте пустым)</string>
+    <string name="feature_settings_proxy_clear_password">Очистить</string>
+    <string name="feature_settings_proxy_bypass_label">Исключить IP или CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">Разрешить прямой откат UDP</string>
+    <string name="feature_settings_proxy_saved">Настройки прокси сохранены</string>
 </resources>

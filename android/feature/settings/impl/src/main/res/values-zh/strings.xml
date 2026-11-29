@@ -195,4 +195,19 @@
     <string name="feature_settings_userscripts_remove">移除用户脚本</string>
     <string name="feature_settings_userscripts_imported">用户脚本已导入</string>
     <string name="feature_settings_userscripts_removed">用户脚本已移除</string>
+    <string name="feature_settings_proxy_title">出站代理</string>
+    <string name="feature_settings_proxy_summary">将 VPN 过滤后的流量链式转发至上游 SOCKS5 或 HTTP CONNECT 代理。本地与内网地址始终直连绕过。</string>
+    <string name="feature_settings_proxy_mode_off">关闭</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">代理主机</string>
+    <string name="feature_settings_proxy_port_label">端口</string>
+    <string name="feature_settings_proxy_advanced_label">认证与绕过规则</string>
+    <string name="feature_settings_proxy_username_label">用户名（可选）</string>
+    <string name="feature_settings_proxy_password_label">密码（可选）</string>
+    <string name="feature_settings_proxy_password_saved">已保存（留空则保持不变）</string>
+    <string name="feature_settings_proxy_clear_password">清除</string>
+    <string name="feature_settings_proxy_bypass_label">绕过 IP 或 CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">允许 UDP 回退直连</string>
+    <string name="feature_settings_proxy_saved">出站代理设置已保存</string>
 </resources>

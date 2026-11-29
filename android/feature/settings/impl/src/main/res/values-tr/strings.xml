@@ -197,4 +197,19 @@
     <string name="feature_settings_userscripts_remove">Kullanıcı betiğini kaldır</string>
     <string name="feature_settings_userscripts_imported">Kullanıcı betiği içe aktarıldı</string>
     <string name="feature_settings_userscripts_removed">Kullanıcı betiği kaldırıldı</string>
+    <string name="feature_settings_proxy_title">Giden vekil sunucu</string>
+    <string name="feature_settings_proxy_summary">Filtrelenen VPN trafiğini SOCKS5 veya HTTP CONNECT üzerinden yönlendirir. Yerel adresler her zaman doğrudan bağlanır.</string>
+    <string name="feature_settings_proxy_mode_off">Kapalı</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Vekil sunucu</string>
+    <string name="feature_settings_proxy_port_label">Bağlantı noktası</string>
+    <string name="feature_settings_proxy_advanced_label">Kimlik doğrulama ve istisnalar</string>
+    <string name="feature_settings_proxy_username_label">Kullanıcı adı (isteğe bağlı)</string>
+    <string name="feature_settings_proxy_password_label">Parola (isteğe bağlı)</string>
+    <string name="feature_settings_proxy_password_saved">Kayıtlı (korumak için boş bırakın)</string>
+    <string name="feature_settings_proxy_clear_password">Temizle</string>
+    <string name="feature_settings_proxy_bypass_label">Atlanacak IP veya CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">Doğrudan UDP yedeklemesine izin ver</string>
+    <string name="feature_settings_proxy_saved">Giden vekil sunucu kaydedildi</string>
 </resources>

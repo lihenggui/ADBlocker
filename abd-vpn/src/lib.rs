@@ -33,6 +33,7 @@ pub mod fuzzing;
 mod jni;
 mod log;
 mod platform;
+mod proxy;
 mod session;
 mod stack;
 mod tunnel;

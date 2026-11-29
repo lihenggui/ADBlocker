@@ -223,4 +223,19 @@
     <string name="feature_settings_userscripts_remove">Remove userscript</string>
     <string name="feature_settings_userscripts_imported">Userscript imported</string>
     <string name="feature_settings_userscripts_removed">Userscript removed</string>
+    <string name="feature_settings_proxy_title">Outbound proxy</string>
+    <string name="feature_settings_proxy_summary">Chain filtered VPN traffic through an upstream SOCKS5 or HTTP CONNECT proxy. Local and private addresses always bypass the proxy.</string>
+    <string name="feature_settings_proxy_mode_off">Off</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Proxy host</string>
+    <string name="feature_settings_proxy_port_label">Port</string>
+    <string name="feature_settings_proxy_advanced_label">Authentication &amp; bypass</string>
+    <string name="feature_settings_proxy_username_label">Username (optional)</string>
+    <string name="feature_settings_proxy_password_label">Password (optional)</string>
+    <string name="feature_settings_proxy_password_saved">Saved (leave blank to keep)</string>
+    <string name="feature_settings_proxy_clear_password">Clear</string>
+    <string name="feature_settings_proxy_bypass_label">Bypass IPs or CIDRs</string>
+    <string name="feature_settings_proxy_udp_fallback">Allow direct UDP fallback</string>
+    <string name="feature_settings_proxy_saved">Outbound proxy saved</string>
 </resources>

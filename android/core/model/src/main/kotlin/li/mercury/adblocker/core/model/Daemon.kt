@@ -169,3 +169,25 @@ data class UserscriptSummary(
     val matchCount: Int = 0,
     val bytes: Int = 0,
 )
+
+enum class ProxyMode { Off, Socks5, Http }
+
+/** VPN-mode outbound proxy configuration (`abd proxy --json`). */
+data class ProxyConfig(
+    val mode: ProxyMode = ProxyMode.Off,
+    val host: String? = null,
+    val port: Int = 0,
+    val username: String? = null,
+    val hasPassword: Boolean = false,
+    val bypass: List<String> = emptyList(),
+    val udpDirectFallback: Boolean = false,
+)
+
+/** How a proxy settings save treats the stored password. */
+sealed interface ProxyPasswordUpdate {
+    data object Keep : ProxyPasswordUpdate
+
+    data object Clear : ProxyPasswordUpdate
+
+    data class Set(val value: String) : ProxyPasswordUpdate
+}
