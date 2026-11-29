@@ -205,7 +205,7 @@ async fn response_rules_match_the_forwarded_url_and_assumed_types_never_retry_tr
         .await
         .unwrap();
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body, "changed identity");
+    assert_eq!(body, "changed none");
     let (_, status, body, _) = rig
         .get_response(Trust::System, H1, "/replace/json", None)
         .await

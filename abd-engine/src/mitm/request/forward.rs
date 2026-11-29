@@ -17,9 +17,7 @@ use std::sync::Arc;
 
 use http_body_util::BodyExt;
 use hyper::body::{Body as _, Incoming};
-use hyper::header::{
-    ACCEPT_ENCODING, CONNECTION, CONTENT_SECURITY_POLICY, HeaderName, HeaderValue, UPGRADE,
-};
+use hyper::header::{CONNECTION, CONTENT_SECURITY_POLICY, HeaderName, HeaderValue, UPGRADE};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 
@@ -95,8 +93,17 @@ pub(super) async fn send<'a>(
     });
     let hiding = hiding_for(shared, filters, &req, url, kind.as_str());
     rewrite.ask_for_identity |= hiding.is_some();
-    let response = forward_response(shared, upstream, req, url, rewrite, pending).await;
-    Ok(hide(filters, response, hiding).await)
+    let (response, allow_transform) = forward_response(
+        shared,
+        upstream,
+        req,
+        url,
+        rewrite,
+        pending,
+        hiding.is_some(),
+    )
+    .await;
+    Ok(hide(filters, response, hiding.filter(|_| allow_transform)).await)
 }
 
 async fn forward_response(
@@ -106,10 +113,12 @@ async fn forward_response(
     url: &str,
     mut rewrite: RewritePlan,
     pending: Option<PendingVerdict<'_>>,
-) -> Response<Body> {
-    if rewrite.ask_for_identity {
-        req.headers_mut()
-            .insert(ACCEPT_ENCODING, HeaderValue::from_static("identity"));
+    hiding_active: bool,
+) -> (Response<Body>, bool) {
+    let req_no_transform = crate::encoding::has_no_transform(req.headers());
+    let allow_decode = !crate::encoding::forbids_identity(req.headers()) && !req_no_transform;
+    if rewrite.ask_for_identity && allow_decode {
+        crate::encoding::cap_accept_encoding(req.headers_mut());
     }
     // A WebSocket starts as a request asking to switch protocols; once the
     // server agrees the two connections are joined and no longer read.
@@ -122,27 +131,31 @@ async fn forward_response(
         Err(e) => {
             let Shared { ctx, package, .. } = shared;
             trace!(ctx, "error   {package} {url}: {e}");
-            return empty(StatusCode::BAD_GATEWAY);
+            return (empty(StatusCode::BAD_GATEWAY), false);
         }
     };
     let mime = crate::media_type::read(resp.headers());
     let is_html = mime.is_some_and(html::takes);
     let xhtml = mime.is_some_and(|mime| mime.eq_ignore_ascii_case("application/xhtml+xml"));
     let csp_document = pending.is_none() || is_html;
+    // Read Cache-Control: no-transform from the original response before any
+    // response-header removal rule runs, and gate all body transforms with it.
+    let allow_transform = !req_no_transform && !crate::encoding::has_no_transform(resp.headers());
     // A protocol switch has no response representation to classify.
     if let Some(pending) = pending
         && resp.status() != StatusCode::SWITCHING_PROTOCOLS
         && let Some(kind) = response_kind(resp.headers())
         && let Some(blocked) = pending.finish(kind, &mut rewrite)
     {
-        return finish_block(upstream, resp, blocked).await;
+        return (finish_block(upstream, resp, blocked).await, false);
     }
     join_upgrade(shared, &mut resp, app_upgrade, connect_tunnel);
-    let html = (is_html && !rewrite.body.html.is_empty()).then(|| html::Action {
-        rules: std::mem::take(&mut rewrite.body.html),
-        charset: crate::html::transport_charset(resp.headers()).map(str::to_owned),
-        xhtml,
-    });
+    let html =
+        (allow_transform && is_html && !rewrite.body.html.is_empty()).then(|| html::Action {
+            rules: std::mem::take(&mut rewrite.body.html),
+            charset: crate::html::transport_charset(resp.headers()).map(str::to_owned),
+            xhtml,
+        });
     // The verdict, upgrade handling and HTML charset use the original head.
     // Remove headers before the body rewrite and cosmetic code use the head
     // for the app. Content-Type, framing, encoding and CSP are protected.
@@ -155,7 +168,41 @@ async fn forward_response(
         }
         cookie::response(resp.headers_mut(), rewrite.cookie_rules());
     }
-    crate::rewrite::wrap(resp, rewrite.body.actions, html, url)
+    if !allow_transform {
+        return (resp.map(BodyExt::boxed), false);
+    }
+    let resp = decode_if_needed(
+        resp,
+        &rewrite.body.actions,
+        html.as_ref(),
+        hiding_active,
+        allow_decode,
+    )
+    .await;
+    (
+        crate::rewrite::wrap(resp, rewrite.body.actions, html, url),
+        true,
+    )
+}
+
+async fn decode_if_needed(
+    resp: Response<Incoming>,
+    actions: &[Arc<crate::rule::action::ResponseAction>],
+    html: Option<&html::Action>,
+    hiding_active: bool,
+    allow_decode: bool,
+) -> Response<Body> {
+    let needs_decode = allow_decode
+        && !crate::encoding::has_no_transform(resp.headers())
+        && (crate::rewrite::takes_for_decode(&resp, actions, html)
+            || (hiding_active && crate::cosmetic::takes_for_decode(&resp)));
+    if needs_decode
+        && let crate::encoding::ContentEncoding::Supported(codings) =
+            crate::encoding::parse_content_encoding(resp.headers())
+    {
+        return crate::encoding::decompress(resp, codings).await;
+    }
+    resp.map(BodyExt::boxed)
 }
 
 async fn finish_block(

@@ -2539,13 +2539,13 @@ async fn without_a_settings_file_matching_elements_are_hidden_on_decrypted_pages
         .await;
         let (status, body, real) = rig.get(Trust::System, alpn, "/page", None).await.unwrap();
         assert!(!real);
-        // The style of this site only, where the head begins; and the
-        // page asked for unpacked, to have it put in.
+        // The style of this site only, where the head begins, while keeping
+        // supported response compression intact.
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             body,
             "<!doctype html><html><head><style>.ad{display:none!important}\n</style>\
-             <title>t</title></head><body>identity</body></html>"
+             <title>t</title></head><body>gzip, br</body></html>"
         );
         // Not a page: as it came, and asked for as the app asked.
         let (_, body, _) = rig.get(Trust::System, alpn, "/x", None).await.unwrap();
@@ -2589,7 +2589,7 @@ async fn the_script_runs_first_and_its_hash_only_changes_the_header_policy() {
         );
         assert_eq!(
             page,
-            "<meta http-equiv=Content-Security-Policy content=\"script-src 'self'\"><script src=page.js></script></head><body>identity</body></html>"
+            "<meta http-equiv=Content-Security-Policy content=\"script-src 'self'\"><script src=page.js></script></head><body>gzip, br</body></html>"
         );
     }
 }
@@ -2652,7 +2652,7 @@ async fn a_page_the_lists_name_nothing_on_has_nothing_put_in() {
     // it.
     assert_eq!(
         body,
-        "<!doctype html><html><head><title>t</title></head><body>identity</body></html>"
+        "<!doctype html><html><head><title>t</title></head><body>gzip, br</body></html>"
     );
 }
 
@@ -2672,7 +2672,7 @@ async fn what_goes_by_a_class_the_page_has_is_hidden_at_its_end() {
         assert_eq!(
             body,
             "<!doctype html><html><head><style>.ad{display:none!important}\n</style>\
-             <title>t</title></head><body>identity<div class=\"ad-box\"></div></body></html>\
+             <title>t</title></head><body>gzip, br<div class=\"ad-box\"></div></body></html>\
              <style>.ad-box{display:none!important}\n</style>"
         );
     }
@@ -3141,8 +3141,42 @@ fn replacement_fixture(req: &Request<Incoming>) -> Option<Response<Full<Bytes>>>
             .header("content-range", "bytes 0-15/20");
     }
     if path == "packed" {
-        // These bytes are opaque when any non-identity encoding is declared.
-        resp = resp.header("content-encoding", "gzip");
+        // Unsupported encodings stay opaque and pass through untouched.
+        resp = resp.header("content-encoding", "zstd");
+    }
+    if path == "gzip" {
+        use flate2::{Compression, write::GzEncoder};
+        use std::io::Write as _;
+        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(format!("original {asked}").as_bytes())
+            .unwrap();
+        let compressed = enc.finish().unwrap();
+        return Some(
+            resp.header("content-type", "text/plain")
+                .header("content-encoding", "gzip")
+                .header("content-length", compressed.len())
+                .header("x-request-encoding", asked)
+                .body(Full::new(Bytes::from(compressed)))
+                .unwrap(),
+        );
+    }
+    if path == "gzip-html" {
+        use flate2::{Compression, write::GzEncoder};
+        use std::io::Write as _;
+        let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(
+            b"<!doctype html><html><head><title>t</title></head><body>original<div class=\"ad-box\"></div></body></html>",
+        )
+        .unwrap();
+        let compressed = enc.finish().unwrap();
+        return Some(
+            resp.header("content-type", "text/html")
+                .header("content-encoding", "gzip")
+                .header("content-length", compressed.len())
+                .header("x-request-encoding", asked)
+                .body(Full::new(Bytes::from(compressed)))
+                .unwrap(),
+        );
     }
     let mime = match path {
         "json" => "application/json",
@@ -3428,22 +3462,22 @@ async fn a_response_type_selects_rewrites_and_their_exceptions() {
     for (rules, encoding, body) in [
         (
             "||site.test/replace/json$xmlhttprequest,replace=/original/changed/\n",
-            "identity",
+            "gzip, br",
             r#"{"ad":true,"keep":"changed"}"#,
         ),
         (
             r"||site.test/replace/json$xmlhttprequest,jsonprune=\$.ad",
-            "identity",
+            "gzip, br",
             r#"{"keep":"original"}"#,
         ),
         (
             "||site.test/replace/json$xmlhttprequest,replace=/original/changed/\n@@||site.test/replace/json$xmlhttprequest,replace\n",
-            "gzip, br",
+            "gzip, br, zstd",
             r#"{"ad":true,"keep":"original"}"#,
         ),
         (
             "||site.test/replace/json$script,replace=/original/changed/\n",
-            "identity",
+            "gzip, br",
             r#"{"ad":true,"keep":"original"}"#,
         ),
     ] {
@@ -3454,7 +3488,7 @@ async fn a_response_type_selects_rewrites_and_their_exceptions() {
         .await;
         let (headers, status, actual, _) = rig
             .request_response(Trust::System, H1, "/replace/json", None, |req| {
-                req.header(ACCEPT_ENCODING, "gzip, br")
+                req.header(ACCEPT_ENCODING, "gzip, br, zstd")
             })
             .await
             .unwrap();
@@ -3465,7 +3499,7 @@ async fn a_response_type_selects_rewrites_and_their_exceptions() {
 }
 
 #[tokio::test]
-async fn a_decrypted_text_response_is_replaced_and_the_origin_is_asked_for_identity() {
+async fn a_decrypted_text_response_is_replaced_and_unsupported_encodings_are_stripped() {
     for alpn in [H1, BOTH] {
         let rig = rig(Setup {
             rules: REPLACEMENT_RULES,
@@ -3475,15 +3509,53 @@ async fn a_decrypted_text_response_is_replaced_and_the_origin_is_asked_for_ident
         .await;
         let (headers, status, body, real) = rig
             .request_response(Trust::System, alpn, "/replace/text", None, |req| {
-                req.header(ACCEPT_ENCODING, "gzip, br")
+                req.header(ACCEPT_ENCODING, "gzip, br, zstd")
             })
             .await
             .unwrap();
         assert_eq!(status, StatusCode::OK);
         assert!(!real);
-        assert_eq!(body, "changed identity");
+        assert_eq!(body, "changed gzip, br");
         assert!(!headers.contains_key("content-length"));
         assert!(!headers.contains_key("etag"));
+    }
+}
+
+#[tokio::test]
+async fn a_gzip_response_is_decompressed_for_replacement_html_and_cosmetic_hiding() {
+    let rig = rig(Setup {
+        rules: "||site.test/replace/$replace=/original/changed/\nsite.test$$div[class=ad-box]\nsite.test##title\n",
+        alpn: BOTH,
+        ..Setup::default()
+    })
+    .await;
+    for alpn in [H1, BOTH] {
+        let (headers, status, body, _) = rig
+            .request_response(Trust::System, alpn, "/replace/gzip", None, |req| {
+                req.header(ACCEPT_ENCODING, "gzip, br, zstd")
+            })
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body, "changed gzip, br");
+        assert!(!headers.contains_key("content-encoding"));
+        assert!(!headers.contains_key("content-length"));
+        assert!(!headers.contains_key("etag"));
+
+        let (headers, status, body, _) = rig
+            .request_response(Trust::System, alpn, "/replace/gzip-html", None, |req| {
+                req.header("sec-fetch-dest", "document")
+                    .header(ACCEPT_ENCODING, "gzip, br, zstd")
+            })
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::OK);
+        assert!(!headers.contains_key("content-encoding"));
+        assert!(
+            body.contains("<style>title{display:none!important}"),
+            "{body}"
+        );
+        assert!(body.contains("<body>changed</body>"), "{body}");
     }
 }
 
@@ -3504,7 +3576,7 @@ async fn ineligible_responses_keep_their_original_headers_and_body() {
             .await
             .unwrap();
         assert_eq!(actual, status);
-        assert_eq!(body, "original identity");
+        assert_eq!(body, "original none");
         assert!(headers.contains_key("content-length"));
         assert!(headers.contains_key("etag"));
     }
@@ -3567,10 +3639,7 @@ async fn a_matching_response_rule_takes_precedence_over_a_request_block() {
         .get(Trust::System, H1, "/replace/text", None)
         .await
         .unwrap();
-    assert_eq!(
-        (status, body.as_str()),
-        (StatusCode::OK, "changed identity")
-    );
+    assert_eq!((status, body.as_str()), (StatusCode::OK, "changed none"));
     assert_eq!(rig.hits(), 1);
     assert_eq!(rig.count(Counter::RequestsAllowed), 1);
     assert_eq!(rig.count(Counter::RequestsBlocked), 0);
@@ -3601,7 +3670,7 @@ async fn a_request_block_stands_when_no_response_action_applies() {
 #[tokio::test]
 async fn a_page_is_replaced_before_the_cosmetic_style_is_inserted() {
     let rig = rig(Setup {
-        rules: "site.test##.ad\n||site.test/page$replace=/identity/replaced/,document\n||site.test/page$replace=/display:none/changed/,document\n",
+        rules: "site.test##.ad\n||site.test/page$replace=/gzip, br/replaced/,document\n||site.test/page$replace=/display:none/changed/,document\n",
         ..Setup::default()
     }).await;
     let (_, status, body, _) = rig
@@ -3705,7 +3774,7 @@ async fn html_removes_elements_before_replacement_and_cosmetic_injection() {
         rules: r#"site.test$$div[class="ad-box"]
 site.test##title
 ||site.test/page$replace=/ad-box/kept/,document
-||site.test/page$replace=/identity/replaced/,document
+||site.test/page$replace=/gzip, br/replaced/,document
 ||site.test/page$replace=/display:none/changed/,document
 "#,
         ..Setup::default()
@@ -3778,7 +3847,7 @@ async fn an_assumed_request_answered_with_html_uses_its_own_host() {
         .await
         .unwrap();
     assert_eq!(status, StatusCode::OK);
-    assert!(body.contains("<body>identity</body>"), "{body}");
+    assert!(body.contains("<body>gzip, br</body>"), "{body}");
 }
 
 #[tokio::test]
@@ -3789,7 +3858,7 @@ async fn a_subdocument_uses_its_own_html_rules_and_page_exceptions() {
     })
     .await;
     for (path, expected) in [
-        ("/page/named", "<body>identity</body>"),
+        ("/page/named", "<body>gzip, br</body>"),
         (
             "/page/excepted/named",
             "<body>gzip, br<div class=\"ad-box\">",
@@ -3817,7 +3886,7 @@ async fn a_subdocument_uses_its_own_html_rules_and_page_exceptions() {
 }
 
 #[tokio::test]
-async fn generic_html_rules_request_identity_only_for_a_known_document() {
+async fn generic_html_rules_apply_only_to_a_known_document() {
     for rule in ["##^div[class=ad-box]", "~other.test$$div[class=ad-box]"] {
         let rig = rig(Setup {
             rules: rule,
@@ -3826,7 +3895,7 @@ async fn generic_html_rules_request_identity_only_for_a_known_document() {
         .await;
         for (known, expected) in [
             (false, "<body>gzip, br<div class=\"ad-box\">"),
-            (true, "<body>identity</body>"),
+            (true, "<body>gzip, br</body>"),
         ] {
             let (_, status, body, _) = rig
                 .request_response(Trust::System, H1, "/page/named", None, |mut req| {

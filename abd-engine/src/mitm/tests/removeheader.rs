@@ -194,6 +194,6 @@ async fn a_response_can_lose_a_header_and_have_its_body_replaced() {
         .unwrap();
     assert_eq!(status, StatusCode::OK);
     assert!(!headers.contains_key("location"));
-    assert_eq!(headers["x-request-encoding"], "identity");
+    assert_eq!(headers["x-request-encoding"], "absent");
     assert_eq!(body, r#"{"changed":true}"#);
 }

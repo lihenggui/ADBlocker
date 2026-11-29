@@ -123,8 +123,12 @@ download fails.
 
 ### Changing requests and text responses
 
-With URL filtering on, ADBlocker can rewrite uncompressed text responses
-up to 2 MiB in decrypted HTTPS and plaintext HTTP traffic. Only the user's
+With URL filtering on, ADBlocker can rewrite text responses up to 2 MiB (plain
+or transparently decompressed from `gzip`, `deflate`, or `br`) in decrypted
+HTTPS and plaintext HTTP traffic. Responses carrying `Cache-Control: no-transform`,
+requests forbidding `identity`, unsupported encodings, or bodies exceeding the
+concurrency, time, or 2 MiB limits pass through with their original encoding
+and integrity headers intact. Only the user's
 custom rules and the AdGuard and uBlock Origin lists marked for response
 rewriting in the subscription catalog can supply `$replace`, `$jsonprune`,
 `$hls`, `$removeheader` and `$urltransform` rules. A matching
@@ -158,9 +162,9 @@ applies response rules before it adds cosmetic styles or scripts.
 
 ### Hiding page elements
 
-**Hide page elements** is on by default. ADBlocker can change whole,
-uncompressed HTML documents it already decrypts. You can turn it off in
-Settings or with `abd cosmetic off`.
+**Hide page elements** is on by default. ADBlocker can change whole HTML
+documents it already decrypts (plain or transparently decompressed from `gzip`,
+`deflate`, or `br` up to 2 MiB). You can turn it off in Settings or with `abd cosmetic off`.
 A list can hide legitimate content, change the DOM, or alter page behavior.
 
 - Any list can cut matching elements out of HTML responses. A rule that
@@ -221,10 +225,12 @@ A list can hide legitimate content, change the DOM, or alter page behavior.
   rules can use ordinary scriptlets. The `trustedScripts` mark uses the
   same direct HTTPS download and exact URL requirements. Redirected
   downloads never receive trusted permissions.
-- For injection, the engine requests uncompressed documents and reads at
-  most 16 KiB ahead for up to 250 ms to inspect the explicit head. It
-  streams the remaining document after any whole-body edits. It records
-  neither the selected scripts nor their page URLs.
+- For injection, the engine strips unsupported encodings from `Accept-Encoding`
+  while keeping `gzip`, `deflate`, and `br`, transparently decompresses eligible
+  responses up to 2 MiB (failing open to the original encoded stream if a bound
+  is hit), and reads at most 16 KiB ahead for up to 250 ms to inspect the
+  explicit head. It streams the remaining document after any whole-body edits.
+  It records neither the selected scripts nor their page URLs.
 
 ## DNS in root mode
 

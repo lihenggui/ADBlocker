@@ -100,17 +100,25 @@ impl Slots {
 
 /// Require a whole, unencoded response whose declared size can fit.
 fn takes<B>(response: &Response<B>) -> bool {
+    takes_without_encoding(response)
+        && response
+            .headers()
+            .get_all(CONTENT_ENCODING)
+            .iter()
+            .all(|value| {
+                value.to_str().is_ok_and(|value| {
+                    value
+                        .split(',')
+                        .all(|coding| coding.trim().eq_ignore_ascii_case("identity"))
+                })
+            })
+}
+
+fn takes_without_encoding<B>(response: &Response<B>) -> bool {
     let status = response.status();
     let headers = response.headers();
     status.is_success()
         && !matches!(status, StatusCode::NO_CONTENT | StatusCode::PARTIAL_CONTENT)
-        && headers.get_all(CONTENT_ENCODING).iter().all(|value| {
-            value.to_str().is_ok_and(|value| {
-                value
-                    .split(',')
-                    .all(|coding| coding.trim().eq_ignore_ascii_case("identity"))
-            })
-        })
         && headers.get_all(CONTENT_LENGTH).iter().all(|value| {
             value
                 .to_str()
@@ -118,6 +126,23 @@ fn takes<B>(response: &Response<B>) -> bool {
                 .and_then(|value| value.parse::<usize>().ok())
                 .is_some_and(|size| size <= MAX_REWRITE_BODY)
         })
+}
+
+/// Whether decompressing `response` can feed a body rewrite or HTML filter.
+pub(crate) fn takes_for_decode<B>(
+    response: &Response<B>,
+    actions: &[Arc<ResponseAction>],
+    html: Option<&html::Action>,
+) -> bool {
+    if (actions.is_empty() && html.is_none()) || !takes_without_encoding(response) {
+        return false;
+    }
+    let Some(mime) = crate::media_type::read(response.headers()) else {
+        return false;
+    };
+    let mime = mime.to_ascii_lowercase();
+    actions.iter().any(|action| action.kind().takes(&mime))
+        || (html.is_some() && html::takes(&mime))
 }
 
 /// The body waits for collection and editing before yielding its first frame.

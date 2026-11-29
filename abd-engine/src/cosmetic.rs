@@ -112,19 +112,26 @@ pub fn style(selectors: impl IntoIterator<Item = String>) -> Option<String> {
 }
 
 /// Whether a response is a page a style can be put into: a whole one, in
-/// HTML, and not packed. The request asked for it unpacked; a server that
-/// packed it all the same is passed on as it is.
+/// HTML, and not packed.
 pub fn takes<B>(resp: &Response<B>) -> bool {
-    let header = |name| resp.headers().get(name).and_then(|v| v.to_str().ok());
-    let html = header(CONTENT_TYPE).is_some_and(|t| {
-        let kind = t.split(';').next().unwrap_or("").trim();
-        kind.eq_ignore_ascii_case("text/html")
-    });
     let plain = match resp.headers().get(CONTENT_ENCODING) {
         None => true,
         Some(v) => v.as_bytes().eq_ignore_ascii_case(b"identity"),
     };
-    resp.status() == StatusCode::OK && html && plain
+    takes_for_decode(resp) && plain
+}
+
+/// Whether decompressing `resp` yields an HTML page eligible for cosmetic hiding.
+pub(crate) fn takes_for_decode<B>(resp: &Response<B>) -> bool {
+    let html = resp
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|t| {
+            let kind = t.split(';').next().unwrap_or("").trim();
+            kind.eq_ignore_ascii_case("text/html")
+        });
+    resp.status() == StatusCode::OK && html
 }
 
 pub use crate::html::{Place, place};
