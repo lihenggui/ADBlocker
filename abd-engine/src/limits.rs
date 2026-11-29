@@ -116,6 +116,10 @@ pub(crate) const MAX_BLOCKED_DRAIN: usize = 256 << 10;
 pub(crate) const BLOCKED_DRAIN_WAIT: std::time::Duration = std::time::Duration::from_millis(500);
 /// The largest original response that can be rewritten on a phone.
 pub(crate) const MAX_REWRITE_BODY: usize = 2 << 20;
+/// Maximum concurrent response decompressions held in memory at once.
+pub(crate) const MAX_DECODERS: usize = MAX_REWRITES;
+/// Maximum stacked Content-Encoding layers decoded on a response.
+pub(crate) const MAX_CONTENT_ENCODINGS: usize = 2;
 /// The most lines in a playlist that can be edited, including its header.
 pub(crate) const MAX_PLAYLIST_LINES: usize = 32_768;
 /// The most bytes a replacement may produce.
