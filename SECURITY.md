@@ -238,24 +238,50 @@ A list can hide legitimate content, change the DOM, or alter page behavior.
   explicit head. It streams the remaining document after any whole-body edits.
   It records neither the selected scripts nor their page URLs.
 
+### Stealth tracking protection and local userscripts
+
+- **Stealth mode** is off by default. Its five opt-in switches (hide
+  third-party `Referer`, strip common tracking query parameters, strip
+  `X-Client-Data`, send `Sec-GPC: 1`, and block third-party cookies) modify
+  decrypted HTTP requests and responses. They honor `$stealth` exceptions
+  against both original and rewritten URLs, and may break cross-site logins or
+  sites that rely on third-party cookies or referrers.
+- **Local userscripts** are imported explicitly by the user into the private
+  `userscripts/` directory and are never downloaded automatically or exported
+  in configuration backups. Enabled scripts run in an isolated wrapper inside
+  matching decrypted HTML documents with the privileges of those pages,
+  subject to the same `Cache-Control: no-transform`, CSP hash, Trusted Types,
+  sandbox, `$document`, and `$extension` checks as cosmetic scripts.
+
 ## DNS in root mode
 
 The daemon receives the plain DNS lookups, over UDP and TCP port 53, of
 filtered apps that are not paused, whether Android's resolver or the app
 sends them. Routing rules select only those apps' UIDs: lookups of other
 apps, of the system and of root are not routed to it. It answers a lookup
-the rules block with a zero address, or no records, valid for 0 seconds,
+the rules block with the configured block response (`0.0.0.0`, `NXDOMAIN`,
+or `REFUSED`), valid for 0 seconds,
 so Android's shared resolver cache does not give the answer to another
-app. Every other lookup goes unchanged to the server the app chose, as the
-app and on its network; the daemon relays the reply only when its
+app. By default, every other lookup goes unchanged to the server the app chose,
+as the app and on its network; when encrypted upstream DNS (DoT or DoH) is
+configured, allowed lookups are forwarded over TLS verified against Android's
+system roots using the configured bootstrap IPs. When CNAME uncloaking is
+enabled, returned CNAME chains are checked against active domain rules before
+relaying the reply. The daemon relays a plain upstream reply only when its
 transaction ID and question match the query's, or, for a query it cannot
 parse, when it is a response with the query's transaction ID. ADBlocker
 does not store query names. Stats count blocked lookups as blocked hosts,
-and Activity shows a blocked name only during a live recording.
+and Activity shows a blocked name only during a live recording or while the
+opt-in in-memory activity buffer is enabled.
 
-Private DNS and an app's own encrypted DNS, including DoH, bypass DNS
-filtering, and so does a socket an app bound to an address of its own or
-connected before its lookups were brought to the daemon. A socket that
+Strict Private DNS and an app's own encrypted DNS, including DoH, bypass
+port-53 DNS filtering, and so does a socket an app bound to an address of its
+own or connected before its lookups were brought to the daemon. Optionally
+enabling TCP 853 rejection (`block-dot-853`) rejects outbound port 853 for
+active apps under the fail-open capture quota only in address families where
+port-53 capture is live, withdrawing rejection immediately if DNS serving
+stops; this causes Android's automatic Private DNS to fall back to port 53,
+while strict Private DNS fails to resolve. A socket that
 took the daemon's loopback source keeps it after the daemon stops, and its
 queries go unanswered until the app closes it. Android can answer a
 filtered app from its cache with an answer it received for another app.
@@ -316,22 +342,31 @@ Installing a certificate is a separate choice.
   system's data usage counts it under ADBlocker, and it does not pass
   through another VPN.
 - The VPN engine checks address rules before connecting, then opens an
-  allowed TCP connection before the app sends the host name. If a rule
+  allowed direct TCP connection before the app sends the host name. If a rule
   blocks that host, the engine closes the connection without sending
   application data. The server can see the device's IP address and the
   connection attempt. With root, a connection
   to a host that a rule blocks outright is refused before the module
   connects to the server.
+- When an outbound proxy (SOCKS5 or HTTP CONNECT) is configured in VPN mode,
+  filtered TCP traffic, DNS queries (sent over TCP through the proxy without
+  falling back to plain UDP), and eligible SOCKS5 UDP flows leave through that
+  proxy unless the destination matches a configured bypass CIDR. Proxy
+  credentials stay in the private `proxy` file, are never logged or exported
+  in backups, and are cleared when the proxy endpoint changes.
 
 ### DNS in the VPN
 
 The VPN receives plain DNS addressed to its virtual resolver. It applies
 domain rules only when Android attributes the query to a selected,
-unpaused app. A blocked address query gets a zero address with a TTL of
-zero. Other blocked questions receive a successful answer without records.
-Allowed queries go to the underlying network's DNS servers. ADBlocker
-does not store query names. Stats keep counts, and Activity shows a blocked
-name only during a live recording.
+unpaused app. Blocked queries receive the configured block response
+(`0.0.0.0`, `NXDOMAIN`, or `REFUSED`) with a TTL of zero. By default,
+allowed queries go to the underlying network's DNS servers (or over TCP
+through the configured outbound proxy); when DoT or DoH is configured,
+queries are sent over TLS verified against Android's system roots, with
+optional CNAME uncloaking. ADBlocker does not store query names. Stats keep
+counts, and Activity shows a blocked name only during a live recording or
+while the opt-in in-memory activity buffer is enabled.
 
 The virtual resolver refuses DNS over TLS for Android's automatic Private
 DNS probes. Strict Private DNS and an app's own encrypted DNS, including
@@ -382,7 +417,17 @@ connection falls back to TCP.
   then have no network until it reconnects.
 - By default, logs omit the destinations that apps connect to. ADBlocker
   sends no telemetry. It downloads subscribed lists and forwards allowed
-  traffic to its destination.
+  traffic to its destination. The optional activity ring buffer
+  (`activity-buffer`) is off by default, stays bounded in memory only, is
+  never written to disk, and is cleared immediately when turned off or
+  cleared.
+- Configuration backups (`abd backup export`) include only portable user
+  settings and rules (`settings`, `apps`, `app-policy`, `sources`,
+  `user.txt`, `allow`, `https-exclusions`, `dns`, `stealth`) and never export
+  the CA private key, proxy credentials, local userscripts, pinned hosts,
+  pauses, statistics, or caches. Restoring a backup (`abd backup import`)
+  uses a transient rollback journal (`backup-restore.pending`) recovered on
+  startup if an import is interrupted.
 - ADBlocker uses only the system's languages, their locale regions and
   the system time zone to choose regional list defaults on the device.
   It keeps these settings and the inferred regions in memory.

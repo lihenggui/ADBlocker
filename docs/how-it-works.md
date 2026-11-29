@@ -86,26 +86,38 @@ as blocked when the app's connection to the host would be refused before
 any request, by the same decision and trusted sites: with URL filtering
 off, or for a host whose connections stay encrypted, by the whole-host
 rules; otherwise only where no web exception in the lists could apply to
-the host. A blocked A or AAAA query gets the unspecified address, and
-other blocked questions such as HTTPS get a successful answer with no
-records. Both are valid for 0 seconds: Android's resolver caches answers
-for all apps of a network together and keeps none with that lifetime, so a
-blocked answer reaches no other app and a pause takes effect at once.
+the host. A blocked query receives the configured block response (`0.0.0.0`,
+`NXDOMAIN`, or `REFUSED`)—for `0.0.0.0`, A or AAAA queries get the
+unspecified address and other questions such as HTTPS get NOERROR with no
+records. Blocked replies are valid for 0 seconds: Android's resolver caches
+answers for all apps of a network together and keeps none with that
+lifetime, so a blocked answer reaches no other app and a pause takes effect
+at once.
 
-Every other query, including one the daemon cannot parse, goes unchanged
-to its original server from a socket created with the app's credentials
-and network mark, so VPNs and firewall rules see the app. The daemon
-relays an answer only when its transaction ID and question match the
-query's; for a query it cannot parse, a response with the query's
-transaction ID. A TCP connection can carry several queries. The daemon
-bounds waiting queries (256, at most 64 for one app), TCP connections (32,
-at most 8 for one app), query size (4 KiB), the wait for a server (5
-seconds) and an idle connection (10 seconds). At a limit it drops the one
-query, and the app's resolver asks again.
+By default, every other query, including one the daemon cannot parse, goes
+unchanged to its original server from a socket created with the app's
+credentials and network mark, so VPNs and firewall rules see the app. When
+encrypted upstream DNS (DoT or DoH) is configured, parsed allowed queries
+are forwarded over TLS verified against Android's system roots using the
+configured bootstrap IPs. With CNAME uncloaking enabled, the daemon checks
+CNAME targets in the upstream answer against active domain rules and
+synthesizes a blocked reply if a canonical target is blocked. For plain
+upstreams, the daemon relays an answer only when its transaction ID and
+question match the query's; for a query it cannot parse, a response with the
+query's transaction ID. A TCP connection can carry several queries. The
+daemon bounds waiting queries (256, at most 64 for one app), TCP
+connections (32, at most 8 for one app), query size (4 KiB), the wait for a
+server (5 seconds) and an idle connection (10 seconds). At a limit it drops
+the one query, and the app's resolver asks again.
 
 Private DNS uses TLS on port 853, and apps' own encrypted DNS uses HTTPS:
-neither is filtered here. A name Android's resolver cached for another app
-is answered from the cache without a query.
+neither is captured on port 53. Optionally enabling `block-dot-853` in root
+mode rejects outbound TCP 853 for active apps under the same fail-open quota
+gate, strictly per address family where port-53 capture is active, and
+withdraws rejection immediately if DNS serving stops. This causes Android's
+automatic Private DNS to fall back to port 53, while strict Private DNS
+fails to resolve. A name Android's resolver cached for another app is
+answered from the cache without a query.
 
 ## Connecting on as the app
 
@@ -216,13 +228,18 @@ disabled system roots. See [SECURITY.md](../SECURITY.md#work-profiles).
 ## What is never decrypted
 
 - Hosts on lists of banks, payment services and other services with
-  sensitive personal data. The lists are downloaded like the filter lists.
-  The bundled sources match the files used to build AdGuard's Android
-  HTTPS exclusions. Internationalized domain names are matched in their
-  ASCII form. A wildcard written as a complete label matches one label.
-  A usable copy of every bundled exclusion list must be available before
-  HTTPS decryption starts. Until then, only domain rules apply. A failed
-  refresh leaves usable copies in place.
+  sensitive personal data, as well as user-added entries in
+  `https-exclusions`. The bundled lists are downloaded like the filter lists
+  and match the files used to build AdGuard's Android HTTPS exclusions.
+  Internationalized domain names are matched in their ASCII form. A wildcard
+  written as a complete label matches one label. A `!host` entry in
+  `https-exclusions` overrides a bundled exclusion for that host and its
+  subdomains without overriding EV certificates, pinning, trusted sites, or
+  per-app HTTPS disablement. A usable copy of every bundled exclusion list
+  must be available before HTTPS decryption starts. Until then, only domain
+  rules apply. A failed refresh leaves usable copies in place.
+- Apps whose per-app HTTPS override (`app-policy`) is turned off (in root
+  mode, those apps also receive no mounted local CA stores).
 - Servers that show an Extended Validation certificate, which is known once
   the daemon has connected to the server and before the app is answered.
 - Connections of an app whose processes could not be given the mounts.
@@ -357,8 +374,10 @@ If removing a segment would change the next segment's implicit byte
 offset, the engine writes that offset explicitly. If it cannot determine
 the offset, it forwards the playlist as received.
 The engine applies `$jsonprune`, HTML filtering, `$hls`, and `$replace`
-in that order, then inserts cosmetic styles and scripts. The inferred
-resource type also applies to response rules.
+in that order, then inserts cosmetic styles, scripts, and any matching local
+userscripts. The inferred resource type also applies to response rules.
+Responses carrying `Cache-Control: no-transform` skip decompression, body
+rewriting, cosmetic injection, and userscript injection altogether.
 The engine can rewrite an eligible text response up to 2 MiB (plain or
 transparently decompressed from `gzip`, `deflate`, or `br`, failing open to the
 original compressed response if a size, time, or concurrency bound is hit).
@@ -490,7 +509,20 @@ disable HTML filtering for the matching page.
 Selectors such as `:has()` stay in native CSS where the parser represents
 them as CSS. Rules based on generic classes and IDs can still use a second
 style at the end of the document. The cache keeps compiled permissions,
-JavaScript rule bodies, and parsed HTML rules. See
+JavaScript rule bodies, and parsed HTML rules. Enabled local `.user.js`
+scripts from `userscripts/` whose `@match` or `@include` headers match the
+document URL (and are not excluded by `@exclude`, `$extension`, or
+`$document`) are injected in an isolated IIFE alongside cosmetic scripts,
+subject to the same head-tag, CSP hash, Trusted Types, and `no-transform`
+checks. Per-app cosmetic overrides in `app-policy` can disable page element
+hiding for individual apps.
+
+Opt-in Stealth tracking protection (`stealth`, all switches off by default)
+applies five independent HTTP transforms to decrypted requests and
+responses: hiding third-party `Referer`, stripping common tracking query
+parameters, stripping `X-Client-Data`, sending `Sec-GPC: 1`, and blocking
+third-party `Cookie`/`Set-Cookie` headers. Each transform honors `$stealth`
+exceptions checked against both the original and transformed URLs. See
 [SECURITY.md](../SECURITY.md#hiding-page-elements) for the CSP and trust
 limits.
 
@@ -615,17 +647,28 @@ communicate through the [JNI interface](engine-jni.md).
 - If the engine cannot start or stops, or another VPN app takes the VPN,
   the VPN service ends. Apps regain direct network access unless Android
   is configured to block connections without the VPN.
+- When an outbound proxy (`proxy`) is configured in VPN mode, filtered TCP
+  connections are tunneled over SOCKS5 (with optional RFC 1929
+  username/password authentication) or HTTP CONNECT (with optional Basic
+  authentication), and eligible UDP flows use SOCKS5 UDP ASSOCIATE unless
+  the destination matches a configured bypass CIDR. Proxied DNS queries are
+  sent over TCP through the proxy without falling back to plain UDP. Direct
+  and proxied upstream pools are kept separate, and proxy policy is
+  re-checked live on UDP flows.
 
 ### DNS in the VPN
 
 Android sends DNS to a virtual resolver in the VPN subnet. The engine
 handles UDP and TCP port 53 there, using Android's socket owner lookup.
 It uses the same host rules and trusted-site exceptions as for visible
-TLS names. A or AAAA blocks get a zero-address answer with a TTL of zero.
-HTTPS, SVCB and other blocked questions get NOERROR with no records.
-Each allowed query goes to a resolver from the network's link properties
-through a protected socket. The engine checks the transaction ID and
-question before relaying the reply. If a resolver fails, it tries the next one.
+TLS names. Blocked queries receive the configured block response (`0.0.0.0`,
+`NXDOMAIN`, or `REFUSED`) with a TTL of zero. By default, each allowed query
+goes to a resolver from the network's link properties through a protected
+socket (or over TCP through the configured outbound proxy). When DoT or DoH
+is configured, queries are forwarded over TLS verified against Android's
+system roots using the configured bootstrap IPs, with optional CNAME
+uncloaking. The engine checks the transaction ID and question before
+relaying plain upstream replies. If a resolver fails, it tries the next one.
 
 The engine resets TCP 853 to the virtual resolver, so Android's automatic
 Private DNS probes can retry in plain DNS. Strict Private DNS and app DoH
@@ -634,7 +677,10 @@ can bypass this filter.
 ## Switching to root
 
 While the app prepares a switch from VPN, the module keeps a private
-checkpoint of its subscriptions, custom rules and trusted sites. Canceling
+checkpoint (`handoff`) of its subscriptions, custom rules, trusted sites,
+settings, app choices, per-app overrides, HTTPS exclusions, DNS settings,
+and Stealth settings (keeping backwards compatibility with earlier
+checkpoint versions during upgrades). Canceling
 the switch restores those settings and removes downloaded copies of lists
 that are no longer enabled. The app schedules an update for restored
 subscriptions that need to be downloaded again. Completing the switch
