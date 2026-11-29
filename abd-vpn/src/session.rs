@@ -237,6 +237,10 @@ impl Session {
                 self.reload();
                 Ok(())
             }
+            ["watch", "clear"] => {
+                self.engine.live().clear_buffer();
+                Ok(())
+            }
             ["ca", "export", rest @ ..] => self.ca(rest, &mut out),
             _ => {
                 let mut input = stdin;

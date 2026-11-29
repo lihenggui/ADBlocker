@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">Pengecualian HTTPS belum siap</string>
     <string name="feature_activity_apps_unavailable">Tidak dapat memuat nama aplikasi atau opsi filter</string>
     <string name="feature_activity_status_unavailable">Status penyaringan tidak tersedia</string>
+    <string name="feature_activity_buffer_menu">Buffer aktivitas terbaru</string>
+    <string name="feature_activity_buffer_enable">Simpan aktivitas terbaru di memori</string>
+    <string name="feature_activity_buffer_disable">Berhenti menyimpan aktivitas di memori</string>
+    <string name="feature_activity_buffer_clear">Bersihkan buffer aktivitas</string>
+    <string name="feature_activity_block_path">Blokir jalur</string>
+    <string name="feature_activity_blocked_path">Aturan jalur %1$s ditambahkan</string>
+    <string name="feature_activity_exclude_https">Kecualikan dari HTTPS</string>
+    <string name="feature_activity_https_excluded">%1$s dikecualikan dari dekripsi HTTPS</string>
 </resources>

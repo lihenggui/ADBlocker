@@ -356,6 +356,11 @@ impl Ctx {
     pub fn reload_user_policy(&self, paths: &Paths, now: u64) -> Result<(Settings, Pauses)> {
         let settings =
             Settings::try_read(&paths.settings(), Settings::UNSAID).context("reading settings")?;
+        // Apply activity-buffer opt-out immediately so unrelated policy read
+        // failures cannot leave retained history in memory.
+        self.services
+            .live
+            .set_buffer_enabled(settings.activity_buffer);
         let pauses = Pauses::load(&paths.pauses(), now).context("reading pauses")?;
         let allow = Allow::try_load(&paths.allow()).context("reading trusted sites")?;
         let app_policies =

@@ -96,8 +96,10 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
                 onTrust = viewModel::trustSite,
                 onBlock = viewModel::blockHost,
                 onBlockInApp = viewModel::blockHostInApp,
+                onBlockPath = viewModel::blockPath,
                 onAllow = viewModel::allowHost,
                 onAllowInApp = viewModel::allowHostInApp,
+                onExcludeHttps = viewModel::excludeFromHttps,
                 onRemove = viewModel::removeRule,
                 onForget = viewModel::forgetPinned,
             ),
@@ -110,8 +112,10 @@ internal class RequestActionCallbacks(
     val onTrust: () -> Unit,
     val onBlock: () -> Unit,
     val onBlockInApp: () -> Unit,
+    val onBlockPath: () -> Unit = {},
     val onAllow: () -> Unit,
     val onAllowInApp: () -> Unit,
+    val onExcludeHttps: () -> Unit = {},
     val onRemove: () -> Unit,
     val onForget: () -> Unit,
 )
@@ -247,7 +251,7 @@ private fun RequestActions(
 
             Verdict.Allowed -> {
                 if (state.canBlock) {
-                    BlockActions(app, actions)
+                    BlockActions(app, state.pathRule != null, actions)
                 }
                 state.trustSite?.let { site ->
                     OutlinedButton(onClick = actions.onTrust) {
@@ -260,6 +264,11 @@ private fun RequestActions(
                 FilledTonalButton(onClick = actions.onForget) { Text(stringResource(R.string.feature_activity_forget)) }
             }
         }
+        if (state.excludeHttpsHost != null) {
+            OutlinedButton(onClick = actions.onExcludeHttps) {
+                ActionLabel(AdbIcons.LockOpen, stringResource(R.string.feature_activity_exclude_https))
+            }
+        }
         OutlinedButton(onClick = onCopy) {
             ActionLabel(AdbIcons.ContentCopy, stringResource(R.string.feature_activity_copy))
         }
@@ -267,12 +276,17 @@ private fun RequestActions(
 }
 
 @Composable
-private fun BlockActions(app: String?, actions: RequestActionCallbacks) {
+private fun BlockActions(app: String?, hasPathRule: Boolean, actions: RequestActionCallbacks) {
     if (app != null) {
         FilledActionButton(AdbIcons.Block, stringResource(R.string.feature_activity_block_in_app, app), actions.onBlockInApp)
         FilledTonalButton(onClick = actions.onBlock) { Text(stringResource(R.string.feature_activity_block_in_all_apps)) }
     } else {
         FilledActionButton(AdbIcons.Block, stringResource(R.string.feature_activity_block_host), actions.onBlock)
+    }
+    if (hasPathRule) {
+        OutlinedButton(onClick = actions.onBlockPath) {
+            ActionLabel(AdbIcons.Block, stringResource(R.string.feature_activity_block_path))
+        }
     }
 }
 

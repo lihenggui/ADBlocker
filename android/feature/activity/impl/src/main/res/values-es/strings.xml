@@ -92,4 +92,12 @@
     <string name="feature_activity_reason_exclusions_pending">Las exclusiones de HTTPS aún no están listas</string>
     <string name="feature_activity_apps_unavailable">No se pudieron cargar los nombres de las aplicaciones ni las opciones de filtrado</string>
     <string name="feature_activity_status_unavailable">Estado del filtrado no disponible</string>
+    <string name="feature_activity_buffer_menu">Búfer de actividad reciente</string>
+    <string name="feature_activity_buffer_enable">Guardar actividad reciente en memoria</string>
+    <string name="feature_activity_buffer_disable">Dejar de guardar actividad en memoria</string>
+    <string name="feature_activity_buffer_clear">Borrar búfer de actividad</string>
+    <string name="feature_activity_block_path">Bloquear ruta</string>
+    <string name="feature_activity_blocked_path">Regla de ruta añadida: %1$s</string>
+    <string name="feature_activity_exclude_https">Excluir de HTTPS</string>
+    <string name="feature_activity_https_excluded">%1$s excluido del descifrado HTTPS</string>
 </resources>

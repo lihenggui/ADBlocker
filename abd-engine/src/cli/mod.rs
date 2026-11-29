@@ -138,7 +138,7 @@ pub fn parse_update_args(args: &[&str]) -> Result<update::Options> {
         .map_or((false, args), |rest| (true, rest));
     let list = match args {
         [] => None,
-        ["--list", url] if crate::sources::valid(url) => Some((*url).to_owned()),
+        ["--list", url] if crate::list_url::valid_https(url) => Some((*url).to_owned()),
         _ => bail!(Malformed(
             "update takes [--json] [--list <https-url>]".to_owned()
         )),

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import li.mercury.adblocker.core.common.flow.refreshWhileCollected
+import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.DaemonRepository
@@ -37,6 +38,7 @@ import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.Verdict
+import li.mercury.adblocker.core.ui.UiMessage
 import li.mercury.adblocker.feature.activity.api.ActivityFilter
 import timber.log.Timber
 import javax.inject.Inject
@@ -62,6 +64,7 @@ data class ActivityUiState(
     val failure: LoadFailure? = null,
     val apps: ReadState<ActivityApps> = ReadState.Pending,
     val shown: List<RequestEvent> = events,
+    val activityBuffer: Boolean = false,
 )
 
 @HiltViewModel
@@ -82,6 +85,7 @@ class ActivityViewModel @Inject constructor(
     private data class Meta(
         val apps: ReadState<ActivityApps> = ReadState.Pending,
         val idle: ReadState<Boolean> = ReadState.Pending,
+        val activityBuffer: Boolean = false,
     )
 
     val uiState: StateFlow<ActivityUiState> = combine(recorder.state, verdict, filter.packageName, meta) { recording, v, app, m ->
@@ -94,6 +98,7 @@ class ActivityViewModel @Inject constructor(
             idle = m.idle,
             failure = recording.failure,
             apps = m.apps,
+            activityBuffer = m.activityBuffer,
             shown = if (app == null && v == VerdictFilter.All) {
                 recording.feed.events
             } else {
@@ -127,8 +132,31 @@ class ActivityViewModel @Inject constructor(
                 filtered = entries.filter { it.isFiltered }.map { it.app },
             )
         }
-        val idle = readSection { daemon.status().let { !it.running || it.paused } }
-        meta.value = Meta(appMetadata, idle)
+        val status = readSection { daemon.status() }
+        val idle = when (status) {
+            is ReadState.Available -> ReadState.Available(!status.value.running || status.value.paused)
+            ReadState.Pending -> ReadState.Pending
+            is ReadState.Unavailable -> ReadState.Unavailable(status.failure)
+        }
+        val buffer = status.valueOrNull?.activityBuffer ?: meta.value.activityBuffer
+        meta.value = Meta(appMetadata, idle, buffer)
+    }
+
+    fun setActivityBuffer(on: Boolean) {
+        viewModelScope.launchCatching("activity buffer", onFailure = {
+            messages.show(UiMessage(R.string.feature_activity_failed))
+        }) {
+            daemon.setActivityBuffer(on)
+            refresh()
+        }
+    }
+
+    fun clearActivityBuffer() {
+        viewModelScope.launchCatching("clear activity buffer", onFailure = {
+            messages.show(UiMessage(R.string.feature_activity_failed))
+        }) {
+            daemon.clearActivityBuffer()
+        }
     }
 
     fun startRecording(launchService: () -> Unit) {

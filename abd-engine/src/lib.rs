@@ -66,6 +66,7 @@ pub mod rulecheck;
 pub mod runtime;
 pub mod settings;
 pub mod sources;
+pub mod sources_local;
 pub mod state;
 pub mod stats;
 pub mod tls;

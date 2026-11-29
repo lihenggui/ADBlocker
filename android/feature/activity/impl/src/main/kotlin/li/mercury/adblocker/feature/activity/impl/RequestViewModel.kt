@@ -38,6 +38,8 @@ import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.blockRule
+import li.mercury.adblocker.core.data.repository.hostOf
+import li.mercury.adblocker.core.data.repository.pathBlockRule
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
@@ -71,6 +73,14 @@ data class RequestUiState(
     }
 
     internal val canBlock: Boolean = request?.verdict == Verdict.Allowed && ruleToRemove == null && !ruleCheckPending
+
+    internal val pathRule: String? = request
+        ?.takeIf { canBlock }
+        ?.let { req -> req.url?.let { pathBlockRule(req.host, it, rulePackage) } }
+
+    internal val excludeHttpsHost: String? = request
+        ?.takeIf { it.verdict != Verdict.Passed }
+        ?.let { hostOf(it.host) }
 
     private val blockedHost: String? = request
         ?.takeIf { it.blocked && !ruleCheckPending }
@@ -155,6 +165,34 @@ class RequestViewModel @AssistedInject constructor(
     fun blockHost() = blockHost(inApp = false)
 
     fun blockHostInApp() = blockHost(inApp = true)
+
+    fun blockPath() {
+        val rule = uiState.value.pathRule ?: return
+        act {
+            val changed = rules.addRule(rule)
+            showRuleEdit(R.string.feature_activity_blocked_path, listOf(isolateLtr(rule)), changed) { rules.removeRule(rule) }
+        }
+    }
+
+    fun excludeFromHttps() {
+        val host = uiState.value.excludeHttpsHost ?: return
+        act {
+            val existing = rules.httpsExclusions()
+            if (host in existing) {
+                messages.show(UiMessage(R.string.feature_activity_https_excluded, listOf(isolateLtr(host))))
+                return@act
+            }
+            val hadForced = "!$host" in existing
+            rules.addHttpsExclusion(host)
+            messages.show(
+                UiMessage(R.string.feature_activity_https_excluded, listOf(isolateLtr(host)), R.string.feature_activity_undo) {
+                    suspendRunCatching("undo https exclusion") {
+                        if (hadForced) rules.addHttpsExclusion("!$host") else rules.removeHttpsExclusion(host)
+                    }.onFailure { showFailure() }
+                },
+            )
+        }
+    }
 
     private fun blockHost(inApp: Boolean) {
         val state = uiState.value

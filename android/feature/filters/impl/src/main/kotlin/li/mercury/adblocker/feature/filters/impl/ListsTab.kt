@@ -84,7 +84,7 @@ import li.mercury.adblocker.core.ui.relativeTime
 import li.mercury.adblocker.core.ui.segmentedColors
 import li.mercury.adblocker.core.ui.segmentedItems
 
-internal fun listTitle(list: FilterList): String = FilterCatalog.byUrl(list.url)?.title ?: list.title ?: list.url.substringAfter("://").substringBefore('/')
+internal fun listTitle(list: FilterList): String = FilterCatalog.byUrl(list.url)?.title ?: list.title ?: list.url.removePrefix("local://").substringAfter("://").substringBefore('/')
 
 @Composable
 internal fun ListsTab(

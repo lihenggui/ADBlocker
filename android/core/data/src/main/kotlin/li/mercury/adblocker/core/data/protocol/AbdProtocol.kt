@@ -102,6 +102,7 @@ private class StatusDto(
     val scope: String = "chosen",
     // Current daemons report the setting, which defaults to on. Older daemons may omit it.
     val cosmetic: Boolean? = null,
+    @SerialName("activity_buffer") val activityBuffer: Boolean = false,
     @SerialName("boot_guard") val bootGuard: Long? = null,
 )
 
@@ -125,6 +126,7 @@ private fun StatusDto.toStatus() = DaemonStatus(
     cosmetic = cosmetic,
     bootGuard = bootGuard.toInstant(),
     filteringApps = filteringApps,
+    activityBuffer = activityBuffer,
 )
 
 @Serializable

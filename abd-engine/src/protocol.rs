@@ -60,6 +60,8 @@ pub struct Status {
     pub boot_guard: Option<u64>,
     /// Whether what the lists name is hidden on decrypted pages, on by default.
     pub cosmetic: bool,
+    /// Whether recent watch events are buffered in memory while nobody watches.
+    pub activity_buffer: bool,
 }
 
 /// `abd status --json`. `running` is the daemon's pid if one runs: what
@@ -94,6 +96,7 @@ pub fn status(
         url_filtering: settings.url_filtering,
         scope: settings.scope,
         cosmetic: settings.cosmetic,
+        activity_buffer: settings.activity_buffer,
         boot_guard: None,
     }
 }

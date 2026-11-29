@@ -139,6 +139,8 @@ fun ActivityScreen(
         onStopRecording = { ActivityRecordingService.stop(context) },
         onOpenRequest = onOpenRequest,
         onOpenSettings = onOpenSettings,
+        onSetActivityBuffer = viewModel::setActivityBuffer,
+        onClearActivityBuffer = viewModel::clearActivityBuffer,
         modifier = modifier,
     )
 }
@@ -154,6 +156,8 @@ internal fun ActivityScreen(
     onStopRecording: () -> Unit,
     onOpenRequest: (RequestEvent) -> Unit,
     onOpenSettings: () -> Unit,
+    onSetActivityBuffer: (Boolean) -> Unit = {},
+    onClearActivityBuffer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -164,6 +168,7 @@ internal fun ActivityScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.feature_activity_title)) },
                 actions = {
+                    BufferMenu(state.activityBuffer, onSetActivityBuffer, onClearActivityBuffer)
                     IconButton(onClick = onOpenSettings) { Icon(AdbIcons.Settings, contentDescription = stringResource(R.string.feature_activity_settings)) }
                 },
                 scrollBehavior = scrollBehavior,
@@ -195,6 +200,49 @@ internal fun ActivityScreen(
                 }
             }
             RecordedRequests(state, selectedId, margin, onOpenRequest)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun BufferMenu(enabled: Boolean, onToggle: (Boolean) -> Unit, onClear: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                AdbIcons.History,
+                contentDescription = stringResource(R.string.feature_activity_buffer_menu),
+                tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (enabled) R.string.feature_activity_buffer_disable else R.string.feature_activity_buffer_enable,
+                            ),
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onToggle(!enabled)
+                    },
+                    shape = MenuDefaults.itemShape(0, if (enabled) 2 else 1).shape,
+                )
+                if (enabled) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.feature_activity_buffer_clear)) },
+                        onClick = {
+                            expanded = false
+                            onClear()
+                        },
+                        shape = MenuDefaults.itemShape(1, 2).shape,
+                    )
+                }
+            }
         }
     }
 }

@@ -32,7 +32,7 @@ pub(super) fn run(
             changed(host)
         }
         [
-            name @ (settings::URL_FILTERING | settings::COSMETIC),
+            name @ (settings::URL_FILTERING | settings::COSMETIC | settings::ACTIVITY_BUFFER),
             say @ ("on" | "off"),
         ] => {
             Settings::set(&paths.settings(), name, say)?;

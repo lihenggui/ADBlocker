@@ -91,10 +91,26 @@ interface RulesRepository {
     suspend fun removeHttpsExclusion(entry: String) {}
 }
 
-/** Checks a manually entered address, using HTTPS by default and leaving a blank page unknown. */
-suspend fun RulesRepository.checkEnteredUrl(url: String, page: String, kind: String): RuleCheckResult {
+/** Checks a manually entered address, using HTTPS by default and leaving a blank page or app unknown. */
+suspend fun RulesRepository.checkEnteredUrl(url: String, page: String, kind: String, app: String? = null): RuleCheckResult {
     val address = url.trim().let { if ("://" in it) it else "https://$it" }
-    return checkUrl(address, page.trim().ifEmpty { null }, kind)
+    return checkUrl(address, page.trim().ifEmpty { null }, kind, app?.trim()?.ifEmpty { null })
+}
+
+/** Builds a path-scoped AdBlock rule when [url] has a meaningful literal path beyond root. */
+fun pathBlockRule(host: String, url: String, app: String? = null): String? {
+    val afterScheme = url.substringAfter("://", "")
+    val pathStart = afterScheme.indexOf('/')
+    if (pathStart < 0) return null
+    val rawPath = afterScheme.substring(pathStart).substringBefore('?').substringBefore('#')
+    if (rawPath.length <= 1 || rawPath == "/") return null
+    // Reject paths containing Adblock rule metacharacters or control/whitespace characters
+    // so generated rules always stay literal and cannot inject unexpected operators.
+    if (rawPath.any { it in "*$^|" || it.isWhitespace() || it.code < 0x20 }) return null
+    val lastSlash = rawPath.lastIndexOf('/')
+    val pattern = if (lastSlash > 0) "${rawPath.substring(0, lastSlash + 1)}*" else rawPath
+    val base = "||$host$pattern"
+    return if (app != null) "$base\$app=$app" else base
 }
 
 internal class AbdRulesRepository @Inject constructor(

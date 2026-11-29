@@ -15,6 +15,7 @@
     "url_filtering": true,
     "scope": "chosen",
     "cosmetic": true,
+    "activity_buffer": false,
     "boot_guard": null
   },
   "stats": {

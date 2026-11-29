@@ -79,6 +79,8 @@ internal fun TextInputSheet(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     preview: @Composable (String) -> String? = { null },
+    secondaryLabel: String? = null,
+    onSecondary: (() -> Unit)? = null,
 ) {
     var value by rememberSaveable { mutableStateOf("") }
     AdaptiveSheet(onDismiss = onDismiss, title = title) {
@@ -97,6 +99,12 @@ internal fun TextInputSheet(
                 Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                if (secondaryLabel != null && onSecondary != null) {
+                    TextButton(onClick = {
+                        onDismiss()
+                        onSecondary()
+                    }) { Text(secondaryLabel) }
+                }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.feature_filters_cancel)) }
                 Button(
                     onClick = {
@@ -119,9 +127,10 @@ private val KINDS = listOf("script", "image", "document", "xmlhttprequest", "oth
  * fields; then the verdict.
  */
 @Composable
-internal fun TestUrlSheet(result: RuleCheckResult?, onCheck: (String, String, String) -> Unit, onDismiss: () -> Unit) {
+internal fun TestUrlSheet(result: RuleCheckResult?, onCheck: (String, String, String, String) -> Unit, onDismiss: () -> Unit) {
     var url by rememberSaveable { mutableStateOf("") }
     var page by rememberSaveable { mutableStateOf("") }
+    var app by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf("script") }
     val mono = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr, textAlign = TextAlign.Left)
     AdaptiveSheet(onDismiss = onDismiss, title = stringResource(R.string.feature_filters_test_url)) {
@@ -136,23 +145,7 @@ internal fun TestUrlSheet(result: RuleCheckResult?, onCheck: (String, String, St
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                KINDS.forEach { k ->
-                    FilterChip(
-                        selected = kind == k,
-                        onClick = { kind = k },
-                        label = { Text(kindLabel(k)) },
-                        leadingIcon = if (kind == k) {
-                            { Icon(AdbIcons.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
-                        } else {
-                            null
-                        },
-                        // Outline, not outline variant: 3:1 against the sheet (chip accessibility).
-                        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = kind == k, borderColor = MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.semantics { role = Role.RadioButton },
-                    )
-                }
-            }
+            KindChips(kind) { kind = it }
             TextField(
                 value = page,
                 onValueChange = { page = it },
@@ -162,10 +155,38 @@ internal fun TestUrlSheet(result: RuleCheckResult?, onCheck: (String, String, St
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { onCheck(url, page, kind) }, enabled = url.isNotBlank(), modifier = Modifier.align(Alignment.End)) {
+            TextField(
+                value = app,
+                onValueChange = { app = it },
+                label = { Text(stringResource(R.string.feature_filters_app_label)) },
+                singleLine = true,
+                textStyle = mono,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { onCheck(url, page, kind, app) }, enabled = url.isNotBlank(), modifier = Modifier.align(Alignment.End)) {
                 Text(stringResource(R.string.feature_filters_check))
             }
             RevealNotNull(result) { CheckResult(it) }
+        }
+    }
+}
+
+@Composable
+private fun KindChips(kind: String, onSelect: (String) -> Unit) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        KINDS.forEach { k ->
+            FilterChip(
+                selected = kind == k,
+                onClick = { onSelect(k) },
+                label = { Text(kindLabel(k)) },
+                leadingIcon = if (kind == k) {
+                    { Icon(AdbIcons.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+                } else {
+                    null
+                },
+                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = kind == k, borderColor = MaterialTheme.colorScheme.outline),
+                modifier = Modifier.semantics { role = Role.RadioButton },
+            )
         }
     }
 }
@@ -213,7 +234,7 @@ private fun CheckResult(result: RuleCheckResult) {
 @Composable
 internal fun sourceName(source: RuleSource): String = when (source) {
     RuleSource.UserRules -> stringResource(R.string.feature_filters_source_mine)
-    is RuleSource.List -> FilterCatalog.byUrl(source.url)?.title ?: source.url.substringAfter("://").substringBefore('/')
+    is RuleSource.List -> FilterCatalog.byUrl(source.url)?.title ?: source.url.removePrefix("local://").substringAfter("://").substringBefore('/')
 }
 
 @Composable
