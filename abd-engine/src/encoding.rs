@@ -252,7 +252,19 @@ where
     B: Body<Data = Bytes> + Send + Sync + Unpin + 'static,
     B::Error: Send + Sync + Unpin + 'static,
 {
-    let Ok(permit) = DECODERS.clone().try_acquire_owned() else {
+    decompress_with(response, codings, &DECODERS).await
+}
+
+async fn decompress_with<B>(
+    response: Response<B>,
+    codings: Vec<Coding>,
+    decoders: &Arc<Semaphore>,
+) -> Response<BoxBody<Bytes, B::Error>>
+where
+    B: Body<Data = Bytes> + Send + Sync + Unpin + 'static,
+    B::Error: Send + Sync + Unpin + 'static,
+{
+    let Ok(permit) = decoders.clone().try_acquire_owned() else {
         return response.map(BodyExt::boxed);
     };
     let (mut parts, mut body) = response.into_parts();
