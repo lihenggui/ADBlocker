@@ -461,6 +461,22 @@ class SettingsViewModel @Inject constructor(
         messages.show(UiMessage(message))
     }
 
+    fun exportBackup(uri: Uri) = busy {
+        diagnostics.exportBackup(uri)
+        messages.show(UiMessage(R.string.feature_settings_backup_exported))
+    }
+
+    fun importBackup(uri: Uri) = busy {
+        val summary = diagnostics.importBackup(uri)
+        suspendRunCatching { scheduler.updateAfterRestore() }
+        val message = if (summary.skippedApps.isEmpty()) {
+            UiMessage(R.string.feature_settings_backup_imported)
+        } else {
+            UiMessage(R.string.feature_settings_backup_imported_skipped, listOf(summary.skippedApps.size))
+        }
+        messages.show(message)
+    }
+
     private fun launch(block: suspend () -> Unit) {
         viewModelScope.launchCatching("settings", onFailure = {
             messages.show(UiMessage(R.string.feature_settings_failed))

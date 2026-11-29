@@ -121,3 +121,11 @@ data class PinnedHost(
 ) {
     val appKey: String get() = AppIdentity(packageName, profileSerial).key
 }
+
+/** Result of importing a local configuration backup. */
+data class BackupImportSummary(
+    val lists: Int,
+    val rules: Int,
+    val apps: Int,
+    val skippedApps: List<String> = emptyList(),
+)

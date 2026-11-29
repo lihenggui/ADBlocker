@@ -161,4 +161,11 @@
     <string name="feature_settings_remove_certificate_path">Sécurité et confidentialité › Sécurité et confidentialité renforcées › Chiffrement et identifiants › Identifiants de confiance › Utilisateur › ADBlocker user CA › Désinstaller</string>
     <string name="feature_settings_remove_certificate_vary">Les noms des menus varient selon le fabricant.</string>
     <string name="feature_settings_remove_certificate_open">Désactiver et ouvrir les paramètres</string>
+    <string name="feature_settings_export_backup">Exporter les paramètres</string>
+    <string name="feature_settings_export_backup_text">Enregistre les listes, règles, choix d’applications et exclusions en fichier JSON</string>
+    <string name="feature_settings_import_backup">Importer les paramètres</string>
+    <string name="feature_settings_import_backup_text">Restaure les paramètres depuis une sauvegarde JSON exportée</string>
+    <string name="feature_settings_backup_exported">Paramètres exportés</string>
+    <string name="feature_settings_backup_imported">Paramètres importés</string>
+    <string name="feature_settings_backup_imported_skipped">Paramètres importés (%1$d applications indisponibles ignorées)</string>
 </resources>

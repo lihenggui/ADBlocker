@@ -126,6 +126,15 @@ impl Host for InApp<'_> {
             .into_values()
             .collect()
     }
+    fn filter_restorable_apps(&self, apps: &[&str]) -> Result<Vec<String>> {
+        Ok(apps
+            .iter()
+            .filter(|&&app| {
+                abd_engine::apps::valid_package(app) && self.0.engine.is_eligible_app(app)
+            })
+            .map(|&app| app.to_owned())
+            .collect())
+    }
     fn reports_filtering_apps(&self) -> bool {
         true
     }

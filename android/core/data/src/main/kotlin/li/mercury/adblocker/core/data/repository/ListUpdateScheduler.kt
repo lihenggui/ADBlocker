@@ -30,4 +30,7 @@ interface ListUpdateScheduler {
 
     /** Refreshes the root module's lists after a handoff publishes or restores them. */
     suspend fun updateRootSoon()
+
+    /** Refreshes the active method's lists after a configuration restore, even if an update is already running. */
+    suspend fun updateAfterRestore() = updateSoon()
 }

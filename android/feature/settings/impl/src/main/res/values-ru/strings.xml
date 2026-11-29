@@ -163,4 +163,11 @@
     <string name="feature_settings_remove_certificate_path">Защита и конфиденциальность › Дополнительные настройки › Шифрование и учетные данные › Надежные сертификаты › Пользователь › ADBlocker user CA › Удалить</string>
     <string name="feature_settings_remove_certificate_vary">Названия пунктов меню зависят от производителя.</string>
     <string name="feature_settings_remove_certificate_open">Отключить и открыть настройки</string>
+    <string name="feature_settings_export_backup">Экспорт настроек</string>
+    <string name="feature_settings_export_backup_text">Сохранить списки, правила, выбор приложений и исключения в файл JSON</string>
+    <string name="feature_settings_import_backup">Импорт настроек</string>
+    <string name="feature_settings_import_backup_text">Восстановить настройки из ранее экспортированной резервной копии JSON</string>
+    <string name="feature_settings_backup_exported">Настройки экспортированы</string>
+    <string name="feature_settings_backup_imported">Настройки импортированы</string>
+    <string name="feature_settings_backup_imported_skipped">Настройки импортированы (пропущено недоступных приложений: %1$d)</string>
 </resources>

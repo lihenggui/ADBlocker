@@ -84,6 +84,22 @@ impl Allow {
         files::replace_durable(file, text.as_bytes())?;
         Ok(())
     }
+
+    /// Validates and formats a host list in memory without writing to disk.
+    pub fn format_checked(hosts: &[String]) -> Result<String> {
+        let mut set = BTreeSet::new();
+        for name in hosts {
+            let Some(normalized) = host(name) else {
+                bail!(crate::malformed::Malformed(format!("not a host: {name:?}")));
+            };
+            set.insert(normalized);
+        }
+        let text: String = set.into_iter().map(|h| format!("{h}\n")).collect();
+        if text.len() > MAX_FILE {
+            bail!("trusted sites exceed size limit");
+        }
+        Ok(text)
+    }
 }
 
 #[cfg(test)]

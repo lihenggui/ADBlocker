@@ -30,7 +30,10 @@ pub use eligibility::{print_personal_eligibility, report_app_eligibility};
 pub use groups::{personal_group_members, verified_groups};
 pub use profiles::{Profile, print_profiles, profiles};
 pub use selection::{chosen, personal_app_identities, prune_orphans, selected_profiles, selection};
-pub use validate::{canonical_choice, canonical_choices, canonical_existing, validate_selection};
+pub use validate::{
+    canonical_choice, canonical_choices, canonical_existing, filter_restorable_personal_apps,
+    validate_selection,
+};
 
 #[cfg(test)]
 mod tests;

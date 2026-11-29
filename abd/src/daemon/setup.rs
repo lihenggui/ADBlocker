@@ -57,6 +57,9 @@ pub(super) fn open(paths: &Paths) -> Result<Setup> {
     let int = signal(SignalKind::interrupt())?;
     let hup = signal(SignalKind::hangup())?;
     let (events, event) = mpsc::unbounded_channel();
+    if let Err(error) = abd_engine::backup::recover_pending(paths) {
+        eprintln!("backup: pending restore recovery failed: {error:#}");
+    }
     let (ctx, mounts) = context(paths, verbose, events)?;
 
     // Found out now, not by the first connection handed on.

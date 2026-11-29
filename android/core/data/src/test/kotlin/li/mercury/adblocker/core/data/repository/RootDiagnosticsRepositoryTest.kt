@@ -19,10 +19,14 @@ package li.mercury.adblocker.core.data.repository
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import li.mercury.adblocker.core.data.AbdClient
+import li.mercury.adblocker.core.data.fixedAbdClient
 import li.mercury.adblocker.core.data.root.CommandResult
 import li.mercury.adblocker.core.data.root.RootShell
+import li.mercury.adblocker.core.data.transport.AbdTransport
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
@@ -51,6 +55,10 @@ class RootDiagnosticsRepositoryTest {
     }
 
     private val truncatingWriter = DocumentWriter { uri, bytes -> File(requireNotNull(uri.path)).writeBytes(bytes) }
+    private val unusedAbd: AbdClient = object : AbdTransport {
+        override suspend fun run(args: List<String>, label: String, input: String?): String = error("unused")
+        override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> = error("unused")
+    }.fixedAbdClient()
 
     @Test
     fun givenTheDaemonLogIsIncomplete_whenExported_thenTheChosenDocumentStillContainsTheAppAndReadableDaemonLogs() = runTest {
@@ -59,7 +67,7 @@ class RootDiagnosticsRepositoryTest {
         logs.resolve("current").writeText("app started")
         readDaemon = { CommandResult(false, 1, "== abd.log\nprevious session ended", "private shell diagnostics") }
         val destination = temporary.newFile()
-        val repository = RootDiagnosticsRepository(application, shell, truncatingWriter, StandardTestDispatcher(testScheduler))
+        val repository = RootDiagnosticsRepository(application, shell, unusedAbd, DataChanges(), truncatingWriter, StandardTestDispatcher(testScheduler))
 
         assertEquals(LogExportResult.DaemonIncomplete, repository.exportLogs(Uri.fromFile(destination)))
         assertEquals(
@@ -73,7 +81,7 @@ class RootDiagnosticsRepositoryTest {
         val destination = Uri.fromFile(temporary.newFile())
         val writes = mutableListOf<Pair<Uri, String>>()
         val writer = DocumentWriter { uri, bytes -> writes += uri to bytes.decodeToString() }
-        val repository = RootDiagnosticsRepository(application, shell, writer, StandardTestDispatcher(testScheduler))
+        val repository = RootDiagnosticsRepository(application, shell, unusedAbd, DataChanges(), writer, StandardTestDispatcher(testScheduler))
 
         repository.exportLogs(destination)
 
@@ -84,7 +92,7 @@ class RootDiagnosticsRepositoryTest {
     fun givenReadingTheDaemonLogIsCancelled_whenExported_thenTheDestinationIsUntouched() = runTest {
         readDaemon = { throw CancellationException("export cancelled") }
         val destination = temporary.newFile().apply { writeText("existing document") }
-        val repository = RootDiagnosticsRepository(application, shell, truncatingWriter, StandardTestDispatcher(testScheduler))
+        val repository = RootDiagnosticsRepository(application, shell, unusedAbd, DataChanges(), truncatingWriter, StandardTestDispatcher(testScheduler))
 
         assertFailsWith<CancellationException> { repository.exportLogs(Uri.fromFile(destination)) }
         assertEquals("existing document", destination.readText())

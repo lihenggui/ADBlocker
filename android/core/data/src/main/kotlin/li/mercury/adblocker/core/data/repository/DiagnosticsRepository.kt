@@ -24,19 +24,28 @@ import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.suspendRunCatching
+import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.root.ModulePaths.LOCATE
 import li.mercury.adblocker.core.data.root.ModulePaths.LOG
 import li.mercury.adblocker.core.data.root.ModulePaths.MODULE_DIR
 import li.mercury.adblocker.core.data.root.ModulePaths.MODULE_PROP
 import li.mercury.adblocker.core.data.root.RootShell
 import li.mercury.adblocker.core.data.root.shellQuoted
+import li.mercury.adblocker.core.model.BackupImportSummary
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 
 /** The daemon's log, for a bug report. It says what ran and how it ended, never what apps talk to. */
 interface DiagnosticsRepository {
     /** Writes the app's log and any available daemon logs into the document the user chose. */
     suspend fun exportLogs(destination: Uri): LogExportResult
+
+    /** Writes a portable JSON backup of settings, lists, rules, and app choices. */
+    suspend fun exportBackup(destination: Uri) {}
+
+    /** Restores a portable JSON backup from the document the user chose. */
+    suspend fun importBackup(source: Uri): BackupImportSummary = BackupImportSummary(0, 0, 0)
 }
 
 enum class LogExportResult { Complete, DaemonIncomplete }
@@ -44,13 +53,30 @@ enum class LogExportResult { Complete, DaemonIncomplete }
 internal class RootDiagnosticsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val rootShell: RootShell,
+    private val abd: AbdClient,
+    private val changes: DataChanges,
     private val documents: DocumentWriter,
     @Dispatcher(IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DiagnosticsRepository {
     override suspend fun exportLogs(destination: Uri): LogExportResult = withContext(ioDispatcher) {
         exportLogFile(rootShell, context.filesDir.resolve("logs")) { documents.write(destination, it) }
     }
+
+    override suspend fun exportBackup(destination: Uri) {
+        val text = abd.exportBackup()
+        documents.write(destination, text.toByteArray())
+    }
+
+    override suspend fun importBackup(source: Uri): BackupImportSummary {
+        val text = withContext(ioDispatcher) {
+            val input = context.contentResolver.openInputStream(source) ?: throw IOException("cannot read the file")
+            input.use { readLimited(it, MAX_BACKUP_BYTES) }.decodeToString()
+        }
+        return changes.changing { abd.importBackup(text) }
+    }
 }
+
+private const val MAX_BACKUP_BYTES = 32 shl 20
 
 internal suspend fun exportLogFile(rootShell: RootShell, appLogs: File, write: suspend (ByteArray) -> Unit): LogExportResult {
     val current = LOG.shellQuoted()

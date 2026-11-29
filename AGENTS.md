@@ -204,7 +204,10 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   HTTPS and cosmetic overrides), `pauses` (the apps
   the user paused), `allow` (the hosts the user trusts), `https-exclusions`
   (hosts excluded from or forced into HTTPS decryption) and `stats` (counts by
-  package and hour). `forget` and its staging file `forget.new` name a
+  package and hour). `abd backup export` writes only user-initiated
+  configuration snapshots (`settings`, `apps`, `app-policy`, `sources`,
+  `user.txt`, `allow`, `https-exclusions`) to a file the user chose, and never
+  exports `ca`, `pinned`, `stats`, `pauses`, `handoff`, or caches. `forget` and its staging file `forget.new` name a
   package and maybe a host from `abd pinned forget` until the running
   engine confirms persistence.
   `watch.sock` is root's only, and what happens is said on it only while somebody
@@ -213,7 +216,8 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   hosts. `list-info/`, `lock` and `boot-guard` name neither an app nor a host,
   nor does `boot_pending`, which counts the boots in a row that started the
   module and did not finish.
-  `handoff` and its staging file `handoff.new` can contain the
+  `handoff` and its staging file `handoff.new` (and transient `backup-restore.pending`
+  during `abd backup import`) can contain the
   previous app choices and exclusions, settings, list addresses, user rules
   and trusted hosts. They stay readable by root only and are never exported. A new file there is
   added to this list, and says here what it names.
