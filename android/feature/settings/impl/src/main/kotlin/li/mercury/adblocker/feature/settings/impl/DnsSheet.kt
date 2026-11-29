@@ -76,17 +76,14 @@ internal fun ColumnScope.DnsSettingsSection(
     onOpen: () -> Unit,
     proxyConfig: ReadState<ProxyConfig>? = null,
     onOpenProxy: () -> Unit = {},
+    readContext: SettingReadContext = SettingReadContext(),
 ) {
     val ready = config is ReadState.Available
-    val summary = when (config) {
-        ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
-
-        is ReadState.Unavailable -> stringResource(R.string.feature_settings_pinned_unavailable)
-
-        is ReadState.Available -> when (config.value.mode) {
+    val summary = settingReadSummary(config, readContext) { dns ->
+        when (dns.mode) {
             DnsMode.System -> stringResource(R.string.feature_settings_dns_mode_system)
-            DnsMode.Dot -> config.value.server?.let { "DoT · $it" } ?: stringResource(R.string.feature_settings_dns_mode_dot)
-            DnsMode.Doh -> config.value.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
+            DnsMode.Dot -> dns.server?.let { "DoT · $it" } ?: stringResource(R.string.feature_settings_dns_mode_dot)
+            DnsMode.Doh -> dns.server?.let { "DoH · ${it.removePrefix("https://").substringBefore('/')}" } ?: stringResource(R.string.feature_settings_dns_mode_doh)
         }
     }
     val count = if (proxyConfig != null) 2 else 1
@@ -113,6 +110,7 @@ internal fun ColumnScope.DnsSettingsSection(
                 config = proxyConfig ?: ReadState.Pending,
                 busy = busy,
                 onOpen = onOpenProxy,
+                readContext = readContext,
             )
         }
     }

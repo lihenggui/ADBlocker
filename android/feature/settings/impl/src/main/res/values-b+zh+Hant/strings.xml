@@ -210,4 +210,6 @@
     <string name="feature_settings_proxy_bypass_label">略過 IP 或 CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">允許 UDP 回退直連</string>
     <string name="feature_settings_proxy_saved">出站代理設定已儲存</string>
+    <string name="feature_settings_loading">正在讀取…</string>
+    <string name="feature_settings_setting_unavailable">目前無法取得</string>
 </resources>

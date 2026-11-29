@@ -214,4 +214,6 @@
     <string name="feature_settings_proxy_bypass_label">IP ou CIDR à contourner</string>
     <string name="feature_settings_proxy_udp_fallback">Autoriser le repli UDP direct</string>
     <string name="feature_settings_proxy_saved">Proxy sortant enregistré</string>
+    <string name="feature_settings_loading">Chargement…</string>
+    <string name="feature_settings_setting_unavailable">Indisponible</string>
 </resources>

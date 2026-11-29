@@ -214,4 +214,6 @@
     <string name="feature_settings_proxy_bypass_label">Omitir IP o CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">Permitir respaldo UDP directo</string>
     <string name="feature_settings_proxy_saved">Proxy saliente guardado</string>
+    <string name="feature_settings_loading">Cargando…</string>
+    <string name="feature_settings_setting_unavailable">No disponible</string>
 </resources>

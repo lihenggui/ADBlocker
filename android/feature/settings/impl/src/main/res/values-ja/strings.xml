@@ -211,4 +211,6 @@
     <string name="feature_settings_proxy_bypass_label">バイパスする IP または CIDR</string>
     <string name="feature_settings_proxy_udp_fallback">UDP 直接フォールバックを許可</string>
     <string name="feature_settings_proxy_saved">送信プロキシを保存しました</string>
+    <string name="feature_settings_loading">読み込み中…</string>
+    <string name="feature_settings_setting_unavailable">取得できません</string>
 </resources>

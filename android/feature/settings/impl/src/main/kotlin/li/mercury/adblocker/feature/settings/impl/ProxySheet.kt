@@ -66,17 +66,14 @@ internal fun ProxySettingsItem(
     config: ReadState<ProxyConfig>,
     busy: Boolean,
     onOpen: () -> Unit,
+    readContext: SettingReadContext = SettingReadContext(),
 ) {
     val ready = config is ReadState.Available
-    val summary = when (config) {
-        ReadState.Pending -> stringResource(R.string.feature_settings_pinned_checking)
-
-        is ReadState.Unavailable -> stringResource(R.string.feature_settings_pinned_unavailable)
-
-        is ReadState.Available -> when (config.value.mode) {
+    val summary = settingReadSummary(config, readContext) { proxy ->
+        when (proxy.mode) {
             ProxyMode.Off -> stringResource(R.string.feature_settings_proxy_mode_off)
-            ProxyMode.Socks5 -> "SOCKS5 · ${config.value.host.orEmpty()}:${config.value.port}"
-            ProxyMode.Http -> "HTTP · ${config.value.host.orEmpty()}:${config.value.port}"
+            ProxyMode.Socks5 -> "SOCKS5 · ${proxy.host.orEmpty()}:${proxy.port}"
+            ProxyMode.Http -> "HTTP · ${proxy.host.orEmpty()}:${proxy.port}"
         }
     }
     SegmentedItem(
