@@ -394,6 +394,53 @@ GM_addStyle('.sticky{display:none}');\n";
 }
 
 #[test]
+fn proxy_commands_match_the_protocol_fixture_and_redact_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    ask(
+        &paths,
+        &[
+            "proxy",
+            "set",
+            "--mode",
+            "socks5",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "1080",
+            "--username",
+            "alice",
+            "--password-stdin",
+            "--bypass",
+            "203.0.113.0/24",
+            "--udp-direct-fallback",
+            "on",
+        ],
+        "top-secret\n",
+    )
+    .unwrap();
+    let proxy_out = ask(&paths, &["proxy", "--json"], "").unwrap();
+    assert!(!proxy_out.contains("top-secret"));
+    let got_proxy: serde_json::Value = serde_json::from_str(&proxy_out).unwrap();
+    let expected_proxy: serde_json::Value =
+        serde_json::from_str(include_str!("../../../testdata/protocol/proxy.json")).unwrap();
+    assert_eq!(got_proxy, expected_proxy);
+    // Changing the endpoint without re-entering credentials clears saved secrets.
+    ask(&paths, &["proxy", "set", "--host", "198.51.100.2"], "").unwrap();
+    let changed_host: serde_json::Value =
+        serde_json::from_str(&ask(&paths, &["proxy", "--json"], "").unwrap()).unwrap();
+    assert_eq!(changed_host["has_password"], false);
+    assert!(changed_host["username"].is_null());
+
+    ask(&paths, &["proxy", "reset"], "").unwrap();
+    assert!(
+        ask(&paths, &["proxy", "--json"], "")
+            .unwrap()
+            .contains("\"mode\":\"off\"")
+    );
+}
+
+#[test]
 fn what_only_one_program_does_is_not_known_here() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());

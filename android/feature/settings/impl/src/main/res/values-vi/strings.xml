@@ -195,4 +195,19 @@
     <string name="feature_settings_userscripts_remove">Xóa userscript</string>
     <string name="feature_settings_userscripts_imported">Đã nhập userscript</string>
     <string name="feature_settings_userscripts_removed">Đã xóa userscript</string>
+    <string name="feature_settings_proxy_title">Proxy đầu ra</string>
+    <string name="feature_settings_proxy_summary">Chuyển tiếp lưu lượng VPN đã lọc qua proxy SOCKS5 hoặc HTTP CONNECT. Địa chỉ cục bộ luôn đi trực tiếp.</string>
+    <string name="feature_settings_proxy_mode_off">Tắt</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Máy chủ proxy</string>
+    <string name="feature_settings_proxy_port_label">Cổng</string>
+    <string name="feature_settings_proxy_advanced_label">Xác thực &amp; bỏ qua</string>
+    <string name="feature_settings_proxy_username_label">Tên người dùng (tùy chọn)</string>
+    <string name="feature_settings_proxy_password_label">Mật khẩu (tùy chọn)</string>
+    <string name="feature_settings_proxy_password_saved">Đã lưu (để trống để giữ nguyên)</string>
+    <string name="feature_settings_proxy_clear_password">Xóa</string>
+    <string name="feature_settings_proxy_bypass_label">Bỏ qua IP hoặc CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">Cho phép UDP dự phòng trực tiếp</string>
+    <string name="feature_settings_proxy_saved">Đã lưu proxy đầu ra</string>
 </resources>

@@ -59,6 +59,7 @@ mod playlist;
 pub mod policy;
 pub mod protocol;
 mod protocol_types;
+pub mod proxy_config;
 mod public_suffix;
 pub mod quic;
 pub mod relay;

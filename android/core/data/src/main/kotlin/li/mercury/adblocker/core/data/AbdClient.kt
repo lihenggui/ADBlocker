@@ -36,6 +36,7 @@ import li.mercury.adblocker.core.data.protocol.parseDnsConfig
 import li.mercury.adblocker.core.data.protocol.parseLists
 import li.mercury.adblocker.core.data.protocol.parseOverview
 import li.mercury.adblocker.core.data.protocol.parsePinned
+import li.mercury.adblocker.core.data.protocol.parseProxyConfig
 import li.mercury.adblocker.core.data.protocol.parseRuleEdit
 import li.mercury.adblocker.core.data.protocol.parseRulesCheck
 import li.mercury.adblocker.core.data.protocol.parseStats
@@ -59,6 +60,8 @@ import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilteredApp
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.PinnedHost
+import li.mercury.adblocker.core.model.ProxyConfig
+import li.mercury.adblocker.core.model.ProxyPasswordUpdate
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.StealthConfig
@@ -187,6 +190,10 @@ interface AbdClient {
     suspend fun setUserscriptEnabled(id: String, enabled: Boolean) {}
 
     suspend fun removeUserscript(id: String) {}
+
+    suspend fun proxyConfig(): ProxyConfig = ProxyConfig()
+
+    suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate = ProxyPasswordUpdate.Keep) {}
 
     suspend fun addList(url: String)
 
@@ -416,6 +423,34 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun setUserscriptEnabled(id: String, enabled: Boolean) = write("userscript", if (enabled) "enable" else "disable", id, label = "userscript enable")
 
     override suspend fun removeUserscript(id: String) = write("userscript", "remove", id, label = "userscript remove")
+
+    override suspend fun proxyConfig(): ProxyConfig = parseProxyConfig(abd("proxy", "--json", label = "proxy"))
+
+    override suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate) {
+        val args = buildList {
+            add("proxy")
+            add("set")
+            add("--mode")
+            add(config.mode.name.lowercase())
+            add("--host")
+            add(config.host.orEmpty())
+            add("--port")
+            add(config.port.toString())
+            add("--username")
+            add(config.username.orEmpty())
+            when (password) {
+                ProxyPasswordUpdate.Keep -> Unit
+                ProxyPasswordUpdate.Clear -> add("--clear-password")
+                is ProxyPasswordUpdate.Set -> add("--password-stdin")
+            }
+            add("--bypass")
+            add(config.bypass.joinToString(","))
+            add("--udp-direct-fallback")
+            add(if (config.udpDirectFallback) "on" else "off")
+        }
+        val input = (password as? ProxyPasswordUpdate.Set)?.value
+        write(*args.toTypedArray(), label = "proxy set", input = input)
+    }
 
     override suspend fun addList(url: String) = write("list", "add", url, label = "list add")
 

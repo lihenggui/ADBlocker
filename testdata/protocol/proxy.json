@@ -1,0 +1,1 @@
+{"mode":"socks5","host":"127.0.0.1","port":1080,"username":"alice","has_password":true,"bypass":["203.0.113.0/24"],"udp_direct_fallback":true}

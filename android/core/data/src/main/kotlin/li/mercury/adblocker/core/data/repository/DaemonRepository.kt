@@ -20,6 +20,8 @@ import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.ProxyConfig
+import li.mercury.adblocker.core.model.ProxyPasswordUpdate
 import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.UserscriptSummary
 import javax.inject.Inject
@@ -63,6 +65,11 @@ interface DaemonRepository {
     suspend fun setUserscriptEnabled(id: String, enabled: Boolean) {}
 
     suspend fun removeUserscript(id: String) {}
+
+    /** VPN-mode outbound proxy configuration. */
+    suspend fun proxyConfig(): ProxyConfig = ProxyConfig()
+
+    suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate = ProxyPasswordUpdate.Keep) {}
 }
 
 internal class AbdDaemonRepository @Inject constructor(
@@ -94,6 +101,10 @@ internal class AbdDaemonRepository @Inject constructor(
     override suspend fun setUserscriptEnabled(id: String, enabled: Boolean) = changes.changing { abd.setUserscriptEnabled(id, enabled) }
 
     override suspend fun removeUserscript(id: String) = changes.changing { abd.removeUserscript(id) }
+
+    override suspend fun proxyConfig(): ProxyConfig = abd.proxyConfig()
+
+    override suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate) = changes.changing { abd.setProxyConfig(config, password) }
 
     override suspend fun pause(minutes: Int?) = changes.changing { abd.pause(minutes) }
 

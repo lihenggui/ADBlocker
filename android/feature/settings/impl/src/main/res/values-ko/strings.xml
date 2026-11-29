@@ -195,4 +195,19 @@
     <string name="feature_settings_userscripts_remove">사용자 스크립트 제거</string>
     <string name="feature_settings_userscripts_imported">사용자 스크립트를 가져왔습니다</string>
     <string name="feature_settings_userscripts_removed">사용자 스크립트를 제거했습니다</string>
+    <string name="feature_settings_proxy_title">아웃바운드 프록시</string>
+    <string name="feature_settings_proxy_summary">필터링된 VPN 트래픽을 SOCKS5 또는 HTTP CONNECT 프록시로 연결합니다. 로컬 주소는 항상 우회됩니다.</string>
+    <string name="feature_settings_proxy_mode_off">꺼짐</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">프록시 호스트</string>
+    <string name="feature_settings_proxy_port_label">포트</string>
+    <string name="feature_settings_proxy_advanced_label">인증 및 우회</string>
+    <string name="feature_settings_proxy_username_label">사용자 이름(선택)</string>
+    <string name="feature_settings_proxy_password_label">비밀번호(선택)</string>
+    <string name="feature_settings_proxy_password_saved">저장됨(유지하려면 비워 두기)</string>
+    <string name="feature_settings_proxy_clear_password">지우기</string>
+    <string name="feature_settings_proxy_bypass_label">우회 IP 또는 CIDR</string>
+    <string name="feature_settings_proxy_udp_fallback">직접 UDP 폴백 허용</string>
+    <string name="feature_settings_proxy_saved">아웃바운드 프록시가 저장되었습니다</string>
 </resources>

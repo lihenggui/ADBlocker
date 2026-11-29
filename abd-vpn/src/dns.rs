@@ -25,6 +25,7 @@ use abd_engine::dns::{self, HEADER, Question};
 use abd_engine::dns_config::DnsMode;
 use abd_engine::dns_upstream;
 use abd_engine::mitm::{Ctx, Origin};
+use abd_engine::proxy_config::ProxyConfig;
 use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
@@ -41,6 +42,7 @@ const DNS: u16 = 53;
 const DOT: u16 = 853;
 pub(crate) const MAX_PENDING: usize = 64;
 const RESOLVER_TIME: Duration = Duration::from_secs(1);
+const PROXIED_RESOLVER_TIME: Duration = Duration::from_secs(3);
 const TCP_LIFETIME: Duration = Duration::from_secs(30);
 const MAX_TCP_CLIENTS: usize = 32;
 const BLOCKED_TTL: u32 = 0;
@@ -53,6 +55,7 @@ pub(crate) struct Resolver {
     platform: Arc<dyn Platform>,
     connect: Connect,
     protect: Protect,
+    proxy_cfg: Arc<RwLock<Arc<ProxyConfig>>>,
 }
 
 impl Resolver {
@@ -62,6 +65,7 @@ impl Resolver {
         platform: Arc<dyn Platform>,
         connect: Connect,
         protect: Protect,
+        proxy_cfg: Arc<RwLock<Arc<ProxyConfig>>>,
     ) -> Option<Arc<Self>> {
         let servers = Self::valid_servers(upstream);
         (!servers.is_empty()).then(|| {
@@ -71,6 +75,7 @@ impl Resolver {
                 platform,
                 connect,
                 protect,
+                proxy_cfg,
             })
         })
     }
@@ -165,9 +170,31 @@ impl Resolver {
         }
         // An update can drop the old sockets once their queries have finished.
         let upstream = self.upstream.read().unwrap().clone();
+        let proxy = self.proxy_cfg.read().unwrap().clone();
         for target in upstream.iter() {
-            let forwarded = timeout(RESOLVER_TIME, async {
-                if let Some(mtu) = udp_mtu {
+            let proxied = proxy.is_enabled() && !proxy.should_bypass(target.address.ip());
+            let limit = if proxied {
+                PROXIED_RESOLVER_TIME
+            } else {
+                RESOLVER_TIME
+            };
+            let forwarded = timeout(limit, async {
+                if proxied {
+                    if let Some(answer) = self
+                        .upstream_tcp(target.address, request, |answer| question.matches(answer))
+                        .await
+                    {
+                        return Some(answer);
+                    }
+                    if proxy.udp_direct_fallback
+                        && let Some(mtu) = udp_mtu
+                    {
+                        return target
+                            .query(self.protect.clone(), request, question, mtu)
+                            .await;
+                    }
+                    None
+                } else if let Some(mtu) = udp_mtu {
                     target
                         .query(self.protect.clone(), request, question, mtu)
                         .await
@@ -579,5 +606,51 @@ mod tests {
                 .is_none()
         );
         assert!(lookups.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn proxied_udp_dns_uses_proxy_tcp_and_does_not_leak_direct_udp_without_fallback() {
+        use std::sync::Mutex;
+
+        let dir = tempfile::tempdir().unwrap();
+        let paths = abd_engine::paths::Paths::new(dir.path());
+        abd_engine::proxy_config::ProxyConfig {
+            mode: abd_engine::proxy_config::ProxyMode::Socks5,
+            host: Some("127.0.0.1".into()),
+            port: 1080,
+            udp_direct_fallback: false,
+            ..Default::default()
+        }
+        .save(&paths.proxy())
+        .unwrap();
+
+        let dialed = Arc::new(Mutex::new(Vec::new()));
+        let dialed_ref = dialed.clone();
+        let connect: Connect = Arc::new(move |addr| {
+            dialed_ref.lock().unwrap().push(addr);
+            Box::pin(async { Err(io::ErrorKind::ConnectionRefused.into()) })
+        });
+        let device = Arc::new(Device::default());
+        let engine = crate::engine::Engine::open_with(
+            dir.path(),
+            rustls::RootCertStore::empty(),
+            device.clone(),
+            connect,
+        )
+        .unwrap();
+        let dns = engine.dns(vec!["1.1.1.1:53".parse().unwrap()]).unwrap();
+        let request = query(1);
+        let question = Question::parse(&request, false).unwrap();
+        assert!(
+            dns.forward(&request, Some(1400), &question, false)
+                .await
+                .is_none()
+        );
+        // Proxy connect tried TCP to the proxy endpoint (127.0.0.1:1080) and never opened a direct UDP socket.
+        assert_eq!(
+            *dialed.lock().unwrap(),
+            vec!["127.0.0.1:1080".parse().unwrap()]
+        );
+        assert_eq!(device.0.load(Relaxed), 0);
     }
 }

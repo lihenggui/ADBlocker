@@ -33,6 +33,7 @@ import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
+import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.UserData
@@ -117,6 +118,7 @@ class SettingsScreenScreenshotTests {
                 status = ReadState.Available(DemoData.status),
                 rootAvailable = false,
                 dnsConfig = ReadState.Available(DnsConfig()),
+                proxyConfig = ReadState.Available(ProxyConfig()),
                 stealthConfig = ReadState.Available(StealthConfig()),
                 userscripts = ReadState.Available(emptyList()),
             ),

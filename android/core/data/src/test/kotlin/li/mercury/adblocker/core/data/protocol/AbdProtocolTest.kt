@@ -525,4 +525,16 @@ class AbdProtocolTest {
         assertEquals("document-idle", first.runAt)
         assertEquals(1, first.matchCount)
     }
+
+    @Test
+    fun proxyConfigParsesModeHostBypassAndPasswordIndicator() {
+        val cfg = parseProxyConfig(case("proxy.json"))
+        assertEquals(li.mercury.adblocker.core.model.ProxyMode.Socks5, cfg.mode)
+        assertEquals("127.0.0.1", cfg.host)
+        assertEquals(1080, cfg.port)
+        assertEquals("alice", cfg.username)
+        assertTrue(cfg.hasPassword)
+        assertEquals(listOf("203.0.113.0/24"), cfg.bypass)
+        assertTrue(cfg.udpDirectFallback)
+    }
 }

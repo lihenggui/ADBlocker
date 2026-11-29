@@ -36,6 +36,7 @@ use abd_engine::mitm::{
     ServerSpoke, SnapshotSelection, Trusting,
 };
 use abd_engine::paths::Paths;
+use abd_engine::proxy_config::ProxyConfig;
 use abd_engine::settings::Settings;
 use abd_engine::{apps, ca, clock, exclusions, filter, live, pause, pins, state};
 use abd_engine::{relay, tls};
@@ -99,7 +100,12 @@ pub struct Engine {
     ctx: Arc<Ctx>,
     paths: Paths,
     platform: Arc<dyn Platform>,
+    /// Protected direct TCP dialer (used by outbound proxy handshakes).
+    direct_connect: Connect,
+    /// Proxy-aware TCP dialer used for upstream connections.
     connect: Connect,
+    /// VPN-only outbound proxy configuration (kept isolated from Root filtering).
+    proxy_cfg: Arc<RwLock<Arc<ProxyConfig>>>,
     /// By the app's address and the server's.
     made: Mutex<HashMap<(SocketAddr, SocketAddr), Made>>,
     ready: Ready,
@@ -163,6 +169,9 @@ impl Engine {
         connect: Connect,
     ) -> Result<Arc<Self>> {
         let ready = Ready::default();
+        let proxy_cfg: Arc<RwLock<Arc<ProxyConfig>>> = Arc::default();
+        let direct_connect = connect;
+        let connect = crate::proxy::wrap_connect(direct_connect.clone(), proxy_cfg.clone());
         let dial = dial(connect.clone(), ready.clone());
         let paths = Paths::new(dir);
         for dir in [paths.lists(), paths.rules()] {
@@ -200,7 +209,9 @@ impl Engine {
             ctx,
             paths,
             platform,
+            direct_connect,
             connect,
+            proxy_cfg,
             made: Mutex::default(),
             ready,
             last: AtomicU32::new(0),
@@ -264,6 +275,14 @@ impl Engine {
                 (None, Settings::UNSAID, pause::Pauses::default())
             }
         };
+        let proxy = match ProxyConfig::try_load(&self.paths.proxy()) {
+            Ok(cfg) => cfg,
+            Err(error) => {
+                log(&format!("proxy config: {error:#}"));
+                ProxyConfig::default()
+            }
+        };
+        *self.proxy_cfg.write().unwrap() = Arc::new(proxy);
         let named = text.as_deref().map(apps::named).unwrap_or_default();
         let personal;
         // Paused apps stay routed, but the filtered map excludes them.
@@ -453,6 +472,8 @@ impl Engine {
             lookup,
             current,
             ctx: Some(self.ctx.clone()),
+            proxy_cfg: Some(self.proxy_cfg.clone()),
+            direct_connect: Some(self.direct_connect.clone()),
         }
     }
 
@@ -463,6 +484,7 @@ impl Engine {
             self.platform.clone(),
             self.connect.clone(),
             self.protect(),
+            self.proxy_cfg.clone(),
         )
     }
 

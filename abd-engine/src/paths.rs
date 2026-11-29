@@ -105,6 +105,10 @@ impl Paths {
     pub fn userscripts(&self) -> PathBuf {
         self.0.join("userscripts")
     }
+    /// VPN-mode outbound proxy configuration.
+    pub fn proxy(&self) -> PathBuf {
+        self.0.join("proxy")
+    }
     /// What the running daemon says of itself, for `abd status`.
     pub fn state(&self) -> PathBuf {
         self.0.join("state")

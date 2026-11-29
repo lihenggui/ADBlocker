@@ -55,6 +55,8 @@ import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
+import li.mercury.adblocker.core.model.ProxyConfig
+import li.mercury.adblocker.core.model.ProxyPasswordUpdate
 import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.model.UpdateInterval
@@ -75,9 +77,10 @@ internal class PrivacyActions(
     val onImportUserscript: () -> Unit = {},
     val onToggleUserscript: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onRemoveUserscript: (id: String) -> Unit = {},
+    val onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit = { _, _ -> },
 )
 
-private enum class SettingsSheet { Pinned, Dns, Stealth, Userscripts }
+private enum class SettingsSheet { Pinned, Dns, Proxy, Stealth, Userscripts }
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
@@ -107,6 +110,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
             onImportUserscript = { scriptImport.launch(arrayOf("application/javascript", "text/javascript", "text/plain", "*/*")) },
             onToggleUserscript = viewModel::setUserscriptEnabled,
             onRemoveUserscript = viewModel::removeUserscript,
+            onSaveProxy = viewModel::saveProxyConfig,
         ),
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
@@ -180,6 +184,9 @@ internal fun SettingsScreen(
             UpdateRows(data.updateInterval, data.updateOnWifiOnly, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly)
             AppListSettingsRows(service, data.showSystemApps, onFilteringScope, onShowSystemApps)
             DnsSettingsSection(service.dnsConfig, service.busy) { activeSheet = SettingsSheet.Dns }
+            if (usesVpn) {
+                ProxySettingsRow(service.proxyConfig, service.busy) { activeSheet = SettingsSheet.Proxy }
+            }
             PrivacySettingsSection(service.stealthConfig, service.userscripts, service.busy, { activeSheet = SettingsSheet.Stealth }, { activeSheet = SettingsSheet.Userscripts })
             if (!usesVpn) {
                 RootHttpsRows(service, onUrlFiltering, onCosmetic, openCosmeticSecurity)
@@ -210,6 +217,10 @@ private fun SettingsModalSheet(
 
         SettingsSheet.Dns -> service.dnsConfig.valueOrNull?.let { dns ->
             DnsSheet(dns, !state.userData.capabilities.usesVpn, onSaveDnsConfig, onDismiss)
+        }
+
+        SettingsSheet.Proxy -> service.proxyConfig.valueOrNull?.let { proxy ->
+            ProxySheet(proxy, privacyActions.onSaveProxy, onDismiss)
         }
 
         SettingsSheet.Stealth -> service.stealthConfig.valueOrNull?.let { stealth ->

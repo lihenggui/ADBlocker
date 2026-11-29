@@ -76,6 +76,11 @@ usage: abd <command>, as root
   userscripts [--json]                list installed local .user.js userscripts
   userscript import <name> [--json]   import a local .user.js userscript from standard input
   userscript enable|disable|remove <id>
+  proxy [--json]                      show VPN outbound proxy configuration
+  proxy set [--mode off|socks5|http] [--host <host>] [--port <port>]
+            [--username <user>] [--password-stdin|--clear-password]
+            [--bypass <cidrs>] [--udp-direct-fallback on|off]
+  proxy reset                         turn off outbound proxy and clear credentials
   lists [--json]                      the filter lists
   list configure                    read subscription choices from standard input
   list add|remove|enable|disable <url>

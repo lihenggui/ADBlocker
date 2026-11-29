@@ -199,4 +199,19 @@
     <string name="feature_settings_userscripts_remove">Supprimer le script utilisateur</string>
     <string name="feature_settings_userscripts_imported">Script utilisateur importé</string>
     <string name="feature_settings_userscripts_removed">Script utilisateur supprimé</string>
+    <string name="feature_settings_proxy_title">Proxy sortant</string>
+    <string name="feature_settings_proxy_summary">Chaîne le trafic VPN filtré vers un proxy SOCKS5 ou HTTP CONNECT. Les adresses locales contournent toujours le proxy.</string>
+    <string name="feature_settings_proxy_mode_off">Désactivé</string>
+    <string name="feature_settings_proxy_mode_socks5">SOCKS5</string>
+    <string name="feature_settings_proxy_mode_http">HTTP</string>
+    <string name="feature_settings_proxy_host_label">Hôte du proxy</string>
+    <string name="feature_settings_proxy_port_label">Port</string>
+    <string name="feature_settings_proxy_advanced_label">Authentification et contournement</string>
+    <string name="feature_settings_proxy_username_label">Nom d\'utilisateur (facultatif)</string>
+    <string name="feature_settings_proxy_password_label">Mot de passe (facultatif)</string>
+    <string name="feature_settings_proxy_password_saved">Enregistré (laisser vide pour conserver)</string>
+    <string name="feature_settings_proxy_clear_password">Effacer</string>
+    <string name="feature_settings_proxy_bypass_label">IP ou CIDR à contourner</string>
+    <string name="feature_settings_proxy_udp_fallback">Autoriser le repli UDP direct</string>
+    <string name="feature_settings_proxy_saved">Proxy sortant enregistré</string>
 </resources>
