@@ -1,0 +1,1 @@
+Runs initial filter list downloads in the background without blocking first-time setup, shows live background update progress in Overview and Filters, and speeds up list downloads with concurrent fetches and faster connection timeouts.
