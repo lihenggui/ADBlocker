@@ -124,6 +124,7 @@
         <item quantity="other">%1$s kural</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Arka planda indiriliyor</string>
     <string name="feature_onboarding_lists_failed">Listeler indirilemedi</string>
     <string name="feature_onboarding_lists_failed_text">Arka planda yeniden denenir</string>
     <string name="feature_onboarding_done_https">Tarayıcılarda şifreli siteleri URL\'ye göre filtrelemek için Ayarlar\'dan şifre çözmeyi kurun.</string>

@@ -48,6 +48,7 @@ import li.mercury.adblocker.core.data.repository.httpsExclusionOf
 import li.mercury.adblocker.core.data.toLoadFailure
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RuleCheckResult
@@ -104,8 +105,13 @@ class FiltersViewModel @Inject constructor(
     fun onMessageShown(id: Long) = messages.onMessageShown(id)
     private val state = MutableStateFlow(FiltersUiState())
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val uiState: StateFlow<FiltersUiState> = combine(state, userData.userData) { filters, data ->
-        filters.copy(schedule = data.updateInterval, wifiOnly = data.updateOnWifiOnly)
+    val uiState: StateFlow<FiltersUiState> = combine(state, userData.userData, listsRepository.updateStatus) { filters, data, active ->
+        val updating = filters.updating ?: active.toFilterStates(filters.lists)
+        filters.copy(
+            updating = updating,
+            schedule = data.updateInterval,
+            wifiOnly = data.updateOnWifiOnly,
+        )
     }
         .refreshWhileCollected(merge(changes.changes, reload), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FiltersUiState())
@@ -169,7 +175,7 @@ class FiltersViewModel @Inject constructor(
         // always sees it, however soon the first ends.
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             state.update { s ->
-                s.copy(updating = s.lists.filter { it.enabled && (url == null || it.url == url) }.associate { it.url to ListUpdateState.Fetching })
+                s.copy(updating = s.lists.filter { it.enabled && !it.isLocal && (url == null || it.url == url) }.associate { it.url to ListUpdateState.Fetching })
             }
             // What each list held before, to say how many rules the update added.
             val before = state.value.lists.associate { it.url to (it.rules ?: 0) }
@@ -400,5 +406,16 @@ class FiltersViewModel @Inject constructor(
         }) {
             block()
         }
+    }
+}
+
+/** Maps an active repository update to the remote lists it is actually fetching. */
+private fun ListUpdateStatus.toFilterStates(subscriptions: List<FilterList>): Map<String, ListUpdateState>? {
+    if (!running) return null
+    val targets = subscriptions.filter { it.enabled && !it.isLocal && (targetUrl == null || it.url == targetUrl) }
+    if (targets.isEmpty() && lists.isEmpty()) return null
+    return buildMap {
+        for (list in targets) put(list.url, lists[list.url] ?: ListUpdateState.Fetching)
+        for ((url, state) in lists) put(url, state)
     }
 }

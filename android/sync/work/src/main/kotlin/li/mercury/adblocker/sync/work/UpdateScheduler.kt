@@ -102,7 +102,11 @@ class UpdateScheduler @Inject constructor(
     override suspend fun updateSoon() {
         val wifiOnly = userData.userData.first().updateOnWifiOnly
         val request = oneTimeUpdate(wifiOnly)
-        workManager.enqueueUniqueWork(ONCE, ExistingWorkPolicy.KEEP, request)
+        workManager.enqueueUniqueWork(ONCE, ExistingWorkPolicy.KEEP, request).await()
+    }
+
+    override suspend fun cancelPendingUpdate() {
+        workManager.cancelUniqueWork(ONCE).await()
     }
 
     override suspend fun updateRootSoon() {

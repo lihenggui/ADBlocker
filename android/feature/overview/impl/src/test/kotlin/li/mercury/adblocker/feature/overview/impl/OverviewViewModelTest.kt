@@ -531,13 +531,16 @@ class OverviewViewModelTest {
         viewModel.downloadLists()
         viewModel.downloadLists()
         assertEquals(listOf("update"), done)
-        assertNull((viewModel.uiState.value as OverviewUiState.Ready).notice)
+        val updatingState = viewModel.uiState.value as OverviewUiState.Ready
+        assertNull(updatingState.notice)
+        assertTrue(updatingState.listsUpdating)
 
         finishUpdate.complete(Unit)
         runCurrent()
         val state = viewModel.uiState.value as OverviewUiState.Ready
         assertNull(state.notice)
         assertNull(state.listDownloads)
+        assertFalse(state.listsUpdating)
         assertTrue(viewModel.pendingMessages.value.isEmpty())
     }
 }

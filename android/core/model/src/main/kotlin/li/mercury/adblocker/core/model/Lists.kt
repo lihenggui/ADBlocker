@@ -31,6 +31,9 @@ data class FilterList(
     /** The active copy was downloaded from the catalog's previous address. */
     val usingPreviousAddress: Boolean = false,
 ) {
+    /** Whether this subscription was imported from a local file rather than fetched over HTTPS. */
+    val isLocal: Boolean get() = url.startsWith("local://")
+
     /** On but never downloaded: it contributes no rules until a download succeeds. One that is off is not downloaded. */
     val awaitsFirstDownload: Boolean get() = enabled && updated == null && !usingPreviousAddress
 }
@@ -58,6 +61,31 @@ sealed interface UpdateEvent {
 }
 
 enum class ListUpdateState { Fetching, Updated, Unchanged, Failed }
+
+/** Live state of the single list update running in this process. */
+data class ListUpdateStatus(
+    val generation: Long = 0,
+    val running: Boolean = false,
+    /** Non-null when this update targets one specific list rather than all enabled lists. */
+    val targetUrl: String? = null,
+    val total: Int = 0,
+    val lists: Map<String, ListUpdateState> = emptyMap(),
+    val outcome: ListUpdateOutcome? = null,
+) {
+    val completed: Int get() = lists.values.count { it != ListUpdateState.Fetching }
+
+    val progress: Float
+        get() {
+            val count = total.takeIf { it > 0 } ?: lists.size
+            return if (count == 0) 0f else (completed.toFloat() / count).coerceIn(0f, 1f)
+        }
+}
+
+sealed interface ListUpdateOutcome {
+    data class Finished(val event: UpdateEvent.Finished) : ListUpdateOutcome
+
+    data object Failed : ListUpdateOutcome
+}
 
 /** The user's own rules, checked: those that will not be applied. */
 data class RulesCheck(val rules: Int, val issues: List<RuleIssue>)

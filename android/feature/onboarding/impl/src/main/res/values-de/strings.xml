@@ -124,6 +124,7 @@
         <item quantity="other">%1$s Regeln</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Wird im Hintergrund heruntergeladen</string>
     <string name="feature_onboarding_lists_failed">Filterlisten nicht heruntergeladen</string>
     <string name="feature_onboarding_lists_failed_text">Wird im Hintergrund erneut versucht</string>
     <string name="feature_onboarding_done_https">Richte die Entschlüsselung in den Einstellungen ein, um verschlüsselte Websites in Browsern nach URL zu filtern.</string>

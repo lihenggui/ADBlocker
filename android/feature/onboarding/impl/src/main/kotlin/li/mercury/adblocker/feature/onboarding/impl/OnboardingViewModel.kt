@@ -21,7 +21,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +36,7 @@ import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DeviceRepository
 import li.mercury.adblocker.core.data.repository.FilterMethodRepository
 import li.mercury.adblocker.core.data.repository.FilterMethodSwitch
+import li.mercury.adblocker.core.data.repository.ListUpdateHandle
 import li.mercury.adblocker.core.data.repository.ListUpdateScheduler
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.ModuleRepository
@@ -49,10 +49,9 @@ import li.mercury.adblocker.core.model.DeviceCheckKind
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.InstalledApp
-import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.ListUpdateOutcome
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
-import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.model.VpnState
 import li.mercury.adblocker.core.model.WorkSelection
 import timber.log.Timber
@@ -65,6 +64,15 @@ import javax.inject.Inject
  */
 enum class OnboardingStep { Welcome, Check, About, Apps, Lists, Install }
 
+/** How the initial filter list download is progressing once filtering has started. */
+sealed interface ListsDownload {
+    data class Downloading(val progress: Float = 0f) : ListsDownload
+
+    data object Downloaded : ListsDownload
+
+    data object Failed : ListsDownload
+}
+
 /** Where the installation is. */
 sealed interface InstallState {
     data object Idle : InstallState
@@ -74,10 +82,15 @@ sealed interface InstallState {
     /**
      * Done; [active] when filtering runs, false when the VPN was set up with
      * no app to filter yet. With the VPN, [rules] is how many the downloaded
-     * lists hold. [listsFailed] says whether the download failed, to be
-     * retried in the background.
+     * lists hold. [lists] tracks the application-scoped download so setup
+     * never blocks on the network.
      */
-    data class Done(val active: Boolean, val apps: Int, val rules: Int? = null, val listsFailed: Boolean = false) : InstallState
+    data class Done(
+        val active: Boolean,
+        val apps: Int,
+        val rules: Int? = null,
+        val lists: ListsDownload = ListsDownload.Downloaded,
+    ) : InstallState
 
     /**
      * Not done, for [failure]. [detail] is what the installer said was wrong
@@ -167,9 +180,8 @@ class OnboardingViewModel @Inject constructor(
     private var loadingApps: Job? = null
     private val rememberedPicks = mutableSetOf<String>()
     private var vpnSetup: Job? = null
-
-    /** Whether the lists still have to be downloaded once onboarding is left: the download failed. */
-    private var downloadPending = true
+    private var downloadObserver: Job? = null
+    private var setupUpdate: ListUpdateHandle? = null
 
     fun next() {
         val step = state.value.step
@@ -267,7 +279,6 @@ class OnboardingViewModel @Inject constructor(
         val choice = state.value
         if (choice.install is InstallState.Running) return
         viewModelScope.launch {
-            downloadPending = true
             suspendRunCatching("install") {
                 state.update { it.copy(install = InstallState.Running(InstallStage.Module, 0.1f)) }
                 // Only after a VPN setup that did not finish, before root was granted.
@@ -285,35 +296,62 @@ class OnboardingViewModel @Inject constructor(
                 if (!rootSelected && !methods.retryRootSwitch() && userData.userData.first().method != FilterMethod.Root) {
                     throw AbdException.CommandFailed("Root setup is waiting for the module")
                 }
-                state.update { it.copy(install = InstallState.Running(InstallStage.Apps, 0.3f)) }
+                state.update { it.copy(install = InstallState.Running(InstallStage.Apps, 0.5f)) }
                 lists.configure(choice.lists)
                 apps.configure(choice.picks, work = if (choice.workInventoryUnavailable) WorkSelection.Keep else WorkSelection.Replace)
                 daemon.setFilteringScope(choice.filteringScope)
                 userData.setPending(emptySet(), emptySet(), emptySet())
-                downloadPending = !download()
-                state.update { it.copy(install = InstallState.Done(active = true, apps = choice.setupAppCount, listsFailed = downloadPending)) }
+                startBackgroundDownload(apps = choice.setupAppCount, readRules = false)
             }.onFailure { e ->
                 state.update { it.copy(install = InstallState.Failed(e.toLoadFailure())) }
             }
         }
     }
 
-    /** Downloads the enabled lists, from 40 % of the progress on; whether every one came. */
-    private suspend fun download(): Boolean {
-        state.update { it.copy(install = InstallState.Running(InstallStage.Lists, 0.4f)) }
-        var total = 0
-        var done = 0
-        var failed = true
-        lists.update().collect { event ->
-            when (event) {
-                is UpdateEvent.Started -> total = event.lists
-                is UpdateEvent.ListProgress -> if (event.state != ListUpdateState.Fetching) done++
-                is UpdateEvent.Finished -> failed = event.hasFailures
+    /**
+     * Starts the initial list download in [lists]'s application scope so
+     * setup finishes immediately and leaving onboarding never interrupts the
+     * download. While this screen stays open, it mirrors progress live and
+     * awaits the operation's dedicated outcome so later updates cannot conflate
+     * or hide its completion.
+     */
+    private fun startBackgroundDownload(apps: Int, readRules: Boolean) {
+        val handle = lists.startUpdate(
+            onSucceeded = scheduler::cancelPendingUpdate,
+            onFailed = scheduler::updateSoon,
+        )
+        setupUpdate = handle
+        state.update { it.copy(install = InstallState.Done(active = true, apps = apps, lists = ListsDownload.Downloading())) }
+        downloadObserver?.cancel()
+        downloadObserver = viewModelScope.launch {
+            val progressJob = launch {
+                lists.updateStatus.collect { status ->
+                    if (status.generation == handle.generation && status.running) {
+                        updateDoneLists(ListsDownload.Downloading(status.progress))
+                    }
+                }
             }
-            val progress = if (total == 0) 0.4f else 0.4f + 0.6f * done / total
-            state.update { it.copy(install = InstallState.Running(InstallStage.Lists, progress)) }
+            val outcome = try {
+                handle.outcome.await()
+            } finally {
+                progressJob.cancel()
+            }
+            val downloaded = (outcome as? ListUpdateOutcome.Finished)?.event?.hasFailures == false
+            val rules = if (downloaded && readRules) {
+                suspendRunCatching { daemon.status().rules }.getOrNull()
+            } else {
+                null
+            }
+            updateDoneLists(if (downloaded) ListsDownload.Downloaded else ListsDownload.Failed, rules)
         }
-        return !failed
+    }
+
+    private fun updateDoneLists(listsDownload: ListsDownload, rules: Int? = null) {
+        state.update { current ->
+            val done = current.install as? InstallState.Done ?: return@update current
+            if (!done.active) return@update current
+            current.copy(install = done.copy(lists = listsDownload, rules = rules ?: done.rules))
+        }
     }
 
     /** The system's consent screen to show before the VPN starts, or null once given. */
@@ -335,7 +373,6 @@ class OnboardingViewModel @Inject constructor(
         val choice = state.value
         if (choice.install is InstallState.Running || choice.install is InstallState.Done || vpnSetup?.isActive == true) return
         vpnSetup = viewModelScope.launch {
-            downloadPending = true
             suspendRunCatching("vpn start") {
                 state.update { it.copy(consentRefused = false, install = InstallState.Running(InstallStage.Apps, 0.1f)) }
                 val transfer = methods.switchTo(FilterMethod.Vpn)
@@ -356,22 +393,15 @@ class OnboardingViewModel @Inject constructor(
                     ?: throw AbdException.TimedOut()
                 if (started.state != VpnState.On) throw AbdException.CommandFailed("VPN did not start")
 
-                // Keep watching until onboarding is left. If the service
-                // stops meanwhile, cancel any download and let setup retry.
-                coroutineScope {
-                    launch {
-                        val downloaded = download()
-                        downloadPending = !downloaded
-                        val rules = suspendRunCatching { daemon.status().rules }.getOrNull()
-                        if (vpn.status.value.state == VpnState.On) {
-                            state.update {
-                                it.copy(install = InstallState.Done(active = true, apps = choice.setupAppCount, rules = rules, listsFailed = !downloaded))
-                            }
-                        }
-                    }
-                    vpn.status.first { it.state != VpnState.On }
-                    throw AbdException.CommandFailed("VPN stopped during setup")
-                }
+                // Start the download in the background and unlock Done immediately.
+                // Keep watching until onboarding is left: if the VPN drops meanwhile,
+                // cancel the setup download and let the user retry.
+                startBackgroundDownload(apps = choice.setupAppCount, readRules = true)
+                vpn.status.first { it.state != VpnState.On }
+                downloadObserver?.cancel()
+                setupUpdate?.cancel()
+                setupUpdate = null
+                throw AbdException.CommandFailed("VPN stopped during setup")
             }.onFailure { e ->
                 state.update { it.copy(install = InstallState.Failed(e.toLoadFailure())) }
             }
@@ -390,17 +420,21 @@ class OnboardingViewModel @Inject constructor(
         false
     }
 
-    /** Leaves onboarding for the app. */
+    /** Leaves onboarding for the app. Any active download keeps running in the repository. */
     fun finish() {
         viewModelScope.launch {
             val choice = state.value
             val installed = choice.install as? InstallState.Done ?: return@launch
             if (choice.method == FilterMethod.Vpn && installed.active && vpn.status.value.state != VpnState.On) return@launch
+            // Persist a WorkManager fallback before marking onboarding done so
+            // process death mid-download cannot leave the device without lists.
+            // A clean in-process finish cancels that pending job automatically.
+            if (!installed.active || installed.lists !is ListsDownload.Downloaded) {
+                scheduler.updateSoon()
+            }
             userData.setOnboardingDone(true)
             vpnSetup?.cancel()
-            // A download that failed is done in the background; one that went
-            // well is not done again.
-            if (downloadPending) scheduler.updateSoon()
+            downloadObserver?.cancel()
         }
     }
 

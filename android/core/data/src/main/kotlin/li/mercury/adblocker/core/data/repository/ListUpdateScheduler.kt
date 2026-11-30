@@ -33,4 +33,7 @@ interface ListUpdateScheduler {
 
     /** Refreshes the active method's lists after a configuration restore, even if an update is already running. */
     suspend fun updateAfterRestore() = updateSoon()
+
+    /** Cancels a pending one-time background update once an in-process update has succeeded. */
+    suspend fun cancelPendingUpdate() = Unit
 }

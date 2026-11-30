@@ -134,6 +134,7 @@
         <item quantity="other">%1$s правила</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Загрузка в фоновом режиме</string>
     <string name="feature_onboarding_lists_failed">Списки не загружены</string>
     <string name="feature_onboarding_lists_failed_text">Повторная попытка в фоновом режиме</string>
     <string name="feature_onboarding_done_https">Чтобы фильтровать зашифрованные сайты по URL в браузерах, настройте расшифровку в настройках.</string>

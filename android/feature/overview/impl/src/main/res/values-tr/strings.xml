@@ -141,4 +141,5 @@
     <string name="feature_overview_lists_download_failed">İndirme başarısız oldu</string>
     <string name="feature_overview_app_list_withheld_title">Çoğu uygulama filtrelenmiyor</string>
     <string name="feature_overview_app_list_withheld_text">Sistem, ADBlocker\'ın yüklü uygulamaların listesini okumasına izin vermedi. İzin verildiğinde bu uygulamalar filtrelenir.</string>
+    <string name="feature_overview_lists_updating">Güncelleniyor…</string>
 </resources>

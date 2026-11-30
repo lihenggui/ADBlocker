@@ -155,4 +155,5 @@
     <string name="feature_overview_lists_download_failed">Error de descarga</string>
     <string name="feature_overview_app_list_withheld_title">La mayoría de las aplicaciones no se filtran</string>
     <string name="feature_overview_app_list_withheld_text">El sistema no ha permitido que ADBlocker lea la lista de aplicaciones instaladas. Se filtrarán cuando se conceda el permiso.</string>
+    <string name="feature_overview_lists_updating">Actualizando…</string>
 </resources>

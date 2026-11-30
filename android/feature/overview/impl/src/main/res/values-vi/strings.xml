@@ -127,4 +127,5 @@
     <string name="feature_overview_lists_download_failed">Tải xuống không thành công</string>
     <string name="feature_overview_app_list_withheld_title">Hầu hết ứng dụng chưa được lọc</string>
     <string name="feature_overview_app_list_withheld_text">Hệ thống chưa cho phép ADBlocker đọc danh sách ứng dụng đã cài đặt. Các ứng dụng đó sẽ được lọc khi có quyền.</string>
+    <string name="feature_overview_lists_updating">Đang cập nhật…</string>
 </resources>

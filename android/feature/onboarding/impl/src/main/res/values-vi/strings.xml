@@ -119,6 +119,7 @@
         <item quantity="other">%1$s quy tắc</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Đang tải xuống trong nền</string>
     <string name="feature_onboarding_lists_failed">Chưa tải danh sách</string>
     <string name="feature_onboarding_lists_failed_text">Sẽ thử lại trong nền</string>
     <string name="feature_onboarding_done_https">Để lọc trang web mã hóa theo URL trong trình duyệt, hãy thiết lập giải mã trong phần Cài đặt.</string>

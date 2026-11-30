@@ -18,8 +18,11 @@ mod http;
 mod includes;
 mod kind;
 
+use std::future::poll_fn;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use anyhow::{Result, bail, ensure};
@@ -40,6 +43,9 @@ use crate::sources::{self, Included, Info, Validator, subscribed};
 /// A server sending more than a list may hold is not sending a list.
 const MAX_SIZE: usize = crate::list_files::MAX_LIST;
 const TIMEOUT: Duration = Duration::from_secs(60);
+/// Caps simultaneous list fetches so one stalled server does not block the rest
+/// while keeping memory and socket usage bounded.
+const MAX_CONCURRENT_FETCHES: usize = 4;
 
 /// The longest reason a list failed that is kept and told.
 const MAX_ERROR: usize = 200;
@@ -239,21 +245,42 @@ where
     };
     std::fs::create_dir_all(lists.dir)?;
 
+    type FetchFuture<'a> = Pin<Box<dyn Future<Output = Result<Outcome>> + 'a>>;
     report(Update::Start { lists: urls.len() });
     let mut tally = Tally::default();
-    for url in &urls {
-        let event = |state, rules, error| Update::List {
-            url: url.clone(),
-            state,
-            rules,
-            error,
-        };
-        report(event(ListState::Fetching, None, None));
+    let mut pending = urls.iter();
+    let mut active: Vec<(&str, FetchFuture<'_>)> = Vec::with_capacity(MAX_CONCURRENT_FETCHES);
+
+    loop {
+        while active.len() < MAX_CONCURRENT_FETCHES
+            && let Some(url) = pending.next()
+        {
+            report(Update::List {
+                url: url.clone(),
+                state: ListState::Fetching,
+                rules: None,
+                error: None,
+            });
+            active.push((url.as_str(), Box::pin(lists.fetch_one(url, get))));
+        }
+        if active.is_empty() {
+            break;
+        }
+        let (index, result) = poll_fn(|cx| {
+            for (index, (_, fut)) in active.iter_mut().enumerate() {
+                if let Poll::Ready(result) = fut.as_mut().poll(cx) {
+                    return Poll::Ready((index, result));
+                }
+            }
+            Poll::Pending
+        })
+        .await;
+        let (url, _) = active.remove(index);
         let Outcome {
             state,
             rules,
             error,
-        } = lists.fetch_one(url, get).await?;
+        } = result?;
         match state {
             ListState::Updated => tally.updated += 1,
             ListState::Unchanged => tally.unchanged += 1,
@@ -261,7 +288,12 @@ where
             ListState::Fetching => unreachable!("a fetch has finished"),
         }
         // A reader can be slow. It never holds the data lock.
-        report(event(state, rules, error));
+        report(Update::List {
+            url: url.to_owned(),
+            state,
+            rules,
+            error,
+        });
     }
     if lists.only.is_none() {
         tally.removed = lists.cleanup()?;

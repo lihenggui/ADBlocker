@@ -147,6 +147,7 @@
     </plurals>
     <!-- The number of lists and of the rules they hold, such as "5 lists · 141,207 rules". -->
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Downloading in the background</string>
     <string name="feature_onboarding_lists_failed">Lists not downloaded</string>
     <string name="feature_onboarding_lists_failed_text">Retried in the background</string>
     <string name="feature_onboarding_done_https">To filter encrypted sites by URL in browsers, set up decryption in Settings.</string>

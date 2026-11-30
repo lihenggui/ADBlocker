@@ -127,4 +127,5 @@
     <string name="feature_overview_lists_download_failed">下載失敗</string>
     <string name="feature_overview_app_list_withheld_title">大多數應用程式尚未納入過濾</string>
     <string name="feature_overview_app_list_withheld_text">系統尚未允許 ADBlocker 讀取已安裝的應用程式清單。取得權限後，就會過濾這些應用程式。</string>
+    <string name="feature_overview_lists_updating">正在更新…</string>
 </resources>

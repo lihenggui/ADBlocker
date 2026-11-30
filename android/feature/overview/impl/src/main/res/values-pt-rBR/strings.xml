@@ -158,4 +158,5 @@
     <string name="feature_overview_lists_download_failed">Falha no download</string>
     <string name="feature_overview_app_list_withheld_title">A maioria dos apps está sem filtragem</string>
     <string name="feature_overview_app_list_withheld_text">O sistema não permitiu que o ADBlocker lesse a lista de apps instalados. Esses apps serão filtrados assim que o acesso for permitido.</string>
+    <string name="feature_overview_lists_updating">Atualizando…</string>
 </resources>

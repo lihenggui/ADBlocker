@@ -129,6 +129,7 @@
         <item quantity="other">%1$s regras</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Baixando em segundo plano</string>
     <string name="feature_onboarding_lists_failed">Listas não baixadas</string>
     <string name="feature_onboarding_lists_failed_text">Nova tentativa em segundo plano</string>
     <string name="feature_onboarding_done_https">Para filtrar sites criptografados por URL nos navegadores, configure a descriptografia em Configurações.</string>

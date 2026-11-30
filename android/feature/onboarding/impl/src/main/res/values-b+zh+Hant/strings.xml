@@ -119,6 +119,7 @@
         <item quantity="other">%1$s 條規則</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">正在背景下載</string>
     <string name="feature_onboarding_lists_failed">過濾清單未下載</string>
     <string name="feature_onboarding_lists_failed_text">會在背景重試</string>
     <string name="feature_onboarding_done_https">若要在瀏覽器中依網址過濾加密網站，請在「設定」中設定解密。</string>

@@ -119,6 +119,7 @@
         <item quantity="other">%1$s aturan</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Mengunduh di latar belakang</string>
     <string name="feature_onboarding_lists_failed">Daftar tidak diunduh</string>
     <string name="feature_onboarding_lists_failed_text">Dicoba lagi di latar belakang</string>
     <string name="feature_onboarding_done_https">Untuk menyaring situs terenkripsi berdasarkan URL di browser, siapkan dekripsi di Setelan.</string>

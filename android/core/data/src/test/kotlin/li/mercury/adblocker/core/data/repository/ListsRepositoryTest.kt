@@ -28,6 +28,8 @@ import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.ListUpdateOutcome
+import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.testing.TestUserDataRepository
@@ -137,5 +139,154 @@ class ListsRepositoryTest {
         val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository())
         assertFailsWith<AbdException.TimedOut> { lists.update().toList() }
         assertEquals(listOf(UpdateEvent.Finished(updated = 0, unchanged = 1, failed = 0)), lists.update().toList())
+    }
+
+    @Test
+    fun givenStartUpdateRunsInApplicationScope_whenObserved_thenReportsLiveProgressAndOutcome() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val url = "https://lists.example/ads.txt"
+        val abd = object : AbdClient by unexpected() {
+            override fun update(): Flow<UpdateEvent> = flow {
+                emit(UpdateEvent.Started(2))
+                emit(UpdateEvent.ListProgress(url, ListUpdateState.Updated, rules = 10, error = null))
+                gate.await()
+                emit(UpdateEvent.Finished(updated = 2, unchanged = 0, failed = 0))
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        var failures = 0
+        var successes = 0
+        val handle = lists.startUpdate(onSucceeded = { successes++ }, onFailed = { failures++ })
+        testScheduler.runCurrent()
+
+        val mid = lists.updateStatus.value
+        assertEquals(handle.generation, mid.generation)
+        assertTrue(mid.running)
+        assertEquals(2, mid.total)
+        assertEquals(0.5f, mid.progress)
+        assertEquals(ListUpdateState.Updated, mid.lists[url])
+
+        gate.complete(Unit)
+        testScheduler.runCurrent()
+        val done = lists.updateStatus.value
+        assertFalse(done.running)
+        assertFalse(lists.updating.value)
+        val expected = ListUpdateOutcome.Finished(UpdateEvent.Finished(updated = 2, unchanged = 0, failed = 0))
+        assertEquals(expected, done.outcome)
+        assertEquals(expected, handle.outcome.await())
+        assertEquals(1, successes)
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun givenStartUpdateFails_whenFinished_thenRunsFailureCallbackAndClearsRunningState() = runTest {
+        val abd = object : AbdClient by unexpected() {
+            override fun update(): Flow<UpdateEvent> = flow {
+                emit(UpdateEvent.Started(1))
+                emit(UpdateEvent.Finished(updated = 0, unchanged = 0, failed = 1))
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        var failures = 0
+        var successes = 0
+        lists.startUpdate(onSucceeded = { successes++ }, onFailed = { failures++ })
+        testScheduler.runCurrent()
+
+        assertFalse(lists.updating.value)
+        assertFalse(lists.updateStatus.value.running)
+        assertEquals(0, successes)
+        assertEquals(1, failures)
+    }
+
+    @Test
+    fun givenStartUpdateRunning_whenHandleCancelled_thenCancelsWithoutFailureCallback() = runTest {
+        var cancelled = false
+        val abd = object : AbdClient by unexpected() {
+            override fun update(): Flow<UpdateEvent> = flow {
+                emit(UpdateEvent.Started(1))
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled = true
+                }
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        var failures = 0
+        val handle = lists.startUpdate(onFailed = { failures++ })
+        testScheduler.runCurrent()
+        assertTrue(lists.updating.value)
+
+        handle.cancel()
+        testScheduler.runCurrent()
+
+        assertTrue(cancelled)
+        assertFalse(lists.updating.value)
+        assertFalse(lists.updateStatus.value.running)
+        assertEquals(ListUpdateOutcome.Failed, handle.outcome.await())
+        assertEquals(0, failures)
+    }
+
+    @Test
+    fun givenStartUpdateCancelledBeforeBodyRuns_whenCancelled_thenClearsReservationImmediately() = runTest {
+        val lists = AbdListsRepository(unexpected<AbdClient>(), unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val handle = lists.startUpdate()
+        assertTrue(lists.updating.value)
+
+        handle.cancel()
+
+        assertFalse(lists.updating.value)
+        assertFalse(lists.updateStatus.value.running)
+        assertEquals(ListUpdateOutcome.Failed, handle.outcome.await())
+    }
+
+    @Test
+    fun givenAnOlderUpdateIsRunning_whenStartUpdateCalled_thenQueuesAFreshRefreshBehindIt() = runTest {
+        val firstGate = CompletableDeferred<Unit>()
+        var runs = 0
+        val abd = object : AbdClient by unexpected() {
+            override fun update(): Flow<UpdateEvent> = flow {
+                val run = ++runs
+                emit(UpdateEvent.Started(1))
+                if (run == 1) firstGate.await()
+                emit(UpdateEvent.Finished(updated = run, unchanged = 0, failed = 0))
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val first = launch { lists.update().toList() }
+        testScheduler.runCurrent()
+        assertEquals(1, runs)
+
+        val second = lists.startUpdate()
+        testScheduler.runCurrent()
+        assertEquals(1, runs)
+
+        firstGate.complete(Unit)
+        testScheduler.runCurrent()
+        first.join()
+        assertEquals(2, runs)
+        assertEquals(ListUpdateOutcome.Finished(UpdateEvent.Finished(updated = 2, unchanged = 0, failed = 0)), second.outcome.await())
+        assertFalse(lists.updating.value)
+    }
+
+    @Test
+    fun givenStreamThrowsAfterFinishedEvent_whenUpdating_thenReportsFailedOutcome() = runTest {
+        val abd = object : AbdClient by unexpected() {
+            override fun update(): Flow<UpdateEvent> = flow {
+                emit(UpdateEvent.Started(1))
+                emit(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
+                throw AbdException.BadOutput("truncated stream")
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        var successes = 0
+        var failures = 0
+        val handle = lists.startUpdate(onSucceeded = { successes++ }, onFailed = { failures++ })
+        testScheduler.runCurrent()
+
+        assertEquals(ListUpdateOutcome.Failed, handle.outcome.await())
+        assertEquals(ListUpdateOutcome.Failed, lists.updateStatus.value.outcome)
+        assertEquals(0, successes)
+        assertEquals(1, failures)
     }
 }

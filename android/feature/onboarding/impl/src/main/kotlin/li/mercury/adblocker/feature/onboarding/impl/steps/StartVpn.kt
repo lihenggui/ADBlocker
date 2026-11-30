@@ -45,6 +45,7 @@ import li.mercury.adblocker.core.ui.formatCount
 import li.mercury.adblocker.core.ui.vpnTransferMessages
 import li.mercury.adblocker.feature.onboarding.impl.InstallStage
 import li.mercury.adblocker.feature.onboarding.impl.InstallState
+import li.mercury.adblocker.feature.onboarding.impl.ListsDownload
 import li.mercury.adblocker.feature.onboarding.impl.OnboardingUiState
 import li.mercury.adblocker.feature.onboarding.impl.R
 
@@ -123,9 +124,14 @@ private fun vpnActions(install: InstallState): VpnActions = when (install) {
 
 @Composable
 private fun VpnParts(state: OnboardingUiState, install: InstallState, done: InstallState.Done?, lists: Int) {
+    val progress = when {
+        install is InstallState.Running -> install.progress
+        done?.lists is ListsDownload.Downloading -> done.lists.progress
+        else -> null
+    }
     Column {
         ProgressRows(vpnProgress(state, install, done, lists))
-        RevealNotNull(install as? InstallState.Running) { InstallProgress(it.progress) }
+        RevealNotNull(progress) { InstallProgress(it) }
         Reveal(state.consentRefused && install == InstallState.Idle) {
             Text(
                 stringResource(R.string.feature_onboarding_vpn_refused),
@@ -149,8 +155,14 @@ private fun vpnProgress(state: OnboardingUiState, install: InstallState, done: I
         else -> StepState.Waiting
     }
     val listsState = when {
-        done != null -> if (done.listsFailed) StepState.Skipped else StepState.Done
+        done != null -> when (done.lists) {
+            is ListsDownload.Downloading -> StepState.Running
+            ListsDownload.Downloaded -> StepState.Done
+            ListsDownload.Failed -> StepState.Skipped
+        }
+
         stage == InstallStage.Lists -> StepState.Running
+
         else -> StepState.Waiting
     }
     val notificationsState = when (state.notifications) {
@@ -172,15 +184,27 @@ private fun vpnProgress(state: OnboardingUiState, install: InstallState, done: I
                 Progress(stringResource(R.string.feature_onboarding_notifications_off), notificationsState, stringResource(R.string.feature_onboarding_notifications_off_text))
             },
             Progress(stringResource(R.string.feature_onboarding_vpn_connected), vpnState, stringResource(R.string.feature_onboarding_vpn_connected_text)),
-            if (done.listsFailed) {
-                Progress(stringResource(R.string.feature_onboarding_lists_failed), listsState, stringResource(R.string.feature_onboarding_lists_failed_text))
-            } else {
-                val count = pluralStringResource(R.plurals.feature_onboarding_lists_count, lists, lists)
-                Progress(
-                    stringResource(R.string.feature_onboarding_lists_downloaded),
+            when (done.lists) {
+                is ListsDownload.Downloading -> Progress(
+                    pluralStringResource(R.plurals.feature_onboarding_step_lists, lists, lists),
                     listsState,
-                    done.rules?.let { stringResource(R.string.feature_onboarding_lists_summary, count, pluralStringResource(R.plurals.feature_onboarding_rules, it, formatCount(it))) } ?: count,
+                    stringResource(R.string.feature_onboarding_lists_downloading_text),
                 )
+
+                ListsDownload.Failed -> Progress(
+                    stringResource(R.string.feature_onboarding_lists_failed),
+                    listsState,
+                    stringResource(R.string.feature_onboarding_lists_failed_text),
+                )
+
+                ListsDownload.Downloaded -> {
+                    val count = pluralStringResource(R.plurals.feature_onboarding_lists_count, lists, lists)
+                    Progress(
+                        stringResource(R.string.feature_onboarding_lists_downloaded),
+                        listsState,
+                        done.rules?.let { stringResource(R.string.feature_onboarding_lists_summary, count, pluralStringResource(R.plurals.feature_onboarding_rules, it, formatCount(it))) } ?: count,
+                    )
+                }
             },
         )
     }
