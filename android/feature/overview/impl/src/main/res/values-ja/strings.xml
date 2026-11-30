@@ -127,4 +127,5 @@
     <string name="feature_overview_lists_download_failed">ダウンロードに失敗しました</string>
     <string name="feature_overview_app_list_withheld_title">ほとんどのアプリがフィルタリングされていません</string>
     <string name="feature_overview_app_list_withheld_text">システムが ADBlocker にインストール済みアプリの一覧の読み取りを許可していません。許可されるとフィルタリングされます。</string>
+    <string name="feature_overview_lists_updating">更新中…</string>
 </resources>

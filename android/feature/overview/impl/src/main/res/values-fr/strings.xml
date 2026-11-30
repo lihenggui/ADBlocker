@@ -158,4 +158,5 @@
     <string name="feature_overview_lists_download_failed">Échec du téléchargement</string>
     <string name="feature_overview_app_list_withheld_title">La plupart des applications ne sont pas filtrées</string>
     <string name="feature_overview_app_list_withheld_text">Le système n\'a pas autorisé ADBlocker à lire la liste des applications installées. Elles sont filtrées une fois cet accès autorisé.</string>
+    <string name="feature_overview_lists_updating">Mise à jour en cours…</string>
 </resources>

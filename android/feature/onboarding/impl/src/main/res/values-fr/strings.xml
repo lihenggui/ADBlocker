@@ -129,6 +129,7 @@
         <item quantity="other">%1$s règles</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">Téléchargement en arrière-plan</string>
     <string name="feature_onboarding_lists_failed">Listes non téléchargées</string>
     <string name="feature_onboarding_lists_failed_text">Nouvelle tentative en arrière-plan</string>
     <string name="feature_onboarding_done_https">Pour filtrer les sites chiffrés par URL dans les navigateurs, configurez le déchiffrement dans les paramètres.</string>

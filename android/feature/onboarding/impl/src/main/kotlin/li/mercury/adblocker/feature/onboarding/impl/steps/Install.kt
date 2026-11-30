@@ -55,6 +55,7 @@ import li.mercury.adblocker.core.ui.StepPage
 import li.mercury.adblocker.core.ui.failureText
 import li.mercury.adblocker.feature.onboarding.impl.InstallStage
 import li.mercury.adblocker.feature.onboarding.impl.InstallState
+import li.mercury.adblocker.feature.onboarding.impl.ListsDownload
 import li.mercury.adblocker.feature.onboarding.impl.OnboardingUiState
 import li.mercury.adblocker.feature.onboarding.impl.R
 
@@ -129,18 +130,39 @@ private fun installActions(install: InstallState): InstallActions = when {
 @Composable
 private fun InstallParts(install: InstallState, lists: Int) {
     val stage = (install as? InstallState.Running)?.stage
+    val done = install as? InstallState.Done
+    val listsRow = when (done?.lists) {
+        is ListsDownload.Downloading -> Progress(
+            pluralStringResource(R.plurals.feature_onboarding_step_lists, lists, lists),
+            StepState.Running,
+            stringResource(R.string.feature_onboarding_lists_downloading_text),
+        )
+
+        ListsDownload.Failed -> Progress(
+            stringResource(R.string.feature_onboarding_lists_failed),
+            StepState.Skipped,
+            stringResource(R.string.feature_onboarding_lists_failed_text),
+        )
+
+        else -> Progress(
+            pluralStringResource(R.plurals.feature_onboarding_step_lists, lists, lists),
+            stepState(install, InstallStage.Lists, stage),
+        )
+    }
     val steps = listOf(
         Progress(stringResource(R.string.feature_onboarding_step_module), stepState(install, InstallStage.Module, stage)),
         Progress(stringResource(R.string.feature_onboarding_step_apps), stepState(install, InstallStage.Apps, stage)),
-        Progress(
-            pluralStringResource(R.plurals.feature_onboarding_step_lists, lists, lists),
-            if ((install as? InstallState.Done)?.listsFailed == true) StepState.Skipped else stepState(install, InstallStage.Lists, stage),
-        ),
+        listsRow,
         Progress(stringResource(R.string.feature_onboarding_step_start), if (install is InstallState.Done) StepState.Done else StepState.Waiting),
     )
+    val progress = when {
+        install is InstallState.Running -> install.progress
+        done?.lists is ListsDownload.Downloading -> done.lists.progress
+        else -> null
+    }
     Column {
         ProgressRows(steps)
-        RevealNotNull(install as? InstallState.Running) { InstallProgress(it.progress) }
+        RevealNotNull(progress) { InstallProgress(it) }
     }
 }
 

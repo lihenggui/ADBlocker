@@ -141,4 +141,5 @@
     <string name="feature_overview_lists_download_failed">Download fehlgeschlagen</string>
     <string name="feature_overview_app_list_withheld_title">Die meisten Apps werden nicht gefiltert</string>
     <string name="feature_overview_app_list_withheld_text">Das System hat ADBlocker den Zugriff auf die Liste installierter Apps nicht erlaubt. Die Apps werden gefiltert, sobald der Zugriff erlaubt ist.</string>
+    <string name="feature_overview_lists_updating">Wird aktualisiert…</string>
 </resources>

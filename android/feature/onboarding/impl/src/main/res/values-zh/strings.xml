@@ -119,6 +119,7 @@
         <item quantity="other">%1$s 条规则</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">正在后台下载</string>
     <string name="feature_onboarding_lists_failed">订阅未下载</string>
     <string name="feature_onboarding_lists_failed_text">稍后在后台重试</string>
     <string name="feature_onboarding_done_https">如需在浏览器中按网址过滤加密网站，请在设置中启用解密。</string>

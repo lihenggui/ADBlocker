@@ -18,6 +18,7 @@ package li.mercury.adblocker.feature.onboarding.impl
 
 import android.content.Intent
 import android.os.UserHandle
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,7 @@ import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DeviceRepository
 import li.mercury.adblocker.core.data.repository.FilterMethodRepository
 import li.mercury.adblocker.core.data.repository.FilterMethodSwitch
+import li.mercury.adblocker.core.data.repository.ListUpdateHandle
 import li.mercury.adblocker.core.data.repository.ListUpdateScheduler
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.ModuleRepository
@@ -47,6 +49,8 @@ import li.mercury.adblocker.core.model.DeviceCheckKind
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.InstalledApp
+import li.mercury.adblocker.core.model.ListUpdateOutcome
+import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.SharedAppMember
@@ -85,6 +89,13 @@ class OnboardingViewModelTest {
     private val vpnStatus = MutableStateFlow(VpnStatus())
     private var suspendDownload = false
     private var downloadCancelled = false
+    private var downloadFails = false
+    private var updateSoonCalls = 0
+    private var cancelPendingCalls = 0
+    private val updateStatusFlow = MutableStateFlow(ListUpdateStatus())
+    private var activeOutcome: CompletableDeferred<ListUpdateOutcome>? = null
+    private var activeOnFailed: (suspend () -> Unit)? = null
+    private var activeOnSucceeded: (suspend () -> Unit)? = null
     private val userData = TestUserDataRepository()
     private val subscriptions = FilterCatalog.setupLists(listOf("zh-Hans-CN"), "Etc/UTC").toMutableMap()
     private val browser = InstalledApp("com.example.browser", "Browser", AppIconSource("com.example.browser", "test"), isSystem = false)
@@ -145,6 +156,38 @@ class OnboardingViewModelTest {
             if (commandsRejected) throw AbdException.ModuleOutdated()
             subscriptions.putAll(choices)
             done += "configure lists"
+        }
+
+        override val updateStatus: StateFlow<ListUpdateStatus> = updateStatusFlow
+
+        override fun startUpdate(
+            onSucceeded: (suspend () -> Unit)?,
+            onFailed: (suspend () -> Unit)?,
+        ): ListUpdateHandle {
+            done += "update"
+            val generation = updateStatusFlow.value.generation + 1
+            activeOnSucceeded = onSucceeded
+            activeOnFailed = onFailed
+            val outcome = CompletableDeferred<ListUpdateOutcome>()
+            activeOutcome = outcome
+            if (suspendDownload) {
+                updateStatusFlow.value = ListUpdateStatus(generation = generation, running = true, total = 2)
+            } else if (downloadFails) {
+                val finished = ListUpdateOutcome.Finished(UpdateEvent.Finished(updated = 0, unchanged = 0, failed = 1))
+                updateStatusFlow.value = ListUpdateStatus(generation = generation, running = false, outcome = finished)
+                outcome.complete(finished)
+            } else {
+                val finished = ListUpdateOutcome.Finished(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
+                updateStatusFlow.value = ListUpdateStatus(generation = generation, running = false, outcome = finished)
+                outcome.complete(finished)
+            }
+            return ListUpdateHandle(generation, outcome) {
+                if (!outcome.isCompleted) {
+                    downloadCancelled = true
+                    updateStatusFlow.value = updateStatusFlow.value.copy(running = false, outcome = ListUpdateOutcome.Failed)
+                    outcome.complete(ListUpdateOutcome.Failed)
+                }
+            }
         }
 
         override fun update(): Flow<UpdateEvent> = flow {
@@ -229,7 +272,13 @@ class OnboardingViewModelTest {
         lists = lists,
         userData = userData,
         scheduler = object : ListUpdateScheduler by unexpected() {
-            override suspend fun updateSoon() = Unit
+            override suspend fun updateSoon() {
+                updateSoonCalls++
+            }
+
+            override suspend fun cancelPendingUpdate() {
+                cancelPendingCalls++
+            }
         },
         methods = methods,
         vpn = vpn,
@@ -583,7 +632,7 @@ class OnboardingViewModelTest {
         val install = viewModel.uiState.value.install as InstallState.Done
         assertTrue(install.active)
         assertEquals(1_000, install.rules)
-        assertFalse(install.listsFailed)
+        assertEquals(ListsDownload.Downloaded, install.lists)
     }
 
     @Test
@@ -670,7 +719,7 @@ class OnboardingViewModelTest {
         viewModel.startVpn()
         vpnStatus.value = VpnStatus(state = VpnState.On)
         runCurrent()
-        assertEquals(InstallState.Running(InstallStage.Lists, 0.4f), viewModel.uiState.value.install)
+        assertEquals(InstallState.Done(active = true, apps = 1, lists = ListsDownload.Downloading(0f)), viewModel.uiState.value.install)
 
         vpnStatus.value = VpnStatus(state = VpnState.Revoked)
         runCurrent()
@@ -701,5 +750,83 @@ class OnboardingViewModelTest {
         advanceTimeBy(10_001L)
         assertEquals(InstallState.Failed(LoadFailure.TimedOut), viewModel.uiState.value.install)
         assertFalse("update" in done)
+    }
+
+    @Test
+    fun givenRootSetupReady_whenListsStillDownload_thenFinishUnlocksImmediatelyPersistsFallbackAndKeepsDownloadRunning() = runTest {
+        root = true
+        suspendDownload = true
+        leaveTheCheck()
+        pickBrowser()
+        viewModel.next()
+        viewModel.next()
+        runCurrent()
+
+        assertEquals(InstallState.Done(active = true, apps = 1, lists = ListsDownload.Downloading(0f)), viewModel.uiState.value.install)
+
+        viewModel.finish()
+        runCurrent()
+        assertTrue(userData.userData.value.onboardingDone)
+        assertFalse(downloadCancelled)
+        assertTrue(updateStatusFlow.value.running)
+        assertEquals(1, updateSoonCalls)
+        activeOnSucceeded?.invoke()
+        assertEquals(1, cancelPendingCalls)
+    }
+
+    @Test
+    fun givenVpnStarted_whenListsStillDownload_thenFinishUnlocksImmediatelyPersistsFallbackAndKeepsDownloadRunning() = runTest {
+        suspendDownload = true
+        leaveTheCheck()
+        pickBrowser()
+        viewModel.startVpn()
+        runCurrent()
+
+        assertEquals(InstallState.Done(active = true, apps = 1, lists = ListsDownload.Downloading(0f)), viewModel.uiState.value.install)
+
+        viewModel.finish()
+        runCurrent()
+        assertTrue(userData.userData.value.onboardingDone)
+        assertFalse(downloadCancelled)
+        assertTrue(updateStatusFlow.value.running)
+        assertEquals(1, updateSoonCalls)
+    }
+
+    @Test
+    fun givenLaterUpdateConflatesSharedStatus_whenSetupDownloadFinishes_thenOnboardingStillShowsDownloaded() = runTest {
+        root = true
+        suspendDownload = true
+        leaveTheCheck()
+        pickBrowser()
+        viewModel.next()
+        viewModel.next()
+        runCurrent()
+
+        // Simulate another update overwriting the shared StateFlow before the
+        // setup outcome is observed.
+        val setupGen = updateStatusFlow.value.generation
+        updateStatusFlow.value = ListUpdateStatus(generation = setupGen + 1, running = true, total = 1)
+        activeOutcome?.complete(ListUpdateOutcome.Finished(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0)))
+        runCurrent()
+
+        assertEquals(InstallState.Done(active = true, apps = 1, lists = ListsDownload.Downloaded), viewModel.uiState.value.install)
+        viewModel.finish()
+        runCurrent()
+        assertEquals(0, updateSoonCalls)
+    }
+
+    @Test
+    fun givenBackgroundDownloadFails_whenStayingOnDoneScreen_thenShowsFailedListsAndRetryCallbackSchedulesWork() = runTest {
+        root = true
+        downloadFails = true
+        leaveTheCheck()
+        pickBrowser()
+        viewModel.next()
+        viewModel.next()
+        runCurrent()
+
+        assertEquals(InstallState.Done(active = true, apps = 1, lists = ListsDownload.Failed), viewModel.uiState.value.install)
+        activeOnFailed?.invoke()
+        assertEquals(1, updateSoonCalls)
     }
 }

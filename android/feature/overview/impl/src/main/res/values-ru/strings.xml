@@ -172,4 +172,5 @@
     <string name="feature_overview_lists_download_failed">Не удалось загрузить</string>
     <string name="feature_overview_app_list_withheld_title">Большинство приложений не фильтруется</string>
     <string name="feature_overview_app_list_withheld_text">Система не разрешила ADBlocker читать список установленных приложений. Фильтрация этих приложений начнется после получения доступа.</string>
+    <string name="feature_overview_lists_updating">Обновление…</string>
 </resources>

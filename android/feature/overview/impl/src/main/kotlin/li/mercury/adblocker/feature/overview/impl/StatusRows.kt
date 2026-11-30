@@ -94,10 +94,10 @@ private fun ListsRow(state: OverviewUiState.Ready, index: Int, count: Int, onOpe
         headline = stringResource(R.string.feature_overview_lists),
         supporting = {
             Text(
-                if (updated == null) {
-                    pluralStringResource(R.plurals.feature_overview_lists_never, enabled, enabled)
-                } else {
-                    pluralStringResource(R.plurals.feature_overview_lists_detail, enabled, enabled, updated)
+                when {
+                    state.listsUpdating -> stringResource(R.string.feature_overview_lists_updating)
+                    updated == null -> pluralStringResource(R.plurals.feature_overview_lists_never, enabled, enabled)
+                    else -> pluralStringResource(R.plurals.feature_overview_lists_detail, enabled, enabled, updated)
                 },
             )
         },

@@ -119,6 +119,7 @@
         <item quantity="other">ルール %1$s 件</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s、%2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">バックグラウンドでダウンロード中</string>
     <string name="feature_onboarding_lists_failed">リストをダウンロードできませんでした</string>
     <string name="feature_onboarding_lists_failed_text">バックグラウンドで再試行します</string>
     <string name="feature_onboarding_done_https">ブラウザで暗号化されたサイトを URL でフィルタリングするには、「設定」で復号を設定してください。</string>

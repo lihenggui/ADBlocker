@@ -119,6 +119,7 @@
         <item quantity="other">규칙 %1$s개</item>
     </plurals>
     <string name="feature_onboarding_lists_summary">%1$s · %2$s</string>
+    <string name="feature_onboarding_lists_downloading_text">백그라운드에서 다운로드 중</string>
     <string name="feature_onboarding_lists_failed">목록이 다운로드되지 않음</string>
     <string name="feature_onboarding_lists_failed_text">백그라운드에서 다시 시도</string>
     <string name="feature_onboarding_done_https">브라우저에서 암호화된 사이트를 URL 기준으로 필터링하려면 설정에서 복호화를 설정하세요.</string>

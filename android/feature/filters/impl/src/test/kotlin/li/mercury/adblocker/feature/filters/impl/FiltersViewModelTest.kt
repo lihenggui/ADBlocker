@@ -18,6 +18,7 @@ package li.mercury.adblocker.feature.filters.impl
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -30,6 +31,8 @@ import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.model.FilterList
+import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.testing.MainDispatcherRule
@@ -66,7 +69,10 @@ class FiltersViewModelTest {
                 trusted -= host
             }
         }
-        val viewModel = FiltersViewModel(unexpected(), rules, TestUserDataRepository(), DataChanges())
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+        }
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
         viewModel.trust("news.example")
         runCurrent()
         assertEquals(setOf("news.example"), trusted)
@@ -90,6 +96,7 @@ class FiltersViewModelTest {
         var checkFails = true
         var reads = 0
         val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = listOf(list).also { reads++ }
         }
         val rules = object : RulesRepository by unexpected() {
@@ -135,6 +142,7 @@ class FiltersViewModelTest {
         var reads = 0
         var updated = false
         val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists(): List<FilterList> {
                 reads++
                 return listOf(FilterList("https://list.example/rules.txt", true, null, if (updated) 4 else null, null, null))
@@ -176,6 +184,7 @@ class FiltersViewModelTest {
         val download = CompletableDeferred<Unit>()
         var saved = FilterList("https://lists.example/ads.txt", false, null, null, null, null)
         val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = listOf(saved)
 
             override suspend fun setEnabled(url: String, enabled: Boolean) {
@@ -213,6 +222,7 @@ class FiltersViewModelTest {
         var saved = FilterList("https://lists.example/ads.txt", false, null, 40, null, null)
         val disable = CompletableDeferred<Unit>()
         val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = listOf(saved)
 
             override suspend fun setEnabled(url: String, enabled: Boolean) {
@@ -243,6 +253,7 @@ class FiltersViewModelTest {
         val entry = FilterCatalog.entries.first()
         val add = CompletableDeferred<Unit>()
         val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = emptyList<FilterList>()
             override suspend fun add(url: String) = add.await()
         }
@@ -260,5 +271,39 @@ class FiltersViewModelTest {
         assertTrue(model.uiState.value.lists.isEmpty())
         assertTrue(entry in model.uiState.value.catalog)
         assertEquals(R.string.feature_filters_failed, model.pendingMessages.value.single().message.text)
+    }
+
+    @Test
+    fun givenBackgroundListUpdateRunning_whenFiltersOpens_thenShowsLiveProgressExcludingLocalAndUnrelatedLists() = runTest {
+        val first = FilterList("https://list.example/first.txt", true, null, null, null, null)
+        val second = FilterList("https://list.example/second.txt", true, null, null, null, null)
+        val local = FilterList("local://imported.txt", true, null, 12, null, null)
+        val repoStatus = MutableStateFlow(
+            ListUpdateStatus(
+                generation = 1,
+                running = true,
+                total = 2,
+                lists = mapOf(first.url to ListUpdateState.Updated),
+            ),
+        )
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = repoStatus
+            override suspend fun lists() = listOf(first, second, local)
+        }
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        val updating = viewModel.uiState.value.updating
+        assertEquals(mapOf(first.url to ListUpdateState.Updated, second.url to ListUpdateState.Fetching), updating)
+        assertEquals(0.5f, viewModel.uiState.value.progress)
+
+        repoStatus.value = ListUpdateStatus(generation = 2, running = true, targetUrl = second.url, total = 1)
+        runCurrent()
+        assertEquals(mapOf(second.url to ListUpdateState.Fetching), viewModel.uiState.value.updating)
+
+        repoStatus.value = repoStatus.value.copy(running = false)
+        runCurrent()
+        assertNull(viewModel.uiState.value.updating)
     }
 }

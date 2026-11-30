@@ -729,3 +729,135 @@ fn rejects_an_error_page_in_place_of_a_list() {
     assert!(!looks_like_a_list(b"\n<!DOCTYPE html><html>"));
     assert!(!looks_like_a_list(b""));
 }
+
+#[test]
+fn interleave_addrs_preserves_resolver_preferred_family_and_bounds_count() {
+    let v6_first: Vec<std::net::SocketAddr> = [
+        "[2001:db8::1]:443",
+        "[2001:db8::2]:443",
+        "[2001:db8::1]:443",
+        "192.0.2.1:443",
+        "192.0.2.2:443",
+        "[2001:db8::3]:443",
+        "192.0.2.3:443",
+        "[2001:db8::4]:443",
+        "192.0.2.4:443",
+        "192.0.2.5:443",
+    ]
+    .into_iter()
+    .map(|s| s.parse().unwrap())
+    .collect();
+    let ordered = http::interleave_addrs(v6_first);
+    assert_eq!(ordered.len(), 8);
+    assert_eq!(ordered[0], "[2001:db8::1]:443".parse().unwrap());
+    assert_eq!(ordered[1], "192.0.2.1:443".parse().unwrap());
+    assert_eq!(ordered[2], "[2001:db8::2]:443".parse().unwrap());
+    assert_eq!(ordered[3], "192.0.2.2:443".parse().unwrap());
+
+    let v4_first: Vec<std::net::SocketAddr> =
+        ["192.0.2.1:443", "192.0.2.2:443", "[2001:db8::1]:443"]
+            .into_iter()
+            .map(|s| s.parse().unwrap())
+            .collect();
+    let ordered_v4 = http::interleave_addrs(v4_first);
+    assert_eq!(ordered_v4[0], "192.0.2.1:443".parse().unwrap());
+    assert_eq!(ordered_v4[1], "[2001:db8::1]:443".parse().unwrap());
+    assert_eq!(ordered_v4[2], "192.0.2.2:443".parse().unwrap());
+}
+
+#[tokio::test(start_paused = true)]
+async fn happy_eyeballs_falls_back_to_second_address_when_first_stalls() {
+    let v6: std::net::SocketAddr = "[2001:db8::1]:443".parse().unwrap();
+    let v4: std::net::SocketAddr = "192.0.2.1:443".parse().unwrap();
+    let winner = http::connect_happy_eyeballs(
+        &[v6, v4],
+        Duration::from_millis(250),
+        Duration::from_secs(5),
+        |addr| async move {
+            if addr == v6 {
+                std::future::pending::<std::io::Result<std::net::SocketAddr>>().await
+            } else {
+                Ok(addr)
+            }
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(winner, v4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn happy_eyeballs_expires_stalled_slots_to_reach_later_addresses() {
+    let addrs: Vec<std::net::SocketAddr> = [
+        "192.0.2.1:443",
+        "[2001:db8::1]:443",
+        "192.0.2.2:443",
+        "[2001:db8::2]:443",
+        "192.0.2.3:443",
+    ]
+    .into_iter()
+    .map(|s| s.parse().unwrap())
+    .collect();
+    let fifth = addrs[4];
+    let winner = tokio::time::timeout(
+        Duration::from_secs(15),
+        http::connect_happy_eyeballs(
+            &addrs,
+            Duration::from_millis(250),
+            Duration::from_secs(5),
+            move |addr| async move {
+                if addr == fifth {
+                    Ok(addr)
+                } else {
+                    std::future::pending::<std::io::Result<std::net::SocketAddr>>().await
+                }
+            },
+        ),
+    )
+    .await
+    .expect("must connect before overall deadline")
+    .unwrap();
+    assert_eq!(winner, fifth);
+}
+
+#[tokio::test]
+async fn a_stalled_list_does_not_block_concurrent_downloads_behind_it() {
+    let (_dir, paths) = data();
+    std::fs::write(paths.sources(), format!("{FIRST}\n{SECOND}\n")).unwrap();
+    let release_first = Arc::new(tokio::sync::Notify::new());
+    let release_clone = release_first.clone();
+    let fetch = move |url: String| {
+        let release = release_clone.clone();
+        async move {
+            if url == FIRST {
+                release.notified().await;
+                Ok(Bytes::from_static(b"||first.example^\n"))
+            } else {
+                release.notify_one();
+                Ok(Bytes::from_static(b"||second.example^\n"))
+            }
+        }
+    };
+    let mut completed = Vec::new();
+    let tally = fetch_all(
+        &paths.sources(),
+        "",
+        &paths.lists(),
+        Some(&paths.list_info()),
+        &fetch,
+        &mut |event| {
+            if let Update::List {
+                url,
+                state: ListState::Updated,
+                ..
+            } = event
+            {
+                completed.push(url);
+            }
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(tally.updated, 2);
+    assert_eq!(completed, vec![SECOND.to_owned(), FIRST.to_owned()]);
+}

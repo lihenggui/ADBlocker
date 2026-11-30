@@ -127,4 +127,5 @@
     </plurals>
     <string name="feature_overview_app_list_withheld_title">大部分应用未被过滤</string>
     <string name="feature_overview_app_list_withheld_text">系统未允许 ADBlocker 读取应用列表。允许后即可过滤这些应用。</string>
+    <string name="feature_overview_lists_updating">正在更新…</string>
 </resources>

@@ -199,7 +199,7 @@ class OnboardingScreenScreenshotTests {
             Onboarding(
                 vpn(OnboardingStep.Install).copy(
                     notifications = false,
-                    install = InstallState.Done(active = true, apps = 5, listsFailed = true),
+                    install = InstallState.Done(active = true, apps = 5, lists = ListsDownload.Failed),
                 ),
             )
         }

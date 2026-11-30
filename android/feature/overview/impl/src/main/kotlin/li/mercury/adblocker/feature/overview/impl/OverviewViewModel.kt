@@ -109,6 +109,8 @@ sealed interface OverviewUiState {
         val notice: OverviewNotice? = null,
         /** Root mode is being brought up to date with this app; the old one filters meanwhile. */
         val updating: Boolean = false,
+        /** Filter lists are currently being downloaded or refreshed in the background. */
+        val listsUpdating: Boolean = false,
     ) : OverviewUiState
 }
 
@@ -286,6 +288,7 @@ class OverviewViewModel @Inject constructor(
                 listDownloads = downloads,
                 notice = notice,
                 updating = updating,
+                listsUpdating = lists.updating.value,
             )
         }
     }
@@ -351,7 +354,7 @@ class OverviewViewModel @Inject constructor(
      * the settings say so. How each list fared is read back with the overview.
      */
     fun downloadLists() {
-        if (download?.isActive == true) return
+        if (download?.isActive == true || lists.updating.value) return
         download = viewModelScope.launchCatching("overview download", onFailure = {
             messages.show(UiMessage(R.string.feature_overview_lists_download_failed))
         }) {

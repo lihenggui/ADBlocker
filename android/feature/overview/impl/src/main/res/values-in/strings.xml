@@ -127,4 +127,5 @@
     <string name="feature_overview_lists_download_failed">Unduhan gagal</string>
     <string name="feature_overview_app_list_withheld_title">Sebagian besar aplikasi tidak disaring</string>
     <string name="feature_overview_app_list_withheld_text">Sistem belum mengizinkan ADBlocker membaca daftar aplikasi terinstal. Aplikasi akan disaring setelah izin diberikan.</string>
+    <string name="feature_overview_lists_updating">Memperbarui…</string>
 </resources>

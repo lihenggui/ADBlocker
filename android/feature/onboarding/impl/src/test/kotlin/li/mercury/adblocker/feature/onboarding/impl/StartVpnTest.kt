@@ -18,6 +18,7 @@ package li.mercury.adblocker.feature.onboarding.impl
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -84,5 +85,71 @@ class StartVpnTest {
 
         action.performClick()
         compose.runOnIdle { assertEquals(1, starts) }
+    }
+
+    @Test
+    fun givenBackgroundDownloadInVpnMode_whenDoneShown_thenFinishIsImmediatelyEnabled() {
+        val state = OnboardingUiState(
+            method = FilterMethod.Vpn,
+            step = OnboardingStep.Install,
+            picks = setOf("com.example.browser"),
+            install = InstallState.Done(active = true, apps = 1, lists = ListsDownload.Downloading(0.4f)),
+        )
+        var finished = 0
+        compose.setContent {
+            ADBlockerTheme {
+                OnboardingScreen(
+                    state = state,
+                    onNext = {},
+                    onBack = {},
+                    onRetryChecks = {},
+                    onAcknowledge = {},
+                    onTogglePick = {},
+                    onToggleList = {},
+                    onRetryInstall = {},
+                    onFinish = { finished++ },
+                )
+            }
+        }
+
+        val activity = compose.activity
+        compose.onNodeWithText(activity.getString(R.string.feature_onboarding_lists_downloading_text)).assertIsDisplayed()
+        val finish = compose.onNodeWithText(activity.getString(R.string.feature_onboarding_finish))
+        finish.assertIsEnabled()
+        finish.performClick()
+        compose.runOnIdle { assertEquals(1, finished) }
+    }
+
+    @Test
+    fun givenBackgroundDownloadInRootMode_whenDoneShown_thenFinishIsImmediatelyEnabled() {
+        val state = OnboardingUiState(
+            method = FilterMethod.Root,
+            step = OnboardingStep.Install,
+            picks = setOf("com.example.browser"),
+            install = InstallState.Done(active = true, apps = 1, lists = ListsDownload.Downloading(0.4f)),
+        )
+        var finished = 0
+        compose.setContent {
+            ADBlockerTheme {
+                OnboardingScreen(
+                    state = state,
+                    onNext = {},
+                    onBack = {},
+                    onRetryChecks = {},
+                    onAcknowledge = {},
+                    onTogglePick = {},
+                    onToggleList = {},
+                    onRetryInstall = {},
+                    onFinish = { finished++ },
+                )
+            }
+        }
+
+        val activity = compose.activity
+        compose.onNodeWithText(activity.getString(R.string.feature_onboarding_lists_downloading_text)).assertIsDisplayed()
+        val finish = compose.onNodeWithText(activity.getString(R.string.feature_onboarding_finish))
+        finish.assertIsEnabled()
+        finish.performClick()
+        compose.runOnIdle { assertEquals(1, finished) }
     }
 }
