@@ -166,7 +166,118 @@ check_dns() {
     await_dns_rule "$uid" 0 90
     expect "a new daemon filters the app's lookups again" "resolved 0.0.0.0*" "$(look_up "h.$blocked")"
     adb shell "$ABD url-filtering on"
+    check_dot_853
     check_pinned_lookup
+}
+
+dot_rule_for() {
+    local target=$1 family=$2 tool=iptables output rules
+    if [[ $family == 6 ]]; then tool=ip6tables; fi
+    output=$(adb shell "$tool -w 2 -t filter -S OUTPUT" 2>&1 | tr -d '\r') || return 2
+    rules=$(adb shell "$tool -w 2 -t filter -S $dot_chain" 2>&1 | tr -d '\r') || {
+        if [[ $rules == *'No chain/target/match by that name'* ]]; then return 1; fi
+        return 2
+    }
+    awk -v chain="$dot_chain" '
+        $1 == "-A" && $2 == "OUTPUT" && $(NF-1) == "-j" && $NF == chain {
+            tcp = 0; port = 0
+            for (i = 3; i < NF; i++) {
+                if ($i == "-p" && $(i + 1) == "tcp" && $(i - 1) != "!") tcp = 1
+                if ($i == "--dport" && $(i + 1) == "853" && $(i - 1) != "!") port = 1
+            }
+            if (tcp && port) found = 1
+        }
+        END { exit !found }
+    ' <<<"$output" || return 1
+    awk -v uid="$target" -v chain="$dot_chain" -v quota="$capture_quota" '
+        $1 == "-A" && $2 == chain {
+            tcp = 0; owner = 0; gated = 0; reject = 0; rst = 0
+            for (i = 3; i <= NF; i++) {
+                if ($i == "-p" && $(i + 1) == "tcp" && $(i - 1) != "!") tcp = 1
+                if ($i == "--uid-owner") {
+                    n = split($(i + 1), bounds, "-")
+                    if (uid >= bounds[1] && uid <= bounds[n]) owner = 1
+                }
+                if ($i == "--name" && $(i + 1) == quota) gated = 1
+                if ($i == "-j" && $(i + 1) == "REJECT") reject = 1
+                if ($i == "--reject-with" && $(i + 1) == "tcp-reset") rst = 1
+            }
+            if (tcp && owner && gated && reject && rst) found = 1
+        }
+        END { exit !found }
+    ' <<<"$rules"
+}
+
+await_dot_rule() {
+    local target=$1 family=$2 expected=$3 actual attempt
+    for ((attempt = 0; attempt < 20; attempt++)); do
+        actual=0
+        dot_rule_for "$target" "$family" || actual=$?
+        [[ $actual == "$expected" ]] && return 0
+        sleep 1
+    done
+    die "IPv$family TCP 853 rejection rule for UID $target returned $actual, expected $expected"
+}
+
+dot_reject_packets() {
+    local target=$1 family=$2 tool=iptables
+    if [[ $family == 6 ]]; then tool=ip6tables; fi
+    adb shell "$tool -w 2 -t filter -L $dot_chain -v -n -x" | tr -d '\r' | awk -v uid="$target" '
+        $3 == "REJECT" && $0 ~ /reject-with tcp-reset/ {
+            for (i = 1; i < NF; i++) if ($i == "UID" && $(i + 1) == "match") {
+                n = split($(i + 2), bounds, "-")
+                if (uid >= bounds[1] && uid <= bounds[n]) sum += $1
+            }
+        }
+        END { print sum + 0 }
+    '
+}
+
+# Enabling block-dot-853 must load cleanly through iptables-restore and
+# ip6tables-restore without dropping active app capture, and reject direct
+# outbound TCP 853 from the selected app with a TCP reset.
+check_dot_853() {
+    local dot_families=(4) family v6_dns_rules before after attempt got=''
+    for ((attempt = 0; attempt < 20; attempt++)); do
+        got=$(fetch https://example.com/)
+        [[ $got == "200 "*ADBlocker* ]] && break
+        sleep 1
+    done
+    [[ $got == "200 "*ADBlocker* ]] || die "URL filtering did not resume before TCP 853 check (got '$got')"
+
+    v6_dns_rules=$(adb shell "ip -6 rule show" | tr -d '\r') || die "could not read IPv6 routing rules"
+    if awk -v pref="$dns_pref:" -v table="$dns_table" '$1 == pref && $NF == table { found = 1 } END { exit !found }' <<<"$v6_dns_rules"; then
+        dot_families+=(6)
+    fi
+
+    dns_modified=1
+    adb shell "$ABD dns set --block-dot-853 off"
+    for family in "${capture_families[@]}"; do
+        await_dot_rule "$uid" "$family" 1
+    done
+
+    adb shell "$ABD dns set --block-dot-853 on"
+    for family in "${capture_families[@]}"; do
+        if [[ " ${dot_families[*]} " == *" $family "* ]]; then
+            await_dot_rule "$uid" "$family" 0
+        else
+            await_dot_rule "$uid" "$family" 1
+        fi
+    done
+    await_selected_uid "$uid" 0
+    expect "enabling TCP 853 fallback keeps HTTPS filtering active" \
+        "200 *ADBlocker*" "$(fetch https://example.com/)"
+    before=$(dot_reject_packets "$uid" 4)
+    expect "outbound TCP 853 from the selected app is reset" \
+        "error ConnectException" "$(fetch http://192.0.2.1:853/)"
+    after=$(dot_reject_packets "$uid" 4)
+    expect "the TCP 853 rejection rule counted the reset packet" \
+        "yes" "$( ((after > before)) && echo yes || echo "$after (was $before)" )"
+    adb shell "$ABD dns set --block-dot-853 off"
+    for family in "${capture_families[@]}"; do
+        await_dot_rule "$uid" "$family" 1
+    done
+    await_selected_uid "$uid" 0
 }
 
 # With URL filtering on, a host the app pins is not decrypted, so its

@@ -281,7 +281,7 @@ fn chains(family: Family, port: u16, ranges: &[(u32, u32)], block_dot_853: bool)
         lo = family.loopback(),
     )
     .unwrap();
-    writeln!(text, "*filter\n:{QUIC} - [0:0]").unwrap();
+    writeln!(text, "*filter\n:{QUIC} - [0:0]\n:{DOT} - [0:0]").unwrap();
     writeln!(text, "-A {QUIC} -m mark --mark {bypass} -j RETURN").unwrap();
     for net in family.local() {
         writeln!(text, "-A {QUIC} -d {net} -j RETURN").unwrap();
@@ -297,16 +297,16 @@ fn chains(family: Family, port: u16, ranges: &[(u32, u32)], block_dot_853: bool)
         )
         .unwrap();
     }
-    writeln!(text, ":{DOT} - [0:0]").unwrap();
     writeln!(text, "-A {DOT} -m mark --mark {bypass} -j RETURN").unwrap();
     for net in family.local() {
         writeln!(text, "-A {DOT} -d {net} -j RETURN").unwrap();
     }
     if block_dot_853 {
+        // xt_REJECT's tcp-reset check requires -p tcp on the rule itself.
         for &(start, end) in ranges {
             writeln!(
                 text,
-                "-A {DOT} -m owner --uid-owner {start}-{end} {gate} -j REJECT --reject-with tcp-reset"
+                "-A {DOT} -p tcp -m owner --uid-owner {start}-{end} {gate} -j REJECT --reject-with tcp-reset"
             )
             .unwrap();
         }
@@ -674,22 +674,7 @@ mod tests {
                 });
             }
             if let Some(tool) = tool.strip_suffix("-restore") {
-                if kernel.reset_gate_on_restore {
-                    kernel.capture_gate = false;
-                }
-                let mut table = "";
-                for line in input.lines() {
-                    if let Some(name) = line.strip_prefix('*') {
-                        table = name;
-                    } else if let Some(name) = line.strip_prefix(':') {
-                        let chain = name.split_ascii_whitespace().next().unwrap();
-                        kernel
-                            .chains
-                            .insert((tool.to_owned(), table.to_owned(), chain.to_owned()));
-                    }
-                }
-                kernel.staged.insert(tool.to_owned(), input.to_owned());
-                return Ok(0);
+                return Ok(restore_tables(&mut kernel, tool, input));
             }
             let key = (tool.to_owned(), args[3].to_owned(), args[5].to_owned());
             let jump = format!("{tool} {} {}", args[3], args[5..].join(" "));
@@ -749,6 +734,56 @@ mod tests {
             kernel.commands.push("gate read".to_owned());
             Ok(kernel.capture_gate)
         }
+    }
+
+    fn has_positive_tcp_proto(line: &str) -> bool {
+        let tokens: Vec<_> = line.split_ascii_whitespace().collect();
+        tokens.iter().enumerate().any(|(index, &token)| {
+            token == "-p"
+                && tokens.get(index + 1) == Some(&"tcp")
+                && (index == 0 || tokens[index - 1] != "!")
+        })
+    }
+
+    fn restore_tables(kernel: &mut Kernel, tool: &str, input: &str) -> i32 {
+        if kernel.reset_gate_on_restore {
+            kernel.capture_gate = false;
+        }
+        let mut table = "";
+        let mut in_table = false;
+        let mut pending_chains = Vec::new();
+        let mut invalid = false;
+        for line in input.lines() {
+            if let Some(name) = line.strip_prefix('*') {
+                if in_table {
+                    return 1;
+                }
+                table = name;
+                in_table = true;
+                pending_chains.clear();
+                invalid = false;
+            } else if let Some(name) = line.strip_prefix(':') {
+                let chain = name.split_ascii_whitespace().next().unwrap();
+                pending_chains.push((tool.to_owned(), table.to_owned(), chain.to_owned()));
+            } else if line.starts_with("-A ")
+                && line.contains("--reject-with tcp-reset")
+                && !has_positive_tcp_proto(line)
+            {
+                // Mirror xt_REJECT's kernel check: tcp-reset requires non-inverted -p tcp.
+                invalid = true;
+            } else if line == "COMMIT" {
+                if !in_table || invalid {
+                    return 1;
+                }
+                kernel.chains.extend(pending_chains.drain(..));
+                in_table = false;
+            }
+        }
+        if in_table {
+            return 1;
+        }
+        kernel.staged.insert(tool.to_owned(), input.to_owned());
+        0
     }
 
     fn rules() -> (Rules, Fake) {
@@ -876,6 +911,135 @@ mod tests {
             text.lines()
                 .filter(|line| line.contains("REJECT"))
                 .all(|line| line.contains("1010001"))
+        }));
+    }
+
+    #[test]
+    fn tcp_853_rejection_requires_tcp_protocol_and_follows_selected_families_and_gate() {
+        let (mut rules, fake) = rules();
+        let jump = JUMPS.iter().find(|jump| jump.chain == DOT).unwrap();
+        assert_eq!(jump.table, "filter");
+        assert_eq!(jump.from, "OUTPUT");
+        assert_eq!(
+            jump.packets,
+            ["!", "-o", "lo", "-p", "tcp", "--dport", "853"]
+        );
+
+        rules.set_block_dot_853(Some(Families::DualStack));
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        for family in Family::BOTH {
+            let kernel = fake.0.borrow();
+            let text = &kernel.staged[family.tool()];
+            assert!(text.contains(&format!(
+                "-A {DOT} -m mark --mark {} -j RETURN",
+                mark(MARK_BYPASS)
+            )));
+            for uid in chosen() {
+                assert!(text.contains(&format!(
+                    "-A {DOT} -p tcp -m owner --uid-owner {uid}-{uid} -m quota2 --name {GATE_NAME} --quota 0 --packets --no-change -j REJECT --reject-with tcp-reset"
+                )));
+            }
+        }
+
+        // Only IPv4 gets TCP 853 rejection when IPv6 lookup capture is unavailable.
+        fake.0.borrow_mut().commands.clear();
+        rules.set_block_dot_853(Some(Families::Ipv4));
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        {
+            let kernel = fake.0.borrow();
+            assert!(kernel.capture_gate);
+            assert_eq!(kernel.gates, [true; 2]);
+            assert!(kernel.commands.iter().all(|command| {
+                command.contains("rule show")
+                    || command.contains("tables-restore")
+                    || command == "gate read"
+            }));
+            assert!(kernel.staged["iptables"].contains("--reject-with tcp-reset"));
+            assert!(!kernel.staged["ip6tables"].contains("--reject-with tcp-reset"));
+        }
+
+        rules.set_block_dot_853(None);
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(
+            fake.0
+                .borrow()
+                .staged
+                .values()
+                .all(|text| !text.contains("--reject-with tcp-reset"))
+        );
+    }
+
+    #[test]
+    fn restore_model_rejects_tcp_reset_without_positive_tcp_protocol() {
+        let mut fake = Fake::default();
+        let missing = "*filter\n:adb_dot_out - [0:0]\n-A adb_dot_out -j REJECT --reject-with tcp-reset\nCOMMIT\n";
+        assert_eq!(
+            fake.run("iptables-restore", &["--noflush"], missing)
+                .unwrap(),
+            1
+        );
+        assert!(fake.0.borrow().chains.is_empty());
+
+        let inverted = "*filter\n:adb_dot_out - [0:0]\n-A adb_dot_out ! -p tcp -j REJECT --reject-with tcp-reset\nCOMMIT\n";
+        assert_eq!(
+            fake.run("ip6tables-restore", &["--noflush"], inverted)
+                .unwrap(),
+            1
+        );
+        assert!(fake.0.borrow().chains.is_empty());
+    }
+
+    #[test]
+    fn tcp_853_rejection_tracks_pause_resume_and_failed_ipv6_updates() {
+        let (mut rules, fake) = rules();
+        rules.set_block_dot_853(Some(Families::DualStack));
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+
+        let one = BTreeSet::from([1_010_001]);
+        rules
+            .set(&one, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(fake.0.borrow().staged.values().all(|text| {
+            let dot_rules: Vec<_> = text
+                .lines()
+                .filter(|line| line.contains("--reject-with tcp-reset"))
+                .collect();
+            !dot_rules.is_empty()
+                && dot_rules.iter().all(|line| {
+                    line.contains("--uid-owner 1010001-1010001")
+                        && !line.contains("--uid-owner 10001")
+                })
+        }));
+
+        rules
+            .set(&BTreeSet::new(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(fake.0.borrow().chains.is_empty());
+
+        fake.0.borrow_mut().blocked = vec!["ip6tables-restore "];
+        assert!(
+            rules
+                .set(&chosen(), Families::DualStack, Owners::Confirmed)
+                .is_err()
+        );
+        assert_eq!(fake.0.borrow().gates, [false; 2]);
+        assert!(!fake.0.borrow().capture_gate);
+
+        fake.0.borrow_mut().blocked.clear();
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(fake.0.borrow().capture_gate);
+        assert!(fake.0.borrow().staged.values().all(|text| {
+            text.contains("--uid-owner 10001-10001") && text.contains("--reject-with tcp-reset")
         }));
     }
 
