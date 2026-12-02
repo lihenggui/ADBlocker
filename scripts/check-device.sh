@@ -59,6 +59,7 @@ selector_chain=$(rule_name OUT)
 mark_chain=$(rule_name MARK)
 capture_quota=$(rule_name GATE_NAME)
 quic_chain=$(rule_name QUIC)
+dot_chain=$(rule_name DOT)
 proxy_chain=$(rule_name PRE)
 
 # With more than one device attached, adb would refuse every command, or the
@@ -93,6 +94,7 @@ profile_id=
 work_key=
 lock_dir=
 lock_holder=
+dns_modified=0
 release_lock() {
     if [[ -n $lock_dir ]]; then
         adb shell "touch $lock_dir/release" || true
@@ -124,10 +126,17 @@ cleanup() {
     if [[ -n $scope_fixture ]]; then
         adb shell "$ABD app include $scope_fixture; pm uninstall $scope_fixture" >/dev/null 2>&1 || true
     fi
+    local keep_work=0
     case ${original_settings:-} in
-        present) adb shell "umask 077; cat >$DATA/settings.check && mv $DATA/settings.check $DATA/settings" <"$work/settings" ;;
-        absent) adb shell "rm -f $DATA/settings" ;;
+        present) adb shell "umask 077; cat >$DATA/settings.check && mv $DATA/settings.check $DATA/settings" <"$work/settings" || { result=1; keep_work=1; } ;;
+        absent) adb shell "rm -f $DATA/settings" || result=1 ;;
     esac
+    if ((dns_modified == 1)); then
+        case ${original_dns:-} in
+            present) adb shell "umask 077; cat >$DATA/dns.check && mv $DATA/dns.check $DATA/dns" <"$work/dns" || { result=1; keep_work=1; } ;;
+            absent) adb shell "rm -f $DATA/dns" || result=1 ;;
+        esac
+    fi
     # The HTTP/3 check takes its rule count baseline from this daemon.
     if ((result == 0)); then
         if active_rules=$(active_rule_count "$ABD") &&
@@ -139,7 +148,11 @@ cleanup() {
             echo "error: could not read the rule counts before removing the device check's rules" >&2
         fi
     fi
-    rm -rf "$work"
+    if ((keep_work == 1)); then
+        echo "warning: retained device config backup in $work after restore failure" >&2
+    else
+        rm -rf "$work"
+    fi
     adb shell "rm -f $LIST $EXCLUDED; $ABD app remove $PACKAGE; $ABD reload; pm uninstall $PACKAGE
         iptables -w -D OUTPUT -m owner --uid-owner $uid -m mark --mark $BYPASS/$BYPASS" >/dev/null 2>&1 || true
     if [[ -n $expected_rules ]]; then
@@ -179,6 +192,12 @@ if [[ $settings_state == present ]]; then
     adb exec-out cat "$DATA/settings" >"$work/settings"
 fi
 original_settings=$settings_state
+dns_state=$(adb shell "test -f $DATA/dns && echo present || echo absent" | tr -d '\r')
+[[ $dns_state == present || $dns_state == absent ]] || die "could not inspect $DATA/dns"
+if [[ $dns_state == present ]]; then
+    adb shell -T "cat $DATA/dns" >"$work/dns" || die "could not read $DATA/dns"
+fi
+original_dns=$dns_state
 
 build_check_apk scripts/check/app check
 adb install -r "$work/check.apk" >/dev/null 2>&1

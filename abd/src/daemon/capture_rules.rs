@@ -18,20 +18,87 @@ use anyhow::Result;
 
 use crate::{dns, rules};
 
-/// The rules that bring the active apps' connections and lookups here,
-/// changed together for the same apps.
-pub(super) struct CaptureRules {
-    tcp: rules::Rules,
-    dns: dns::Dns,
-    want_block_dot_853: bool,
+pub(super) trait TcpCapture {
+    fn set_block_dot_853(&mut self, families: Option<rules::Families>);
+    fn set(
+        &mut self,
+        uids: &BTreeSet<u32>,
+        families: rules::Families,
+        owners: rules::Owners,
+    ) -> Result<()>;
+    fn remove(&mut self) -> Result<()>;
 }
 
-impl CaptureRules {
-    pub(super) fn new(tcp: rules::Rules, dns: dns::Dns) -> Self {
+impl TcpCapture for rules::Rules {
+    fn set_block_dot_853(&mut self, families: Option<rules::Families>) {
+        Self::set_block_dot_853(self, families);
+    }
+
+    fn set(
+        &mut self,
+        uids: &BTreeSet<u32>,
+        families: rules::Families,
+        owners: rules::Owners,
+    ) -> Result<()> {
+        Self::set(self, uids, families, owners)
+    }
+
+    fn remove(&mut self) -> Result<()> {
+        Self::remove(self)
+    }
+}
+
+pub(super) trait DnsCapture {
+    fn active_families(&self, requested: rules::Families) -> Option<rules::Families>;
+    fn set(&mut self, uids: &BTreeSet<u32>, families: rules::Families) -> bool;
+    fn withdraw(&mut self) -> Result<()>;
+    fn remove(&mut self) -> Result<()>;
+}
+
+impl DnsCapture for dns::Dns {
+    fn active_families(&self, requested: rules::Families) -> Option<rules::Families> {
+        Self::active_families(self, requested)
+    }
+
+    fn set(&mut self, uids: &BTreeSet<u32>, families: rules::Families) -> bool {
+        Self::set(self, uids, families)
+    }
+
+    fn withdraw(&mut self) -> Result<()> {
+        Self::withdraw(self)
+    }
+
+    fn remove(&mut self) -> Result<()> {
+        Self::remove(self)
+    }
+}
+
+/// The rules that bring the active apps' connections and lookups here,
+/// changed together for the same apps.
+pub(super) struct CaptureRules<T = rules::Rules, D = dns::Dns> {
+    tcp: T,
+    dns: D,
+    want_block_dot_853: bool,
+    dns_uids: BTreeSet<u32>,
+    dns_families: Option<rules::Families>,
+}
+
+impl CaptureRules<rules::Rules, dns::Dns> {
+    /// Resolves once the DNS serving task stops so TCP 853 rejection can be
+    /// withdrawn immediately.
+    pub(super) async fn dns_stopped(&mut self) {
+        self.dns.stopped().await;
+    }
+}
+
+impl<T: TcpCapture, D: DnsCapture> CaptureRules<T, D> {
+    pub(super) fn new(tcp: T, dns: D) -> Self {
         Self {
             tcp,
             dns,
             want_block_dot_853: false,
+            dns_uids: BTreeSet::new(),
+            dns_families: None,
         }
     }
 
@@ -39,12 +106,6 @@ impl CaptureRules {
     /// the same UIDs and address families so apps always keep a working DNS path.
     pub(super) fn set_block_dot_853(&mut self, enabled: bool) {
         self.want_block_dot_853 = enabled;
-    }
-
-    /// Resolves once the DNS serving task stops so TCP 853 rejection can be
-    /// withdrawn immediately.
-    pub(super) async fn dns_stopped(&mut self) {
-        self.dns.stopped().await;
     }
 
     /// Captures the apps of `uids`. Lookups follow what connections do:
@@ -56,20 +117,49 @@ impl CaptureRules {
         families: rules::Families,
         owners: rules::Owners,
     ) -> Result<()> {
-        // Install port-53 DNS capture only when TCP capture succeeds, and tie
-        // TCP 853 rejection strictly to live, installed DNS capture in the same
-        // address families.
         let dot_families = self
             .want_block_dot_853
             .then(|| self.dns.active_families(families))
             .flatten();
-        self.tcp.set_block_dot_853(dot_families);
+        // Only keep TCP 853 rejection in the initial restore when port-53
+        // capture is already confirmed for every requested UID and family.
+        let dns_ready = owners == rules::Owners::Confirmed
+            && !uids.is_empty()
+            && self.dns_families == Some(families)
+            && uids.is_subset(&self.dns_uids);
+        let initial_dot = if dns_ready { dot_families } else { None };
+        self.tcp.set_block_dot_853(initial_dot);
         let tcp = self.tcp.set(uids, families, owners);
         let lookups = if tcp.is_ok() { uids } else { &BTreeSet::new() };
         let dns_installed = self.dns.set(lookups, families);
-        if tcp.is_ok() && dot_families.is_some() && !dns_installed {
-            self.tcp.set_block_dot_853(None);
-            let _ = self.tcp.set(uids, families, rules::Owners::Confirmed);
+        if dns_installed && !lookups.is_empty() {
+            self.dns_uids = lookups.clone();
+            self.dns_families = Some(families);
+        } else {
+            self.dns_uids.clear();
+            self.dns_families = None;
+        }
+        if tcp.is_ok() {
+            let final_dot = if dns_installed && !uids.is_empty() {
+                self.want_block_dot_853
+                    .then(|| self.dns.active_families(families))
+                    .flatten()
+            } else {
+                None
+            };
+            if final_dot != initial_dot {
+                self.tcp.set_block_dot_853(final_dot);
+                let updated = self.tcp.set(uids, families, rules::Owners::Confirmed);
+                if updated.is_err() {
+                    if !self.dns.set(&BTreeSet::new(), families) {
+                        // Best-effort netlink withdrawal if rule update already failed.
+                        let _ = self.dns.withdraw();
+                    }
+                    self.dns_uids.clear();
+                    self.dns_families = None;
+                }
+                return updated;
+            }
         }
         tcp
     }
@@ -77,9 +167,203 @@ impl CaptureRules {
     /// Withdraws the lookup rules first: they need no lock, and the TCP
     /// rules may wait for one.
     pub(super) fn remove(&mut self) -> Result<()> {
+        self.dns_uids.clear();
+        self.dns_families = None;
         let withdrawn = self.dns.withdraw();
         let tcp = self.tcp.remove();
         let lookups = self.dns.remove();
         withdrawn.and(tcp).and(lookups)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use anyhow::bail;
+
+    use super::*;
+    use crate::rules::{Families, Owners};
+
+    #[derive(Default)]
+    struct Log {
+        events: Vec<String>,
+        fail_tcp_call: Option<usize>,
+        tcp_calls: usize,
+        dns_ok: bool,
+        dns_families: Option<Families>,
+    }
+
+    struct FakeTcp {
+        log: Rc<RefCell<Log>>,
+        dot: Option<Families>,
+    }
+
+    impl TcpCapture for FakeTcp {
+        fn set_block_dot_853(&mut self, families: Option<Families>) {
+            self.dot = families;
+        }
+
+        fn set(&mut self, uids: &BTreeSet<u32>, families: Families, _owners: Owners) -> Result<()> {
+            let mut log = self.log.borrow_mut();
+            log.tcp_calls += 1;
+            let call = log.tcp_calls;
+            log.events.push(format!(
+                "tcp uids={} families={families:?} dot={:?}",
+                uids.len(),
+                self.dot
+            ));
+            if log.fail_tcp_call == Some(call) {
+                bail!("tcp update failed");
+            }
+            Ok(())
+        }
+
+        fn remove(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    struct FakeDns {
+        log: Rc<RefCell<Log>>,
+    }
+
+    impl DnsCapture for FakeDns {
+        fn active_families(&self, requested: Families) -> Option<Families> {
+            match (self.log.borrow().dns_families, requested) {
+                (Some(Families::DualStack), Families::DualStack) => Some(Families::DualStack),
+                (Some(_), _) => Some(Families::Ipv4),
+                (None, _) => None,
+            }
+        }
+
+        fn set(&mut self, uids: &BTreeSet<u32>, families: Families) -> bool {
+            let mut log = self.log.borrow_mut();
+            let ok = log.dns_ok;
+            log.events.push(format!(
+                "dns uids={} families={families:?} ok={ok}",
+                uids.len()
+            ));
+            ok
+        }
+
+        fn withdraw(&mut self) -> Result<()> {
+            self.log.borrow_mut().events.push("dns withdraw".to_owned());
+            Ok(())
+        }
+
+        fn remove(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    fn harness(
+        dns_ok: bool,
+        dns_families: Option<Families>,
+    ) -> (CaptureRules<FakeTcp, FakeDns>, Rc<RefCell<Log>>) {
+        let log = Rc::new(RefCell::new(Log {
+            dns_ok,
+            dns_families,
+            ..Log::default()
+        }));
+        let tcp = FakeTcp {
+            log: log.clone(),
+            dot: None,
+        };
+        let dns = FakeDns { log: log.clone() };
+        (CaptureRules::new(tcp, dns), log)
+    }
+
+    #[test]
+    fn dot_rejection_enables_only_after_dns_capture_is_installed() {
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        let uids = BTreeSet::from([10001]);
+        rules.set_block_dot_853(true);
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert_eq!(
+            log.borrow().events,
+            [
+                "tcp uids=1 families=DualStack dot=None",
+                "dns uids=1 families=DualStack ok=true",
+                "tcp uids=1 families=DualStack dot=Some(DualStack)",
+            ]
+        );
+    }
+
+    #[test]
+    fn failed_dns_install_leaves_base_capture_up_without_dot_rejection() {
+        let (mut rules, log) = harness(false, Some(Families::DualStack));
+        let uids = BTreeSet::from([10001]);
+        rules.set_block_dot_853(true);
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert_eq!(
+            log.borrow().events,
+            [
+                "tcp uids=1 families=DualStack dot=None",
+                "dns uids=1 families=DualStack ok=false",
+            ]
+        );
+    }
+
+    #[test]
+    fn failed_dot_rollback_after_dns_failure_is_propagated() {
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        let both = BTreeSet::from([10001, 10002]);
+        let one = BTreeSet::from([10001]);
+        rules.set_block_dot_853(true);
+        rules
+            .set(&both, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+
+        {
+            let mut state = log.borrow_mut();
+            state.events.clear();
+            state.dns_ok = false;
+            // Call 3 is the subset update (with DoT); call 4 is the DoT rollback.
+            state.fail_tcp_call = Some(4);
+        }
+        assert!(
+            rules
+                .set(&one, Families::DualStack, Owners::Confirmed)
+                .is_err()
+        );
+        assert_eq!(
+            log.borrow().events,
+            [
+                "tcp uids=1 families=DualStack dot=Some(DualStack)",
+                "dns uids=1 families=DualStack ok=false",
+                "tcp uids=1 families=DualStack dot=None",
+                "dns uids=0 families=DualStack ok=false",
+                "dns withdraw",
+            ]
+        );
+    }
+
+    #[test]
+    fn failed_dot_enable_withdraws_dns_capture_so_lookups_match_tcp() {
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        let uids = BTreeSet::from([10001]);
+        rules.set_block_dot_853(true);
+        // Call 1 installs base TCP; call 2 enables DoT after DNS succeeds.
+        log.borrow_mut().fail_tcp_call = Some(2);
+        assert!(
+            rules
+                .set(&uids, Families::DualStack, Owners::Confirmed)
+                .is_err()
+        );
+        assert_eq!(
+            log.borrow().events,
+            [
+                "tcp uids=1 families=DualStack dot=None",
+                "dns uids=1 families=DualStack ok=true",
+                "tcp uids=1 families=DualStack dot=Some(DualStack)",
+                "dns uids=0 families=DualStack ok=true",
+            ]
+        );
     }
 }
