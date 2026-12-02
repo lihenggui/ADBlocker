@@ -196,7 +196,9 @@
     <string name="feature_settings_dns_title">Upstream DNS &amp; blocking</string>
     <string name="feature_settings_dns_mode_system">System DNS</string>
     <string name="feature_settings_dns_mode_dot">DNS-over-TLS</string>
+    <string name="feature_settings_dns_mode_dot_short" translatable="false">DoT</string>
     <string name="feature_settings_dns_mode_doh">DNS-over-HTTPS</string>
+    <string name="feature_settings_dns_mode_doh_short" translatable="false">DoH</string>
     <string name="feature_settings_dns_server_label">Server hostname or HTTPS URL</string>
     <string name="feature_settings_dns_bootstrap_label">Bootstrap IPs (comma-separated)</string>
     <string name="feature_settings_dns_block_mode">Blocked response</string>

@@ -124,6 +124,9 @@ internal fun DnsSheet(
     onDismiss: () -> Unit,
 ) {
     var mode by rememberSaveable(current) { mutableStateOf(current.mode) }
+    var lastEncryptedMode by rememberSaveable(current) {
+        mutableStateOf(if (current.mode == DnsMode.Dot) DnsMode.Dot else DnsMode.Doh)
+    }
     var server by rememberSaveable(current) { mutableStateOf(current.server.orEmpty()) }
     var bootstrap by rememberSaveable(current) { mutableStateOf(current.bootstrap.joinToString(",")) }
     var blockMode by rememberSaveable(current) { mutableStateOf(current.blockResponse) }
@@ -138,17 +141,30 @@ internal fun DnsSheet(
             ConnectedChoice(
                 options = DnsMode.entries,
                 selected = mode,
-                onSelect = { mode = it },
-                label = { stringResource(dnsModeLabel(it)) },
+                onSelect = {
+                    mode = it
+                    if (it != DnsMode.System) lastEncryptedMode = it
+                },
+                label = { stringResource(dnsModeChoiceLabel(it)) },
+                optionContentDescription = {
+                    if (it == DnsMode.System) null else stringResource(dnsModeLabel(it))
+                },
             )
             Reveal(visible = mode != DnsMode.System) {
+                val encryptedMode = if (mode != DnsMode.System) mode else lastEncryptedMode
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(dnsModeLabel(encryptedMode)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     DnsPresetsRow { preset ->
                         mode = preset.mode
+                        lastEncryptedMode = preset.mode
                         server = preset.server
                         bootstrap = preset.bootstrap
                     }
-                    DnsServerFields(mode, server, { server = it }, bootstrap, { bootstrap = it })
+                    DnsServerFields(encryptedMode, server, { server = it }, bootstrap, { bootstrap = it })
                 }
             }
             DnsBlockModeChoice(blockMode) { blockMode = it }
@@ -181,6 +197,14 @@ private fun dnsModeLabel(mode: DnsMode) = when (mode) {
     DnsMode.System -> R.string.feature_settings_dns_mode_system
     DnsMode.Dot -> R.string.feature_settings_dns_mode_dot
     DnsMode.Doh -> R.string.feature_settings_dns_mode_doh
+}
+
+// Short protocol tags keep the 3-way choice unambiguous on compact phones;
+// the full protocol name is exposed via semantics and shown below once selected.
+private fun dnsModeChoiceLabel(mode: DnsMode) = when (mode) {
+    DnsMode.System -> R.string.feature_settings_dns_mode_system
+    DnsMode.Dot -> R.string.feature_settings_dns_mode_dot_short
+    DnsMode.Doh -> R.string.feature_settings_dns_mode_doh_short
 }
 
 @Composable
