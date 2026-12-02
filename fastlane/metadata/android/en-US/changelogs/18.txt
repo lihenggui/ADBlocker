@@ -1,0 +1,1 @@
+Fixes root-mode DoT (TCP port 853) blocking rules failing to load and dropping active app filtering, fixes truncated labels in compact connected choice buttons (including Theme and DNS mode), and updates the bundled Public Suffix List.
