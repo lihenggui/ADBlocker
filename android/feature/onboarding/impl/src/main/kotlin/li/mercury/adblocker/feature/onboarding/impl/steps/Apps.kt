@@ -72,17 +72,17 @@ internal fun ColumnScope.Apps(
     onAllowAppList: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val all = state.filteringScope == FilteringScope.All
-    val choices = if (all) state.apps.filter { it.profileSerial != null } else state.apps
+    val automatic = state.filteringScope.isAutomatic
+    val choices = if (automatic) state.apps.filter { it.profileSerial != null } else state.apps
     val canSearchGroups = choices.any { it.isSharedGroup }
     StepPage(
         title = stringResource(R.string.feature_onboarding_apps_title),
-        text = if (all) null else stringResource(R.string.feature_onboarding_apps_text),
+        text = if (automatic) null else stringResource(R.string.feature_onboarding_apps_text),
         art = null,
         action = {
             if (state.personalEligibilityUnavailable) {
                 StepAction(stringResource(R.string.feature_onboarding_try_again), onRetry, enabled = !state.appsLoading)
-            } else if (all) {
+            } else if (automatic) {
                 StepAction(stringResource(R.string.feature_onboarding_continue), onNext, enabled = !state.appsLoading)
             } else {
                 StepAction(pluralStringResource(R.plurals.feature_onboarding_apps_continue, state.picks.size, state.picks.size), onNext, enabled = !state.appsLoading)
@@ -90,11 +90,11 @@ internal fun ColumnScope.Apps(
         },
     ) {
         FilteringScopeChoice(state.filteringScope, onFilteringScope)
-        // All apps needs no choice of personal apps, so it goes on without the list.
+        // Automatic personal scopes need no choice of personal apps, so they go on without the list.
         val kind = when {
             state.appsLoading -> ContentKind.Loading
-            !all && state.appListWithheld -> ContentKind.Failure
-            !all && choices.isEmpty() -> ContentKind.Empty
+            !automatic && state.appListWithheld -> ContentKind.Failure
+            !automatic && choices.isEmpty() -> ContentKind.Empty
             else -> ContentKind.Content
         }
         FadeThrough(kind, { it }, Modifier.fillMaxWidth(), label = "apps") { shown ->
@@ -118,7 +118,7 @@ internal fun ColumnScope.Apps(
 
                 else -> Column {
                     // The VPN routes only the apps the system lists: say so where it withholds them.
-                    if (all && state.appListWithheld && state.method == FilterMethod.Vpn) AllAppsWithheld(onAllowAppList)
+                    if (automatic && state.appListWithheld && state.method == FilterMethod.Vpn) AllAppsWithheld(onAllowAppList)
                     if (canSearchGroups) {
                         OutlinedTextField(
                             value = query,

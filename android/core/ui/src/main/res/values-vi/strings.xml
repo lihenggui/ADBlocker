@@ -50,7 +50,9 @@
     <string name="core_ui_app_list_check_again">Kiểm tra lại</string>
     <string name="core_ui_filtering_scope">Phạm vi lọc</string>
     <string name="core_ui_scope_chosen">Ứng dụng đã chọn</string>
+    <string name="core_ui_scope_user">Ứng dụng người dùng</string>
     <string name="core_ui_scope_all">Tất cả ứng dụng</string>
+    <string name="core_ui_scope_user_text">Chỉ lọc các ứng dụng cá nhân do người dùng cài đặt, kể cả ứng dụng mới cài đặt. Bạn có thể loại trừ ứng dụng trên trang Ứng dụng. Vẫn cần chọn riêng từng ứng dụng công việc.</string>
     <string name="core_ui_scope_all_text">Lọc các ứng dụng cá nhân, kể cả ứng dụng mới cài đặt. Bạn có thể loại trừ ứng dụng trên trang Ứng dụng. Vẫn cần chọn riêng từng ứng dụng công việc.</string>
     <string name="core_ui_category_ads">Quảng cáo</string>
     <string name="core_ui_category_privacy">Quyền riêng tư</string>

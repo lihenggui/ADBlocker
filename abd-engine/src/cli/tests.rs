@@ -140,6 +140,19 @@ fn all_apps_can_pause_a_selected_work_app_independently_of_the_global_pause() {
 }
 
 #[test]
+fn user_scope_command_persists_and_reports_in_status_and_selections() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    ask(&paths, &["scope", "user"], "").unwrap();
+    let status: serde_json::Value =
+        serde_json::from_str(&ask(&paths, &["status", "--json"], "").unwrap()).unwrap();
+    assert_eq!(status["scope"], "user");
+    let selections: serde_json::Value =
+        serde_json::from_str(&ask(&paths, &["app", "selections", "--json"], "").unwrap()).unwrap();
+    assert_eq!(selections["scope"], "user");
+}
+
+#[test]
 fn stats_json_requires_eight_nondecreasing_epoch_seconds() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());

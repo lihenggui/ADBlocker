@@ -58,7 +58,10 @@
     <string name="core_ui_app_list_check_again">Check again</string>
     <string name="core_ui_filtering_scope">Filtering scope</string>
     <string name="core_ui_scope_chosen">Chosen apps</string>
+    <string name="core_ui_scope_user">User apps</string>
     <string name="core_ui_scope_all">All apps</string>
+    <!-- Security: The automatic scope covers personal user-installed apps only. Work apps are selected individually. -->
+    <string name="core_ui_scope_user_text">Filters personal user-installed apps, including new installs. Exclude apps from the Apps page. Work apps still use individual selection.</string>
     <!-- Security: The automatic scope covers personal apps. Work apps are selected individually. -->
     <string name="core_ui_scope_all_text">Filters personal apps, including new installs. Exclude apps from the Apps page. Work apps still use individual selection.</string>
     <string name="core_ui_category_ads">Ads</string>

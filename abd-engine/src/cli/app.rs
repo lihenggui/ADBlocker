@@ -122,22 +122,25 @@ fn scoped_apps(text: &str, scope: settings::Scope, host: &dyn Host) -> Vec<Strin
         text,
         scope,
         |saved| saved.into_iter().map(str::to_owned).collect::<Vec<_>>(),
-        |selected, exclusions| selected.extend(host.personal_app_identities(exclusions)),
+        |selected, exclusions| {
+            selected.extend(host.personal_app_identities(exclusions, scope.user_apps_only()));
+        },
     )
 }
 
 /// Fails unless `package` is one of the filtered apps.
 pub(super) fn chosen(ctx: &Ctx<'_>, package: &str) -> Result<()> {
     let Ctx { paths, host, .. } = *ctx;
+    let scope = ctx.settings()?.scope;
     let text = files::read_text(&paths.apps(), apps::MAX_FILE)?;
     let selected = apps::in_scope(
         &text,
-        ctx.settings()?.scope,
+        scope,
         |saved| saved.contains(&package),
         |selected, exclusions| {
             if apps::Identity::parse(package).is_some_and(|id| id.profile_serial.is_none()) {
                 *selected = host
-                    .personal_app_identities(exclusions)
+                    .personal_app_identities(exclusions, scope.user_apps_only())
                     .iter()
                     .any(|name| name == package);
             }

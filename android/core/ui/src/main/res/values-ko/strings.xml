@@ -50,7 +50,9 @@
     <string name="core_ui_app_list_check_again">다시 확인</string>
     <string name="core_ui_filtering_scope">필터링 범위</string>
     <string name="core_ui_scope_chosen">선택한 앱</string>
+    <string name="core_ui_scope_user">사용자 앱</string>
     <string name="core_ui_scope_all">모든 앱</string>
+    <string name="core_ui_scope_user_text">새로 설치한 앱을 포함해 사용자가 설치한 개인 앱만 필터링합니다. 앱 화면에서 앱을 제외할 수 있습니다. 직장 앱은 계속 개별적으로 선택해야 합니다.</string>
     <string name="core_ui_scope_all_text">새로 설치한 앱을 포함한 개인 앱을 필터링합니다. 앱 화면에서 앱을 제외할 수 있습니다. 직장 앱은 계속 개별적으로 선택해야 합니다.</string>
     <string name="core_ui_category_ads">광고</string>
     <string name="core_ui_category_privacy">개인 정보 보호</string>

@@ -119,10 +119,11 @@ impl Host for InApp<'_> {
     fn personal_app_identities(
         &self,
         exclusions: &std::collections::BTreeSet<&str>,
+        user_only: bool,
     ) -> Vec<String> {
         self.0
             .engine
-            .personal_app_identities(exclusions)
+            .personal_app_identities(exclusions, user_only)
             .into_values()
             .collect()
     }

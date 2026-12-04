@@ -110,12 +110,14 @@ the new `.apk.zip` directly in your root manager.
 
 - **Overview**: Check filtering status and blocked counts, pause or resume
   filtering, and download any enabled list that has not been fetched yet.
-- **Apps**: Choose **Chosen apps** (default) or **All apps** under **Filtering
-  scope**, check how each app is filtered, and open any filtered app to turn
-  HTTPS URL filtering or page element hiding on or off for that app alone. In
-  **All apps**, newly installed personal apps are filtered automatically; use
-  **Exclude** or **Include** for exceptions. ADBlocker itself and system UIDs
-  are never filtered, and work apps always use individual selections.
+- **Apps**: Choose **Chosen apps** (default), **User apps**, or **All apps**
+  under **Filtering scope**, check how each app is filtered, and open any
+  filtered app to turn HTTPS URL filtering or page element hiding on or off for
+  that app alone. In **User apps** (user-installed personal apps only) and
+  **All apps**, newly installed matching personal apps are filtered
+  automatically; use **Exclude** or **Include** for exceptions. ADBlocker
+  itself and system UIDs are never filtered, and work apps always use
+  individual selections.
 - **Filters**: Manage subscribed lists (remote URLs or imported local files),
   edit custom rules (**My rules**), test how active rules treat a URL in a
   chosen app (**Test URL**), and manage trusted sites and user HTTPS
@@ -393,10 +395,10 @@ list.
 | Command | Description |
 | --- | --- |
 | `abd status` | Show daemon status and current filtering configuration. |
-| `abd scope chosen\|all` | Set the personal filtering scope. |
+| `abd scope chosen\|user\|all` | Set the personal filtering scope. |
 | `abd app add <package>` | Explicitly select an app. |
 | `abd app remove <package>` | Remove an explicit selection. |
-| `abd app exclude <package>` | Exclude a personal app from All apps. Use `abd app include <package>` to restore it. |
+| `abd app exclude <package>` | Exclude a personal app from User apps or All apps. Use `abd app include <package>` to restore it. |
 | `abd app list` | List apps in scope. Use `--json` for effective filtering levels and availability. |
 | `abd app selections --json` | Show the scope, saved selections, and exclusions. |
 | `abd app eligibility --json` | List personal app eligibility and members of each named group. |

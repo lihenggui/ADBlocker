@@ -135,7 +135,11 @@ private fun StatusDto.toStatus() = DaemonStatus(
 @Serializable
 private class AppSelectionsDto(val scope: String, val chosen: Set<String>, val excluded: Set<String>)
 
-private fun String.toFilteringScope() = if (this == "all") FilteringScope.All else FilteringScope.Chosen
+private fun String.toFilteringScope() = when (this) {
+    "all" -> FilteringScope.All
+    "user" -> FilteringScope.User
+    else -> FilteringScope.Chosen
+}
 
 fun parseAppSelections(text: String): AppSelections = reading("app selections") {
     val selections = json.decodeFromString<AppSelectionsDto>(text)

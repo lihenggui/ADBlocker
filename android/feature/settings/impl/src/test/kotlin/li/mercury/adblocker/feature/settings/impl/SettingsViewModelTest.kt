@@ -48,6 +48,7 @@ import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.PinnedHost
@@ -106,6 +107,9 @@ class SettingsViewModelTest {
     private var statusFailure: AbdException? = null
     private var urlFiltering = true
     private var cosmetic = true
+    private var filteringScope = FilteringScope.Chosen
+    private var scopeWrite: CompletableDeferred<Unit>? = null
+    private var scopeFailure: AbdException? = null
     private var httpsWrite: CompletableDeferred<Unit>? = null
     private val changes = DataChanges()
     private val userData = TestUserDataRepository(UserData(filterMethod = FilterMethod.Vpn))
@@ -168,8 +172,15 @@ class SettingsViewModelTest {
             return DaemonStatus(
                 running = true, pid = null, startedAt = null, version = null, apps = 0, rules = 1, hostRules = null,
                 exclusions = null, paused = false, resumeAt = null, ipv6 = null, listsUpdated = null, urlFiltering = urlFiltering,
-                cosmetic = cosmetic,
+                filteringScope = filteringScope, cosmetic = cosmetic,
             )
+        }
+
+        override suspend fun setFilteringScope(scope: FilteringScope) {
+            done += "scope $scope"
+            scopeWrite?.await()
+            scopeFailure?.let { throw it }
+            filteringScope = scope
         }
 
         override suspend fun setUrlFiltering(on: Boolean) {
@@ -844,5 +855,40 @@ class SettingsViewModelTest {
 
         showSettings()
         assertEquals(3, statusReads)
+    }
+
+    @Test
+    fun givenSettingsShown_whenFilteringScopeChanges_thenItUpdatesImmediatelyWithoutBecomingBusyAndCoalescesRapidTaps() = runTest {
+        showSettings()
+        val pending = CompletableDeferred<Unit>()
+        scopeWrite = pending
+
+        viewModel.setFilteringScope(FilteringScope.User)
+        assertEquals(FilteringScope.User, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
+        assertFalse(viewModel.uiState.value.service.busy)
+
+        // A second tap while the first write is in flight updates immediately and queues after it.
+        viewModel.setFilteringScope(FilteringScope.All)
+        assertEquals(FilteringScope.All, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
+        assertFalse(viewModel.uiState.value.service.busy)
+
+        scopeWrite = null
+        pending.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("scope User", "scope All"), done)
+        assertEquals(FilteringScope.All, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
+    }
+
+    @Test
+    fun givenScopeWriteFails_whenFilteringScopeChanged_thenItRollsBackAndReportsFailure() = runTest {
+        showSettings()
+        scopeFailure = AbdException.CommandFailed("failed")
+
+        viewModel.setFilteringScope(FilteringScope.User)
+        runCurrent()
+
+        assertEquals(FilteringScope.Chosen, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
+        assertEquals(R.string.feature_settings_failed, takeMessageText())
     }
 }

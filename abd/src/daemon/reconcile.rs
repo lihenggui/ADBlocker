@@ -258,7 +258,7 @@ fn resolve_android(
             unavailable: true,
         };
     };
-    let all = scope == Scope::All;
+    let automatic = scope.is_automatic();
     let serials = android::selected_profiles(wanted);
     let chosen = apps::named(wanted);
     let wants_group = chosen
@@ -275,7 +275,7 @@ fn resolve_android(
             .filter(|p| serials.contains(&p.serial))
             .collect()
     };
-    if (!profiles.is_empty() || wants_group || all) && packages.is_err() {
+    if (!profiles.is_empty() || wants_group || automatic) && packages.is_err() {
         *packages = watch::Packages::watch();
     }
     let (watched, trust_watched) = packages
@@ -298,7 +298,7 @@ fn resolve_android(
     unavailable |= packages_unavailable;
     found.retain(|&uid, token| {
         let group = Identity::parse(token).is_some_and(Identity::is_group);
-        let observed = !(group || (all && uid < PER_USER_RANGE))
+        let observed = !(group || (automatic && uid < PER_USER_RANGE))
             || packages
                 .as_ref()
                 .is_ok_and(|watch| watch.observes_packages(uid / PER_USER_RANGE));
@@ -491,7 +491,14 @@ fn android_changed(
             changed.package_owners,
         );
     }
-    let scope_changed = retire_changed_groups(ctx, rules, mounts, v6, &changed.profile_users);
+    let scope_changed = retire_changed_groups(
+        ctx,
+        rules,
+        mounts,
+        v6,
+        &changed.profile_users,
+        changed.package_owners,
+    );
     if !changed.trust.is_empty() {
         // Rule selection is still valid. Only TLS loses its verifier here.
         ctx.selection
@@ -565,9 +572,21 @@ fn retire_changed_groups(
     mounts: &Arc<mounts::Mounts>,
     v6: bool,
     affected: &BTreeSet<u32>,
+    owners_changed: bool,
 ) -> bool {
+    let user_only = ctx
+        .selection
+        .user_apps_only
+        .load(std::sync::atomic::Ordering::Relaxed);
     let mut group_users = changed_group_users(&ctx.selection.apps.read().unwrap(), affected);
-    if affected.contains(&0) && mounts.has_groups() {
+    if user_only && owners_changed {
+        let personal = BTreeSet::from([0]);
+        group_users.extend(changed_group_users(
+            &ctx.selection.apps.read().unwrap(),
+            &personal,
+        ));
+    }
+    if (affected.contains(&0) || (user_only && owners_changed)) && mounts.has_groups() {
         group_users.insert(0);
     }
     if group_users.is_empty() {
@@ -577,7 +596,7 @@ fn retire_changed_groups(
     let by_user: BTreeMap<_, _> = tokio::task::block_in_place(|| {
         group_users
             .into_iter()
-            .map(|user| (user, android::verified_groups(user)))
+            .map(|user| (user, android::verified_groups(user, user == 0 && user_only)))
             .collect()
     });
     let still_selected = |uid: u32, package: &str| {

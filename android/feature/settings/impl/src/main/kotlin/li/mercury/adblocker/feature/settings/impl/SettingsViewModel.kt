@@ -153,8 +153,8 @@ class SettingsViewModel @Inject constructor(
 
     // Read with the first load: asking the package manager does not belong in construction.
     private val appVersion = MutableStateFlow("")
-    private val changingHttps = mutableMapOf<KProperty1<DaemonStatus, Boolean?>, Boolean>()
-    private var httpsRevision = 0L
+    private val changingStatus = mutableMapOf<KProperty1<DaemonStatus, *>, Any>()
+    private var statusRevision = 0L
 
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val uiState: StateFlow<SettingsUiState> = combine(userData.userData, service, vpn.status, appVersion, updater.state) { data, info, vpnStatus, version, update ->
@@ -169,7 +169,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private suspend fun load() {
-        val revision = httpsRevision
+        val revision = statusRevision
         if (appVersion.value.isEmpty()) appVersion.value = suspendRunCatching { platform.versionName() }.getOrDefault("")
         if (userData.userData.first().method == FilterMethod.Vpn) {
             readVpn(revision)
@@ -255,7 +255,7 @@ class SettingsViewModel @Inject constructor(
         service.update { it.copy(userscripts = userscripts) }
     }
 
-    private fun statusAfterRead(before: ReadState<DaemonStatus>, read: ReadState<DaemonStatus>, revision: Long): ReadState<DaemonStatus> = if (changingHttps.isNotEmpty() || httpsRevision != revision) before else read
+    private fun statusAfterRead(before: ReadState<DaemonStatus>, read: ReadState<DaemonStatus>, revision: Long): ReadState<DaemonStatus> = if (changingStatus.isNotEmpty() || statusRevision != revision) before else read
 
     private suspend fun readModule(): ModuleState = suspendRunCatching { module.state() }.getOrElse {
         if (it is AbdException.NoRoot) ModuleState.NoRoot else ModuleState.Unavailable
@@ -349,56 +349,68 @@ class SettingsViewModel @Inject constructor(
 
     fun setUpdateOnWifiOnly(wifiOnly: Boolean) = launch { userData.setUpdateOnWifiOnly(wifiOnly) }
 
-    fun setFilteringScope(scope: FilteringScope) = busy { daemon.setFilteringScope(scope) }
+    fun setFilteringScope(scope: FilteringScope) = changeStatusSetting(
+        value = scope,
+        current = DaemonStatus::filteringScope,
+        change = { copy(filteringScope = it) },
+        write = daemon::setFilteringScope,
+    )
 
     fun setShowSystemApps(show: Boolean) = launch { userData.setShowSystemApps(show) }
 
     /** Off, nothing is decrypted: every app is filtered by domain only. */
-    fun setUrlFiltering(on: Boolean) = changeHttps(
-        on,
-        DaemonStatus::urlFiltering,
-        { copy(urlFiltering = it) },
+    fun setUrlFiltering(on: Boolean) = changeStatusSetting(
+        value = on,
+        current = DaemonStatus::urlFiltering,
+        change = { copy(urlFiltering = it) },
         onSaved = { messages.show(UiMessage(if (it) R.string.feature_settings_url_filtering_on else R.string.feature_settings_url_filtering_off)) },
         write = daemon::setUrlFiltering,
     )
 
     /** Saves the page element hiding choice and reconciles it with the daemon. */
-    fun setCosmetic(on: Boolean) = changeHttps(on, DaemonStatus::cosmetic, { copy(cosmetic = it) }, write = daemon::setCosmetic)
+    fun setCosmetic(on: Boolean) = changeStatusSetting(
+        value = on,
+        current = DaemonStatus::cosmetic,
+        change = { copy(cosmetic = it) },
+        write = daemon::setCosmetic,
+    )
 
-    private fun changeHttps(
-        on: Boolean,
-        current: KProperty1<DaemonStatus, Boolean?>,
-        change: DaemonStatus.(Boolean) -> DaemonStatus,
-        onSaved: (Boolean) -> Unit = {},
-        write: suspend (Boolean) -> Unit,
+    private fun <T : Any> changeStatusSetting(
+        value: T,
+        current: KProperty1<DaemonStatus, T?>,
+        change: DaemonStatus.(T) -> DaemonStatus,
+        onSaved: (T) -> Unit = {},
+        write: suspend (T) -> Unit,
     ) {
         val status = service.value.status.valueOrNull ?: return
         val before = current(status) ?: return
-        if (before == on || service.value.busy) return
-        val alreadySaving = changingHttps.put(current, on) != null
-        service.update { it.copy(status = it.status.map { value -> value.change(on) }) }
+        if (before == value || service.value.busy) return
+        val alreadySaving = changingStatus.put(current, value) != null
+        service.update { it.copy(status = it.status.map { item -> item.change(value) }) }
         if (alreadySaving) return
         viewModelScope.launch {
             try {
                 var saved = before
-                var requested = on
+                var requested = value
                 while (true) {
-                    val result = suspendRunCatching("https settings") { write(requested) }
+                    val result = suspendRunCatching("settings") { write(requested) }
                         .onSuccess { saved = requested }
-                    val next = changingHttps.getValue(current)
+
+                    @Suppress("UNCHECKED_CAST")
+                    val next = changingStatus.getValue(current) as T
                     if (next != requested) {
                         requested = next
                         continue
                     }
                     result.onSuccess { onSaved(saved) }.onFailure { e ->
-                        service.update { it.copy(status = it.status.map { value -> value.change(saved) }) }
+                        service.update { it.copy(status = it.status.map { item -> item.change(saved) }) }
                         showWriteFailure(e)
                     }
                     break
                 }
             } finally {
-                httpsRevision++
-                changingHttps.remove(current)
+                statusRevision++
+                changingStatus.remove(current)
                 refresh()
             }
         }

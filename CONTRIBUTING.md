@@ -48,9 +48,11 @@ cd android
 Run `scripts/rule-support.sh <list file>...` with `jq` and a debug build of
 `abd` to count applied rules and reasons using the permissions of user rules.
 
-The app's screenshot tests compare with the images checked in next to
-them; after a change to the interface, `./gradlew recordRoborazziDebug`
-records them again. More in [android/AGENTS.md](android/AGENTS.md).
+Screenshot tests are skipped in local `./gradlew test` runs and verified in CI
+(`./gradlew verifyRoborazziDebug`). On pull requests from this repository, CI
+records changed baselines with `./gradlew recordRoborazziDebug` and commits
+them to the PR branch; fork pull requests fail on the check. More in
+[android/AGENTS.md](android/AGENTS.md).
 
 For locale qualifiers, translation checks, and terminology, see [Android translations](docs/translations.md).
 

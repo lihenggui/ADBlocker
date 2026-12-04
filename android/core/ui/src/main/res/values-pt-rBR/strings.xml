@@ -56,7 +56,9 @@
     <string name="core_ui_app_list_check_again">Verificar de novo</string>
     <string name="core_ui_filtering_scope">Escopo da filtragem</string>
     <string name="core_ui_scope_chosen">Apps selecionados</string>
+    <string name="core_ui_scope_user">Apps do usuário</string>
     <string name="core_ui_scope_all">Todos os apps</string>
+    <string name="core_ui_scope_user_text">Filtra apenas apps pessoais instalados pelo usuário, inclusive os recém-instalados. Exclua apps na página Apps. A seleção de apps de trabalho continua sendo individual.</string>
     <string name="core_ui_scope_all_text">Filtra apps pessoais, inclusive os recém-instalados. Exclua apps na página Apps. A seleção de apps de trabalho continua sendo individual.</string>
     <string name="core_ui_category_ads">Anúncios</string>
     <string name="core_ui_category_privacy">Privacidade</string>

@@ -183,6 +183,8 @@ pub struct Selection {
     pub https_inspection_available: AtomicBool,
     /// Whether what the lists name is hidden on decrypted pages (`cosmetic.rs`).
     pub cosmetic: AtomicBool,
+    /// Whether automatic personal filtering covers only user-installed apps.
+    pub user_apps_only: AtomicBool,
     /// Per-app HTTPS and cosmetic filtering overrides.
     pub app_policies: RwLock<Arc<AppPolicies>>,
     /// Upstream DNS and DNS blocking configuration.
@@ -454,6 +456,9 @@ impl Ctx {
                 .store(settings.url_filtering, Relaxed)
         };
         let cosmetic = || selection.cosmetic.store(settings.cosmetic, Relaxed);
+        selection
+            .user_apps_only
+            .store(settings.scope.user_apps_only(), Relaxed);
         // Preserve the publication order of each host. Root replaces the
         // profile verifiers before publishing the active map.
         match update {

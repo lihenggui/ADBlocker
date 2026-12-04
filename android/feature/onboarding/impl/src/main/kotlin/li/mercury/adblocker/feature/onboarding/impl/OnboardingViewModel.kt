@@ -137,12 +137,12 @@ data class OnboardingUiState(
             OnboardingStep.entries[step.ordinal - 1]
         }
 
-    val willStartVpn: Boolean get() = filteringScope == FilteringScope.All || picks.isNotEmpty()
+    val willStartVpn: Boolean get() = filteringScope.isAutomatic || picks.isNotEmpty()
 
-    val setupAppCount: Int get() = if (filteringScope == FilteringScope.All) {
-        apps.count { it.profileSerial == null && it.canEnableFiltering } + picks.count { ':' in it }
-    } else {
-        picks.size
+    val setupAppCount: Int get() = when (filteringScope) {
+        FilteringScope.All -> apps.count { it.profileSerial == null && it.canEnableFiltering } + picks.count { ':' in it }
+        FilteringScope.User -> apps.count { it.profileSerial == null && it.isUserInstalled && it.canEnableFiltering } + picks.count { ':' in it }
+        FilteringScope.Chosen -> picks.size
     }
 
     val checksPassed: Boolean get() = checks.size == DeviceCheckKind.entries.size && checks.values.all { it.passed }

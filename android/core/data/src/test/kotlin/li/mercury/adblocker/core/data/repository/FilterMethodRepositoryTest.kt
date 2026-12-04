@@ -328,6 +328,26 @@ class FilterMethodRepositoryTest {
     }
 
     @Test
+    fun givenUserAppsScopeAndExclusions_whenSwitchingBetweenRootAndVpn_thenExclusionsAreWrittenBeforeUserScope() = runTest {
+        val root = FakeAbd(filteringScope = FilteringScope.User, excluded = setOf("com.example.bank"))
+        val engine = FakeAbd()
+        val repo = fixture.repository(root, engine)
+
+        assertEquals(FilterMethodSwitch.Complete, repo.switchTo(FilterMethod.Vpn))
+        assertEquals(FilteringScope.User, engine.filteringScope)
+        assertEquals(setOf("com.example.bank"), engine.excluded)
+        assertTrue(engine.ran.indexOf("app configure-exclusions") < engine.ran.indexOf("scope user"))
+
+        root.filteringScope = FilteringScope.Chosen
+        root.excluded = emptySet()
+        root.ran.clear()
+        assertEquals(FilterMethodSwitch.Complete, repo.switchTo(FilterMethod.Root))
+        assertEquals(FilteringScope.User, root.filteringScope)
+        assertEquals(setOf("com.example.bank"), root.excluded)
+        assertTrue(root.ran.indexOf("app configure-exclusions") < root.ran.indexOf("scope user"))
+    }
+
+    @Test
     fun givenRootExclusionsChangeDuringCopy_whenSwitchingToVpn_thenItsSavedPolicyIsKept() = runTest {
         val root = FakeAbd(filteringScope = FilteringScope.All, excluded = setOf("com.example.bank"))
         val previousExclusions = setOf("com.example.notes")

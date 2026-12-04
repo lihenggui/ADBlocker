@@ -80,6 +80,8 @@ data class InstalledApp(
     val icon: AppIconSource?,
     /** Part of the system and not in the launcher: hidden unless system apps are shown. */
     val isSystem: Boolean,
+    /** Installed by the user rather than preinstalled on the system image (`FLAG_SYSTEM` unset). */
+    val isUserInstalled: Boolean = !isSystem,
     val work: WorkApp? = null,
     val unavailableReason: AppUnavailableReason? = null,
     val sharedProfileSerial: Long? = null,

@@ -56,7 +56,9 @@
     <string name="core_ui_app_list_check_again">Revérifier</string>
     <string name="core_ui_filtering_scope">Périmètre du filtrage</string>
     <string name="core_ui_scope_chosen">Applications sélectionnées</string>
+    <string name="core_ui_scope_user">Applications utilisateur</string>
     <string name="core_ui_scope_all">Toutes les applications</string>
+    <string name="core_ui_scope_user_text">Filtre uniquement les applications personnelles installées par l’utilisateur, y compris les nouvelles installations. Excluez des applications depuis la page Applications. La sélection des applications du profil professionnel se fait toujours individuellement.</string>
     <string name="core_ui_scope_all_text">Filtre les applications personnelles, y compris les nouvelles installations. Excluez des applications depuis la page Applications. La sélection des applications du profil professionnel se fait toujours individuellement.</string>
     <string name="core_ui_category_ads">Publicités</string>
     <string name="core_ui_category_privacy">Confidentialité</string>

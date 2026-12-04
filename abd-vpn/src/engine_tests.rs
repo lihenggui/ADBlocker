@@ -138,9 +138,16 @@ impl Platform for Device {
     fn uid_of(&self, package: &str) -> Option<u32> {
         (package == "com.app").then_some(UID)
     }
-    fn personal_app_identities(&self, exclusions: &BTreeSet<&str>) -> BTreeMap<u32, String> {
-        [(UID, "com.app"), (UID + 1, "@com.group")]
-            .into_iter()
+    fn personal_app_identities(
+        &self,
+        exclusions: &BTreeSet<&str>,
+        user_only: bool,
+    ) -> BTreeMap<u32, String> {
+        let mut apps = vec![(UID, "com.app")];
+        if !user_only {
+            apps.push((UID + 1, "@com.group"));
+        }
+        apps.into_iter()
             .filter(|(_, name)| !exclusions.contains(name))
             .map(|(uid, name)| (uid, name.to_owned()))
             .collect()
@@ -453,6 +460,22 @@ async fn all_apps_filters_nothing_until_unreadable_exclusions_can_be_read_again(
     std::fs::write(paths.apps(), "").unwrap();
     engine.reload();
     assert_eq!(engine.ctx.selection.apps.read().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn user_apps_scope_filters_only_user_apps_and_honors_exclusions() {
+    let rig = rig(CHOSEN).await;
+    let engine = rig.engine.clone();
+    let paths = engine.paths();
+    Settings::set(&paths.settings(), "scope", "user").unwrap();
+    std::fs::write(paths.apps(), "").unwrap();
+    engine.reload();
+    let user_only = BTreeMap::from([(UID, Arc::<str>::from("com.app"))]);
+    assert_eq!(**engine.ctx.selection.apps.read().unwrap(), user_only);
+
+    std::fs::write(paths.apps(), "!com.app\n").unwrap();
+    engine.reload();
+    assert!(engine.ctx.selection.apps.read().unwrap().is_empty());
 }
 
 #[tokio::test]

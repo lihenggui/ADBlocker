@@ -18,9 +18,12 @@ package li.mercury.adblocker
 
 import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.JavaVersion
+import org.gradle.api.Project
+import org.gradle.api.tasks.testing.Test
+import org.gradle.kotlin.dsl.withType
 
 /** SDK levels and language level shared by every Android module. */
-internal fun configureKotlinAndroid(commonExtension: CommonExtension) {
+internal fun Project.configureKotlinAndroid(commonExtension: CommonExtension) {
     commonExtension.apply {
         compileSdk = 37
         // Compose 1.13 is built against the minor release 37.1 or later.
@@ -38,5 +41,21 @@ internal fun configureKotlinAndroid(commonExtension: CommonExtension) {
         // Unit tests run on the JVM: Android calls such as SystemClock and
         // Log return defaults there instead of failing.
         testOptions.unitTests.isReturnDefaultValues = true
+    }
+    configureScreenshotTests()
+}
+
+private fun Project.configureScreenshotTests() {
+    val isRoborazziTask = gradle.startParameter.taskNames.any {
+        it.contains("Roborazzi", ignoreCase = true)
+    }
+    val includeScreenshotTests = providers.gradleProperty("includeScreenshotTests").orNull == "true"
+    tasks.withType<Test>().configureEach {
+        if (isRoborazziTask) {
+            include("**/*ScreenshotTests.class", "**/*ScreenshotTests$*.class")
+            filter { isFailOnNoMatchingTests = false }
+        } else if (!includeScreenshotTests) {
+            exclude("**/*ScreenshotTests.class", "**/*ScreenshotTests$*.class")
+        }
     }
 }

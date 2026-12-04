@@ -263,6 +263,30 @@ class AppsRepositoryTest {
     }
 
     @Test
+    fun givenAMixedSystemAndUserSharedGroup_whenGrouped_thenUserMemberDoesNotLeakAsStandaloneAndGroupIsNotUserInstalled() {
+        val userMember = InstalledApp("com.example.mixed.user", "Mixed User", null, isSystem = false, isUserInstalled = true, uid = 10_104)
+        val systemMember = InstalledApp("com.example.mixed.system", "Mixed System", null, isSystem = false, isUserInstalled = false, uid = 10_104)
+        val pureUserA = InstalledApp("com.example.user.a", "User A", null, isSystem = false, isUserInstalled = true, uid = 10_103)
+        val pureUserB = InstalledApp("com.example.user.b", "User B", null, isSystem = false, isUserInstalled = true, uid = 10_103)
+        val groups = listOf(
+            SharedUidGroup("com.example.mixed", setOf(userMember.packageName, systemMember.packageName)),
+            SharedUidGroup("com.example.pure", setOf(pureUserA.packageName, pureUserB.packageName)),
+        )
+
+        val rows = withSharedGroups(
+            apps = listOf(userMember, systemMember, pureUserA, pureUserB),
+            groups = groups,
+            selected = emptyMap(),
+            requested = null,
+            profileSerial = null,
+        )
+
+        assertEquals(setOf("@com.example.mixed", "@com.example.pure"), rows.map(InstalledApp::packageName).toSet())
+        assertFalse(rows.first { it.packageName == "@com.example.mixed" }.isUserInstalled)
+        assertTrue(rows.first { it.packageName == "@com.example.pure" }.isUserInstalled)
+    }
+
+    @Test
     fun anAppIsAddedUsingTheEnginesDefault() = runTest {
         repository(abd()).setFiltered("com.example.news", true)
         assertEquals(listOf("com.example.news"), added)

@@ -103,6 +103,8 @@ class AbdProtocolTest {
         assertEquals(setOf("com.example.browser", "37:com.example.news"), selection.chosen)
         assertEquals(setOf("@com.example.suite", "com.example.shop"), selection.excluded)
         assertEquals(FilteringScope.Chosen, parseStatus(case("status.json")).filteringScope)
+        assertEquals(FilteringScope.User, parseStatus(case("status-user-scope.json")).filteringScope)
+        assertEquals(FilteringScope.User, parseAppSelections(case("app-selections-user.json")).scope)
     }
 
     @Test

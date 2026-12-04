@@ -21,13 +21,13 @@ use anyhow::{Result, bail};
 
 use super::classification::{
     COMPANION_PACKAGE, Installed, ON_EVERY_DEVICE, Resolution, ResolvedPackages, companion_listed,
-    resolved_packages,
+    resolved_packages, user_installed_identities,
 };
 use super::eligibility::{personal_eligibility, report_eligibility};
-use super::groups::retained_groups;
+use super::groups::{retained_groups, retained_groups_in_scope};
 use super::package_inventory::{SharedUsers, package_owners, shared_users};
 use super::profiles::{Profile, profile_inventory, queried_unchanged, user, user_list};
-use super::selection::{all_personal, prune_orphans_in, resolve};
+use super::selection::{all_personal, prune_orphans_in, resolve, scoped_personal};
 use super::validate::{CanonicalMode, canonicalize, validate_new_apps};
 use crate::paths::Paths;
 
@@ -801,4 +801,92 @@ fn a_profile_answer_is_kept_only_if_the_profile_is_unchanged_after_the_query() {
     );
     assert!(none.unwrap().is_empty());
     assert_eq!(reads, 1);
+}
+
+#[test]
+fn user_apps_scope_keeps_only_user_installed_apps_and_groups_and_honors_exclusions() {
+    let list = "\
+package:com.user.browser uid:10101
+package:com.system.browser uid:10102
+package:com.user.a uid:10103
+package:com.user.b uid:10103
+package:com.mixed.user uid:10104
+package:com.mixed.system uid:10104
+package:li.mercury.adblocker uid:10105
+";
+    let known_text = "\
+com.user.browser 10101
+com.system.browser 10102
+com.user.a 10103
+com.user.b 10103
+com.mixed.user 10104
+com.mixed.system 10104
+li.mercury.adblocker 10105
+";
+    let shared_xml = r#"<packages>
+        <shared-user name="com.user.group" userId="10103"/>
+        <package name="com.user.a" sharedUserId="10103"/>
+        <package name="com.user.b" sharedUserId="10103"/>
+        <shared-user name="com.mixed.group" userId="10104"/>
+        <package name="com.mixed.user" sharedUserId="10104"/>
+        <package name="com.mixed.system" sharedUserId="10104"/>
+    </packages>"#;
+    let third_party = "\
+package:com.user.browser uid:10101
+package:com.user.a uid:10103
+package:com.user.b uid:10103
+package:com.mixed.user uid:10104
+package:li.mercury.adblocker uid:10105
+";
+    let known = package_owners(known_text);
+    let shared = shared_users(shared_xml.as_bytes()).unwrap();
+    let resolved = resolved_packages(0, list, &known, Some(&shared));
+    let allowed = user_installed_identities(0, &resolved, third_party);
+
+    // Mixed system+user shared group is excluded so system traffic stays outside user scope.
+    assert_eq!(
+        allowed,
+        BTreeSet::from([
+            "@com.user.group".to_owned(),
+            "com.user.browser".to_owned(),
+            "li.mercury.adblocker".to_owned(),
+        ])
+    );
+
+    let installed = Installed {
+        selectable: BTreeMap::from([
+            ("com.user.browser".to_owned(), 10101),
+            ("com.system.browser".to_owned(), 10102),
+            ("@com.user.group".to_owned(), 10103),
+            ("@com.mixed.group".to_owned(), 10104),
+            ("li.mercury.adblocker".to_owned(), 10105),
+        ]),
+        retained: BTreeMap::new(),
+        registry_available: true,
+        own_uid: Some(10105),
+        aliases: BTreeMap::from([
+            ("com.user.a".to_owned(), 10103),
+            ("com.user.b".to_owned(), 10103),
+        ]),
+    };
+    let selected = scoped_personal(installed, &BTreeSet::from(["com.user.a"]), Some(&allowed));
+    assert_eq!(
+        selected,
+        BTreeMap::from([(10101, "com.user.browser".to_owned())])
+    );
+
+    // When a preinstalled member joins a shared UID, immediate retirement drops it in User scope.
+    let retained_all = retained_groups_in_scope(0, list, &known, &shared, None);
+    assert_eq!(
+        retained_all,
+        BTreeMap::from([
+            (10103, "@com.user.group".to_owned()),
+            (10104, "@com.mixed.group".to_owned()),
+        ])
+    );
+    let retained_user = retained_groups_in_scope(0, list, &known, &shared, Some(third_party));
+    assert_eq!(
+        retained_user,
+        BTreeMap::from([(10103, "@com.user.group".to_owned())])
+    );
 }

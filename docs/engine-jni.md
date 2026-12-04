@@ -84,7 +84,7 @@ Called from engine threads.
 | `protect(fd: Int): Boolean` | Once per upstream socket | `VpnService.protect`. |
 | `ownerUid(protocol: Int, local: ByteArray, localPort: Int, remote: ByteArray, remotePort: Int): Int` | TCP connections, UDP 443, recognized QUIC Initials on other ports, and virtual DNS queries | `ConnectivityManager.getConnectionOwnerUid`; -1 if unknown. |
 | `uidOf(packageName: String): Int` | At start and at each reload | The package must be the sole owner of the UID. Returns -1 for a missing or shared UID. |
-| `personalAppIdentities(exclusions: String): String` | All apps inventory and reload | Takes newline-separated package or group exclusions. Returns one `UID identity` per line for attributable personal app UIDs outside those exclusions and the VPN app's own UID. |
+| `personalAppIdentities(exclusions: String, userAppsOnly: Boolean): String` | Automatic personal scopes (`user`, `all`) inventory and reload | Takes newline-separated package or group exclusions and whether to include only user-installed apps. Returns one `UID identity` per line for attributable personal app UIDs matching the scope outside those exclusions and the VPN app's own UID. |
 | `userCaInstalled(): Boolean` | At start and at each reload | Whether the authority is in the user store, by fingerprint. |
 | `stopped(code: Int)` | Once, if the stack ends by itself | The app stops the `VpnService`. |
 

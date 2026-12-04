@@ -47,8 +47,10 @@ import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.ThemeMode
+import li.mercury.adblocker.core.ui.FilteringScopeChoice
 import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +86,27 @@ class ConnectedChoiceLayoutTest {
         composeRule.onNodeWithText("System").assertNoVisualOverflow()
         composeRule.onNodeWithText("Light").assertNoVisualOverflow()
         composeRule.onNodeWithText("Dark").assertNoVisualOverflow()
+    }
+
+    @Test
+    fun givenCompact360dpPhone_whenFilteringScopeChoiceRendered_thenAllThreeOptionsFitAndSwitch() {
+        composeRule.setContent {
+            ADBlockerTheme {
+                var scope by remember { mutableStateOf(FilteringScope.Chosen) }
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    FilteringScopeChoice(selected = scope, onSelect = { scope = it })
+                }
+            }
+        }
+        composeRule.onNodeWithText("Chosen apps").assertNoVisualOverflow()
+        composeRule.onNodeWithText("User apps").assertNoVisualOverflow()
+        composeRule.onNodeWithText("All apps").assertNoVisualOverflow()
+
+        composeRule.onNodeWithText("User apps").performClick()
+        composeRule.onNodeWithText("Filters personal user-installed apps, including new installs. Exclude apps from the Apps page. Work apps still use individual selection.").assertIsDisplayed()
+
+        composeRule.onNodeWithText("All apps").performClick()
+        composeRule.onNodeWithText("Filters personal apps, including new installs. Exclude apps from the Apps page. Work apps still use individual selection.").assertIsDisplayed()
     }
 
     @Test

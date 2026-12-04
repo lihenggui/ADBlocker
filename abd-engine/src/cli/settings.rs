@@ -27,7 +27,7 @@ pub(super) fn run(
 ) -> Result<()> {
     let Ctx { paths, host, .. } = *ctx;
     match args {
-        ["scope", value @ ("chosen" | "all")] => {
+        ["scope", value @ ("chosen" | "user" | "all")] => {
             Settings::set(&paths.settings(), settings::SCOPE, value)?;
             changed(host)
         }

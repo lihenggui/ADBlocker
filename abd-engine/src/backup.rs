@@ -353,10 +353,7 @@ fn format_settings_text(paths: &Paths, saved: BackupSettings) -> String {
         settings::COSMETIC,
         on_off(saved.cosmetic),
         settings::SCOPE,
-        match saved.scope {
-            Scope::Chosen => "chosen",
-            Scope::All => "all",
-        },
+        saved.scope.as_str(),
         settings::ACTIVITY_BUFFER,
         on_off(existing_activity_buffer),
     )

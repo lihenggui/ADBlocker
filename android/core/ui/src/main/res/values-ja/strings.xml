@@ -50,7 +50,9 @@
     <string name="core_ui_app_list_check_again">再確認</string>
     <string name="core_ui_filtering_scope">フィルタリングの対象</string>
     <string name="core_ui_scope_chosen">選択したアプリ</string>
+    <string name="core_ui_scope_user">ユーザーアプリ</string>
     <string name="core_ui_scope_all">すべてのアプリ</string>
+    <string name="core_ui_scope_user_text">新しくインストールしたアプリも含め、ユーザーがインストールした個人用アプリのみをフィルタリングします。「アプリ」画面でアプリを除外できます。仕事用アプリは引き続き個別に選択します。</string>
     <string name="core_ui_scope_all_text">新しくインストールしたアプリも含め、個人用アプリをフィルタリングします。「アプリ」画面でアプリを除外できます。仕事用アプリは引き続き個別に選択します。</string>
     <string name="core_ui_category_ads">広告</string>
     <string name="core_ui_category_privacy">プライバシー</string>

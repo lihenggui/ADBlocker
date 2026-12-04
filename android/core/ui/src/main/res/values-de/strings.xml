@@ -53,7 +53,9 @@
     <string name="core_ui_app_list_check_again">Erneut prüfen</string>
     <string name="core_ui_filtering_scope">App-Auswahl</string>
     <string name="core_ui_scope_chosen">Ausgewählte Apps</string>
+    <string name="core_ui_scope_user">Nutzer-Apps</string>
     <string name="core_ui_scope_all">Alle Apps</string>
+    <string name="core_ui_scope_user_text">Filtert nur selbst installierte persönliche Apps, auch neu installierte. Unter „Apps“ kannst du Apps ausschließen. Apps im Arbeitsprofil wählst du weiterhin einzeln aus.</string>
     <string name="core_ui_scope_all_text">Filtert persönliche Apps, auch neu installierte. Unter „Apps“ kannst du Apps ausschließen. Apps im Arbeitsprofil wählst du weiterhin einzeln aus.</string>
     <string name="core_ui_category_ads">Werbung</string>
     <string name="core_ui_category_privacy">Datenschutz</string>

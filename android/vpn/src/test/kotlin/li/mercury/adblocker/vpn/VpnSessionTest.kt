@@ -124,6 +124,22 @@ class VpnSessionTest {
     }
 
     @Test
+    fun givenUserAppsScope_whenRouted_thenSystemAppsStayOutsideTheTunnelAndExclusionsApply() = runTest {
+        val vpn = VpnSessionFixture(this)
+        val systemBrowser = "com.example.system.browser"
+        vpn.host.installed += mapOf(NEWS to 10_001, SHOP to 10_002, systemBrowser to 10_003, OWN to 10_000)
+        vpn.host.systemPackages += systemBrowser
+        vpn.apps.selections = AppSelections(FilteringScope.User, excluded = setOf(SHOP))
+        vpn.session.start(1)
+
+        assertEquals(listOf(setOf(NEWS)), vpn.host.built)
+
+        vpn.apps.selections = AppSelections(FilteringScope.All, excluded = setOf(SHOP))
+        changed(vpn)
+        assertEquals(listOf(setOf(NEWS), setOf(NEWS, systemBrowser)), vpn.host.built)
+    }
+
+    @Test
     fun givenAllPersonalApps_whenOnlyTheNetworkOrASettingChanges_thenThePackagesAreNotInventoriedAgain() = runTest {
         val vpn = VpnSessionFixture(this)
         vpn.host.installed += mapOf(NEWS to 10_001)

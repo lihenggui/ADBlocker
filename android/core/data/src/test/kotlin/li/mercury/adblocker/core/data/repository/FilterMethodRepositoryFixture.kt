@@ -108,7 +108,13 @@ internal class FilterMethodRepositoryFixture {
 
                 line == "app configure-exclusions" -> "".also { excluded = input.orEmpty().lineSequence().filter(String::isNotBlank).toSet() }
 
-                args[0] == "scope" -> "".also { filteringScope = if (args[1] == "all") FilteringScope.All else FilteringScope.Chosen }
+                args[0] == "scope" -> "".also {
+                    filteringScope = when (args[1]) {
+                        "all" -> FilteringScope.All
+                        "user" -> FilteringScope.User
+                        else -> FilteringScope.Chosen
+                    }
+                }
 
                 line == "app list --json" -> apps.mapNotNull { p ->
                     runCatching { AppIdentity.fromKey(p) }.getOrNull()?.let { p to it }

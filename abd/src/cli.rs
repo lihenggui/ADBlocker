@@ -41,9 +41,9 @@ usage: abd <command>, as root
   stats --json <start1> ... <start8>    seven days of counts, starts in Unix seconds
   app list [--json]                   show filtering apps and their effective levels
   app selections --json               show saved choices, exclusions and scope
-  app exclude|include <app>            change a personal exclusion in All apps
+  app exclude|include <app>            change a personal exclusion in automatic scopes
   app configure-exclusions            replace personal exclusions from standard input
-  scope chosen|all                    filter chosen apps or all eligible personal apps
+  scope chosen|user|all               filter chosen, user-installed, or all eligible personal apps
   app profiles --json                 list work profiles and eligible packages
   app eligibility --json              report personal app eligibility
   app configure                       replace the chosen apps from standard input
@@ -141,10 +141,10 @@ impl abd_engine::cli::Host for Daemon<'_> {
             .map(|state| state.profile_tls)
             .unwrap_or_default()
     }
-    fn personal_app_identities(&self, exclusions: &BTreeSet<&str>) -> Vec<String> {
+    fn personal_app_identities(&self, exclusions: &BTreeSet<&str>, user_only: bool) -> Vec<String> {
         // An empty list is all the engine's commands can be given here; say
         // that it is not what Android answered.
-        android::personal_app_identities(exclusions)
+        android::personal_app_identities(exclusions, user_only)
             .inspect_err(|error| eprintln!("apps: could not list personal apps: {error:#}"))
             .unwrap_or_default()
             .into_values()
