@@ -606,6 +606,30 @@ mod tests {
             value(app_selections(text, crate::settings::Scope::All)),
             json("app-selections.json")
         );
+        assert_eq!(
+            value(app_selections(text, crate::settings::Scope::User)),
+            json("app-selections-user.json")
+        );
+    }
+
+    #[test]
+    fn status_reports_user_scope_for_running_daemon() {
+        let (_dir, paths) = data();
+        known(&paths);
+        running_state(&paths);
+        let user_scope = crate::settings::Settings {
+            scope: crate::settings::Scope::User,
+            ..ON
+        };
+        let current = status(
+            &paths,
+            Some(4242),
+            Some("v0.2.0".to_owned()),
+            user_scope,
+            NOW,
+            sources::lists_updated(&paths),
+        );
+        assert_eq!(value(current), json("status-user-scope.json"));
     }
 
     #[test]

@@ -350,6 +350,7 @@ async fn rig(setup: Setup) -> Rig {
             url_filtering: AtomicBool::new(!setup.domain_only),
             https_inspection_available: AtomicBool::new(true),
             cosmetic: AtomicBool::new(settings.cosmetic),
+            user_apps_only: AtomicBool::new(settings.scope.user_apps_only()),
             app_policies: RwLock::default(),
             dns: RwLock::default(),
             stealth: RwLock::default(),

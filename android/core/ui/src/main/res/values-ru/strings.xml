@@ -59,7 +59,9 @@
     <string name="core_ui_app_list_check_again">Проверить снова</string>
     <string name="core_ui_filtering_scope">Область фильтрации</string>
     <string name="core_ui_scope_chosen">Выбранные приложения</string>
+    <string name="core_ui_scope_user">Пользовательские приложения</string>
     <string name="core_ui_scope_all">Все приложения</string>
+    <string name="core_ui_scope_user_text">Фильтруются только установленные пользователем личные приложения, в том числе новые. Исключить приложения можно на странице «Приложения». Рабочие приложения по-прежнему нужно выбирать по отдельности.</string>
     <string name="core_ui_scope_all_text">Фильтруются личные приложения, в том числе новые. Исключить приложения можно на странице «Приложения». Рабочие приложения по-прежнему нужно выбирать по отдельности.</string>
     <string name="core_ui_category_ads">Реклама</string>
     <string name="core_ui_category_privacy">Конфиденциальность</string>

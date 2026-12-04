@@ -17,6 +17,7 @@
 package li.mercury.adblocker.core.engine
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Process
@@ -42,7 +43,12 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
-data class PersonalAppIdentity(val key: String, val uid: Int, val members: Set<String>) {
+data class PersonalAppIdentity(
+    val key: String,
+    val uid: Int,
+    val members: Set<String>,
+    val isUserApp: Boolean = true,
+) {
     fun isExcluded(exclusions: Set<String>): Boolean = isPersonalAppExcluded(key, members, exclusions)
 }
 
@@ -59,7 +65,11 @@ fun PackageManager.personalAppIdentities(ownUid: Int): List<PersonalAppIdentity>
             if (getPackagesForUid(uid)?.toSet() != names) return@mapNotNull null
             val shared = infos.map { it.sharedUserId }.distinct().singleOrNull()
             val key = shared?.let { "@$it" } ?: names.singleOrNull() ?: return@mapNotNull null
-            PersonalAppIdentity(key, uid, names)
+            val isUserApp = infos.all { info ->
+                val flags = info.applicationInfo?.flags ?: 0
+                flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+            }
+            PersonalAppIdentity(key, uid, names, isUserApp = isUserApp)
         }
 }
 
@@ -131,10 +141,12 @@ class EngineHost @Inject internal constructor(
 
         override fun uidOf(packageName: String): Int = context.packageManager.exclusiveAppUid(packageName) ?: -1
 
-        override fun personalAppIdentities(exclusions: String): String {
+        override fun personalAppIdentities(exclusions: String, userAppsOnly: Boolean): String {
             val excluded = exclusions.lineSequence().toSet()
             val apps = personalAppSnapshot ?: context.packageManager.personalAppIdentities(context.applicationInfo.uid)
-            return apps.filterNot { it.isExcluded(excluded) }
+            return apps
+                .filter { !userAppsOnly || it.isUserApp }
+                .filterNot { it.isExcluded(excluded) }
                 .joinToString("\n") { "${it.uid} ${it.key}" }
         }
 

@@ -120,6 +120,7 @@ class OnboardingViewModelTest {
     private var configuredWork: WorkSelection? = null
     private var configuredScope: FilteringScope? = null
     private var workApp: InstalledApp? = null
+    private var extraPersonalApps = emptyList<InstalledApp>()
     private var workUnavailable = false
     private var personalUnavailable = false
     private var sharedUid = false
@@ -139,7 +140,7 @@ class OnboardingViewModelTest {
             listOf(
                 ordinaryApp.copy(unavailableReason = AppUnavailableReason.SharedUid.takeIf { sharedUid && method == FilterMethod.Root }),
                 browser,
-            ) + listOfNotNull(workApp.takeIf { method == FilterMethod.Root }),
+            ) + extraPersonalApps + listOfNotNull(workApp.takeIf { method == FilterMethod.Root }),
             workUnavailable = workUnavailable && method == FilterMethod.Root,
             personalUnavailable = personalUnavailable && method == FilterMethod.Root,
         )
@@ -428,6 +429,24 @@ class OnboardingViewModelTest {
         assertTrue(vm.uiState.value.willStartVpn)
         vm.startVpn()
         assertEquals(FilteringScope.All, configuredScope)
+        assertTrue("vpn start" in done)
+    }
+
+    @Test
+    fun givenUserAppsWithNoExplicitPicks_whenInstallingVpn_thenVpnStartsAndCountsOnlyUserApps() = runTest {
+        val vm = viewModel
+        val preinstalled = InstalledApp("com.example.preinstalled", "Preinstalled", null, isSystem = false, isUserInstalled = false)
+        extraPersonalApps = listOf(preinstalled)
+        leaveTheCheck()
+        vm.next()
+        vm.setFilteringScope(FilteringScope.User)
+
+        assertTrue(vm.uiState.value.willStartVpn)
+        // ordinaryApp and browser are user-installed; preinstalled is excluded from User scope.
+        assertEquals(2, vm.uiState.value.setupAppCount)
+
+        vm.startVpn()
+        assertEquals(FilteringScope.User, configuredScope)
         assertTrue("vpn start" in done)
     }
 

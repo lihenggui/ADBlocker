@@ -14,7 +14,7 @@
 
 //! Classifies package snapshots for selection and installed app reporting.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use abd_engine::apps::{PER_USER_RANGE, PERSONAL_APP_UIDS};
 use abd_engine::protocol::{AppEligibility, GroupInventory};
@@ -23,7 +23,7 @@ use anyhow::Result;
 use super::groups::retained_groups;
 use super::package_inventory::{PackageUids, SharedUsers, package_owners, package_uids};
 use super::package_settings::read_shared_users;
-use super::packages::{package_list, package_snapshot};
+use super::packages::{package_list, package_snapshot, query_third_party_packages};
 
 pub(super) const COMPANION_PACKAGE: &str = "li.mercury.adblocker";
 
@@ -210,36 +210,84 @@ pub(super) struct Installed {
 
 pub(super) fn installed(user: u32) -> Result<Installed> {
     let (list, known, shared) = package_snapshot(user)?;
-    let aliases: BTreeMap<_, _> = package_uids(&list, user)
+    Ok(installed_from_snapshot(user, &list, &known, shared.as_ref()).0)
+}
+
+pub(super) fn installed_with_user_apps(user: u32) -> Result<(Installed, BTreeSet<String>)> {
+    let (list, known, shared) = package_snapshot(user)?;
+    let third_party = query_third_party_packages(user)?;
+    let (installed, packages) = installed_from_snapshot(user, &list, &known, shared.as_ref());
+    let allowed = user_installed_identities(user, &packages, &third_party);
+    Ok((installed, allowed))
+}
+
+pub(super) fn user_installed_identities(
+    user: u32,
+    packages: &ResolvedPackages,
+    third_party_list: &str,
+) -> BTreeSet<String> {
+    let third_party = package_uids(third_party_list, user);
+    let mut allowed = BTreeSet::new();
+    for (package, resolution) in &packages.apps {
+        if let Some(uid) = resolution.uid()
+            && third_party.packages.get(package.as_str()) == Some(&Some(uid))
+        {
+            allowed.insert(package.clone());
+        }
+    }
+    for (name, (uid, members)) in &packages.groups {
+        // Keep system members outside the user-apps scope: a group qualifies
+        // only when every installed member is user-installed.
+        if !members.is_empty()
+            && members
+                .iter()
+                .all(|member| third_party.packages.get(member.as_str()) == Some(&Some(*uid)))
+        {
+            allowed.insert(format!("@{name}"));
+        }
+    }
+    allowed
+}
+
+fn installed_from_snapshot(
+    user: u32,
+    list: &str,
+    known: &str,
+    shared: Option<&SharedUsers>,
+) -> (Installed, ResolvedPackages) {
+    let aliases: BTreeMap<_, _> = package_uids(list, user)
         .packages
         .into_iter()
         .filter_map(|(name, uid)| Some((name.to_owned(), uid?)))
         .collect();
     let own_uid = aliases.get(COMPANION_PACKAGE).copied();
-    let known = package_owners(&known);
-    let packages = resolved_packages(user, &list, &known, shared.as_ref());
+    let known = package_owners(known);
+    let packages = resolved_packages(user, list, &known, shared);
     let mut selectable: BTreeMap<_, _> = packages
         .apps
-        .into_iter()
-        .filter_map(|(package, resolution)| Some((package, resolution.uid()?)))
+        .iter()
+        .filter_map(|(package, resolution)| Some((package.clone(), resolution.uid()?)))
         .collect();
     selectable.extend(
         packages
             .groups
-            .into_iter()
-            .map(|(name, (uid, _))| (format!("@{name}"), uid)),
+            .iter()
+            .map(|(name, (uid, _))| (format!("@{name}"), *uid)),
     );
     let retained = shared
-        .map(|shared| retained_groups(user, &list, &known, &shared))
+        .map(|shared| retained_groups(user, list, &known, shared))
         .into_iter()
         .flatten()
         .map(|(uid, group)| (group, uid))
         .collect();
-    Ok(Installed {
-        selectable,
-        retained,
-        registry_available: packages.shared_registry_available,
-        own_uid,
-        aliases,
-    })
+    (
+        Installed {
+            selectable,
+            retained,
+            registry_available: packages.shared_registry_available,
+            own_uid,
+            aliases,
+        },
+        packages,
+    )
 }

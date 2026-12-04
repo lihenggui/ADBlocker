@@ -69,9 +69,10 @@ Run from `android/`:
 
 ```sh
 ./gradlew spotlessApply                     # ktlint and license headers
-./gradlew test                              # unit and screenshot tests
+./gradlew test                              # unit tests (screenshots excluded locally)
 ./gradlew lintStructure -PlintStructureOnly  # production Kotlin limits
-./gradlew recordRoborazziDebug              # re-record screenshots after a UI change
+./gradlew verifyRoborazziDebug              # screenshot tests (CI)
+./gradlew recordRoborazziDebug              # record screenshots (CI)
 ./gradlew :app:dependencyGuard :app:licenseeAndroidRelease :app:lintRelease
 ./gradlew :app:checkReleaseBadging          # run separately from updateReleaseBadging
 ```
@@ -218,8 +219,9 @@ What the app relies on:
 - Name new tests `givenCondition_whenAction_thenResult`. Use
   `kotlinx.coroutines.test.runTest` for coroutine tests. Keep waits for
   Android services and other external callbacks on a real dispatcher.
-- Screenshot tests compare with checked-in images, so a UI change fails
-  `./gradlew test` until the images are recorded again. Sample data uses
+- Screenshot tests are excluded from local `./gradlew test` and verified in CI
+  (`verifyRoborazziDebug`). On same-repo pull requests, CI records and pushes
+  changed baselines on failure; forks fail on the check. Sample data uses
   made-up apps under `com.example.*` only (`DemoApp`, `DemoData`).
 - Use `DemoClockRule` to pin the screenshot clock. Start collecting
   subscription-driven state in tests before asserting on it.

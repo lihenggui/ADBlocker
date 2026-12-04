@@ -63,6 +63,21 @@ pub(super) fn query_packages(user: u32) -> Result<String> {
     )
 }
 
+pub(super) fn query_third_party_packages(user: u32) -> Result<String> {
+    android_output(
+        &[
+            "package",
+            "list",
+            "packages",
+            "--user",
+            &user.to_string(),
+            "-3",
+            "-U",
+        ],
+        MAX_PACKAGES,
+    )
+}
+
 pub(super) fn package_snapshot(user: u32) -> Result<(String, String, Option<SharedUsers>)> {
     let list = query_packages(user)?;
     let known = package_list()?;

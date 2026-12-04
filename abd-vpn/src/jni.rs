@@ -109,7 +109,11 @@ impl Platform for Android {
         u32::try_from(uid).ok()
     }
 
-    fn personal_app_identities(&self, exclusions: &BTreeSet<&str>) -> BTreeMap<u32, String> {
+    fn personal_app_identities(
+        &self,
+        exclusions: &BTreeSet<&str>,
+        user_only: bool,
+    ) -> BTreeMap<u32, String> {
         let text = self
             .ask(|env, callbacks| {
                 let excluded =
@@ -118,8 +122,8 @@ impl Platform for Android {
                     .call_method(
                         callbacks,
                         jni_str!("personalAppIdentities"),
-                        jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
-                        &[JValue::Object(excluded.as_ref())],
+                        jni_sig!("(Ljava/lang/String;Z)Ljava/lang/String;"),
+                        &[JValue::Object(excluded.as_ref()), JValue::Bool(user_only)],
                     )?
                     .l()?;
                 JString::cast_local(env, reply)?.try_to_string(env)
@@ -503,7 +507,7 @@ mod tests {
         assert_eq!(platform.uid_of("com.example.news"), None);
         assert!(
             platform
-                .personal_app_identities(&BTreeSet::new())
+                .personal_app_identities(&BTreeSet::new(), false)
                 .is_empty()
         );
         assert!(!platform.ca_installed());

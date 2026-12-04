@@ -213,6 +213,13 @@ class OnboardingScreenScreenshotTests {
     }
 
     @Test
+    fun givenUserApps_whenSelectedInSetup_thenExplainsUserScope() {
+        capturePhone("OnboardingScopeUser") {
+            Onboarding(OnboardingUiState(step = OnboardingStep.Apps, apps = apps, filteringScope = FilteringScope.User))
+        }
+    }
+
+    @Test
     fun givenAllApps_whenSelectedInSetup_thenExplainsPersonalScope() {
         capturePhone("OnboardingScopeAll") {
             Onboarding(OnboardingUiState(step = OnboardingStep.Apps, apps = apps, filteringScope = FilteringScope.All))

@@ -103,8 +103,11 @@ public class Engine {
 
             engine.run(handle, "scope", "all");
             check(callbacks.inventoryCalls > 0, "inventory callback exercised");
+            check(!callbacks.lastUserAppsOnly, "all scope requests all personal apps");
             state = Files.readString(Path.of(dir, "state"));
             check(state.contains("\"filtering_apps\":0"), "inventory callback failure leaves no filtered apps");
+            engine.run(handle, "scope", "user");
+            check(callbacks.lastUserAppsOnly, "user scope requests user apps only");
             engine.run(handle, "scope", "chosen");
             engine.checkDnsUpdates(handle);
             engine.checkConcurrentClose(handle, callbacks);
@@ -214,6 +217,7 @@ class Callbacks {
     int uidCalls;
     int caCalls;
     int inventoryCalls;
+    boolean lastUserAppsOnly;
     CountDownLatch entered;
     CountDownLatch release;
 
@@ -235,8 +239,9 @@ class Callbacks {
         throw new IllegalStateException("test CA failure");
     }
 
-    public String personalAppIdentities(String excluded) {
+    public String personalAppIdentities(String excluded, boolean userAppsOnly) {
         inventoryCalls++;
+        lastUserAppsOnly = userAppsOnly;
         throw new IllegalStateException("test inventory failure");
     }
 }

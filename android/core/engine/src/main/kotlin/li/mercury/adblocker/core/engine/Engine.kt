@@ -54,7 +54,7 @@ interface Callbacks {
     fun uidOf(packageName: String): Int
 
     /** Personal UID and stable app identity per line, separated by one space. */
-    fun personalAppIdentities(exclusions: String): String
+    fun personalAppIdentities(exclusions: String, userAppsOnly: Boolean): String
 
     /** Whether the authority's certificate is in the user store. */
     fun userCaInstalled(): Boolean

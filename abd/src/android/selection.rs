@@ -19,7 +19,7 @@ use abd_engine::apps::{Identity, PERSONAL_APP_UIDS, named};
 use abd_engine::files;
 use anyhow::Result;
 
-use super::classification::{Installed, installed};
+use super::classification::{Installed, installed, installed_with_user_apps};
 use super::profiles::{Profile, Roster, USERS};
 use crate::paths::Paths;
 
@@ -89,13 +89,30 @@ pub fn selected_profiles(wanted: &str) -> BTreeSet<u32> {
         .collect()
 }
 
-pub fn personal_app_identities(exclusions: &BTreeSet<&str>) -> Result<BTreeMap<u32, String>> {
-    Ok(all_personal(installed(0)?, exclusions))
+pub fn personal_app_identities(
+    exclusions: &BTreeSet<&str>,
+    user_only: bool,
+) -> Result<BTreeMap<u32, String>> {
+    if user_only {
+        let (installed, allowed) = installed_with_user_apps(0)?;
+        Ok(scoped_personal(installed, exclusions, Some(&allowed)))
+    } else {
+        Ok(scoped_personal(installed(0)?, exclusions, None))
+    }
 }
 
+#[cfg(test)]
 pub(super) fn all_personal(
     installed: Installed,
     exclusions: &BTreeSet<&str>,
+) -> BTreeMap<u32, String> {
+    scoped_personal(installed, exclusions, None)
+}
+
+pub(super) fn scoped_personal(
+    installed: Installed,
+    exclusions: &BTreeSet<&str>,
+    allowed: Option<&BTreeSet<String>>,
 ) -> BTreeMap<u32, String> {
     let excluded_uids: BTreeSet<_> = exclusions
         .iter()
@@ -110,10 +127,11 @@ pub(super) fn all_personal(
     installed
         .selectable
         .into_iter()
-        .filter(|(_, uid)| {
+        .filter(|(name, uid)| {
             PERSONAL_APP_UIDS.contains(uid)
                 && Some(*uid) != installed.own_uid
                 && !excluded_uids.contains(uid)
+                && allowed.is_none_or(|allowed| allowed.contains(name))
         })
         .map(|(name, uid)| (uid, name))
         .collect()
@@ -129,7 +147,10 @@ pub fn chosen(
         wanted,
         scope,
         |saved| resolve(saved, profiles, previous, installed),
-        |(apps, unavailable), exclusions| match personal_app_identities(exclusions) {
+        |(apps, unavailable), exclusions| match personal_app_identities(
+            exclusions,
+            scope.user_apps_only(),
+        ) {
             Ok(personal) => apps.extend(personal),
             Err(_) => *unavailable = true,
         },

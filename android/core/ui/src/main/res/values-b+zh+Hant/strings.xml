@@ -50,7 +50,9 @@
     <string name="core_ui_app_list_check_again">再次檢查</string>
     <string name="core_ui_filtering_scope">過濾範圍</string>
     <string name="core_ui_scope_chosen">選定的應用程式</string>
+    <string name="core_ui_scope_user">使用者應用程式</string>
     <string name="core_ui_scope_all">所有應用程式</string>
+    <string name="core_ui_scope_user_text">僅過濾使用者安裝的個人應用程式，包括新安裝的項目。可在「應用程式」頁面排除個別項目。工作資料夾的應用程式仍須個別選取。</string>
     <string name="core_ui_scope_all_text">過濾個人應用程式，包括新安裝的項目。可在「應用程式」頁面排除個別項目。工作資料夾的應用程式仍須個別選取。</string>
     <string name="core_ui_category_ads">廣告</string>
     <string name="core_ui_category_privacy">隱私權</string>

@@ -422,6 +422,15 @@ class OverviewViewModelTest {
     }
 
     @Test
+    fun givenUserAppsWithTheVpnAndTheAppListWithheld_whenShown_thenSaysMostAppsAreNotFilteredBeforeTheLists() = runTest {
+        root = false
+        scope = FilteringScope.User
+        listWithheld = true
+        subscriptions = listOf(list("ads"))
+        assertEquals(OverviewNotice.AppListWithheld, shown().notice)
+    }
+
+    @Test
     fun givenChosenAppsWithTheAppListWithheld_whenShown_thenNoAppListNoticeIsShown() = runTest {
         root = false
         listWithheld = true

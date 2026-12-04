@@ -53,7 +53,9 @@
     <string name="core_ui_app_list_check_again">Tekrar kontrol et</string>
     <string name="core_ui_filtering_scope">Filtreleme kapsamı</string>
     <string name="core_ui_scope_chosen">Seçilen uygulamalar</string>
+    <string name="core_ui_scope_user">Kullanıcı uygulamaları</string>
     <string name="core_ui_scope_all">Tüm uygulamalar</string>
+    <string name="core_ui_scope_user_text">Yalnızca kullanıcı tarafından yüklenen kişisel uygulamaları (yeni yüklenenler dahil) filtreler. Uygulamaları, Uygulamalar sayfasından hariç tutun. İş uygulamaları yine tek tek seçilir.</string>
     <string name="core_ui_scope_all_text">Yeni yüklenenler dahil kişisel uygulamaları filtreler. Uygulamaları, Uygulamalar sayfasından hariç tutun. İş uygulamaları yine tek tek seçilir.</string>
     <string name="core_ui_category_ads">Reklamlar</string>
     <string name="core_ui_category_privacy">Gizlilik</string>

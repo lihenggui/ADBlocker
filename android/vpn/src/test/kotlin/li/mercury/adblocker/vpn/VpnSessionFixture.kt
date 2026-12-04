@@ -63,11 +63,12 @@ internal class VpnSessionFixture(test: TestScope) {
     /** The system's side of the VPN: what was built, shown and stopped. */
     class FakeHost : VpnHost {
         val installed = mutableMapOf<String, Int>()
+        val systemPackages = mutableSetOf<String>()
         val built = mutableListOf<Set<String>>()
         override fun personalAppIdentities(): List<PersonalAppIdentity> {
             inventories++
             return installed.filter { (key, uid) -> key != OWN && uid in 10_000..19_999 }
-                .map { (key, uid) -> PersonalAppIdentity(key, uid, setOf(key)) }
+                .map { (key, uid) -> PersonalAppIdentity(key, uid, setOf(key), isUserApp = key !in systemPackages) }
         }
 
         var inventories = 0

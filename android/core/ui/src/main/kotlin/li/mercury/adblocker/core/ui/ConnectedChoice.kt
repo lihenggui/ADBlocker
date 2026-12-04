@@ -99,7 +99,7 @@ fun <T> ConnectedChoice(
             val accessibleName = optionContentDescription?.invoke(option)
             ToggleButton(
                 checked = checked,
-                onCheckedChange = { onSelect(option) },
+                onCheckedChange = { if (it) onSelect(option) },
                 enabled = enabled,
                 colors = colors,
                 contentPadding = CompactContentPadding,

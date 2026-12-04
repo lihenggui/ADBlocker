@@ -273,9 +273,11 @@ internal class VpnSession(
             end(VpnState.Failed)
             return false
         }
-        if (config.scope == FilteringScope.All) {
+        if (config.scope.isAutomatic) {
             val inventory = personalAppInventory()
-            val selected = inventory.filterNot { it.isExcluded(config.excluded) }
+            val selected = inventory
+                .filter { !config.scope.userAppsOnly || it.isUserApp }
+                .filterNot { it.isExcluded(config.excluded) }
             val wanted = selected.flatMap { app -> app.members.map { it to app.uid } }.toMap()
             return engine.withPersonalAppSnapshot(inventory) {
                 reloadIfAsked()

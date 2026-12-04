@@ -79,10 +79,23 @@ jobs:
       - name: Build the module
         run: ./scripts/build.sh --locked
 
-      # Unit tests, and the screenshots compared with the checked-in ones.
+      # Unit tests only; screenshot tests run in the dedicated step below.
       - name: Test the app
         working-directory: android
         run: ./gradlew test
+
+      # Compare screenshots with the checked-in baselines on Linux CI.
+      - name: Verify app screenshots
+        working-directory: android
+        run: ./gradlew verifyRoborazziDebug
+
+      - name: Upload screenshot diffs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-diffs
+          path: android/**/build/outputs/roborazzi/**
+          if-no-files-found: ignore
 
       # A new library, permission or license comes in with a reviewed change:
       # the baselines are app/dependencies/ and app/release-badging.txt.

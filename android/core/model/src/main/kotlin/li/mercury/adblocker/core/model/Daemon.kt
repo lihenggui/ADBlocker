@@ -55,7 +55,18 @@ data class DaemonStatus(
     val activityBuffer: Boolean = false,
 )
 
-enum class FilteringScope { Chosen, All }
+enum class FilteringScope {
+    Chosen,
+    User,
+    All,
+    ;
+
+    /** Whether personal apps are filtered automatically with exclusions. */
+    val isAutomatic: Boolean get() = this != Chosen
+
+    /** Whether automatic personal filtering covers only user-installed apps. */
+    val userAppsOnly: Boolean get() = this == User
+}
 
 data class AppSelections(
     val scope: FilteringScope = FilteringScope.Chosen,

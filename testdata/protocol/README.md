@@ -16,8 +16,11 @@ commit.
 | --- | --- | --- |
 | `overview.json` | `abd overview --json <start1> ... <start8>` | Status, seven daily counts and subscriptions from one refresh |
 | `status.json` | `abd status --json` | Running daemon, globally not paused |
+| `status-user-scope.json` | `abd status --json` | Running daemon with User apps filtering scope |
 | `status-filtering-apps.json` | `abd status --json` | The root daemon distinguishes the apps actively being filtered from the saved selection |
 | `status-stopped.json` | `abd status --json` | No daemon; what is known from the files |
+| `app-selections.json` | `abd app selections --json` | Saved choices and exclusions with All apps scope |
+| `app-selections-user.json` | `abd app selections --json` | Saved choices and exclusions with User apps scope |
 | `apps.json` | `abd app list --json` | One app filtered by host only, one paused |
 | `apps-work.json` | `abd app list --json` | Personal and work installations of the same app. Only the work installation is paused and lacks HTTPS trust |
 | `apps-unavailable.json` | `abd app list --json` | Saved shared-UID and unresolved app selections, with their modes and effective filtering off |
@@ -78,10 +81,11 @@ commit.
   network identity. A named group can be selected while Android can verify
   its identity. An absent package or an `unavailable` result means that
   its ownership could not be established.
-- `scope` (`status.json`) is `chosen` by default or `all` for eligible
-  personal app UIDs. `app selections --json` (`app-selections.json`)
-  returns the scope, explicit choices, and personal exclusions. In All apps,
-  `app list --json` returns effective personal members plus chosen work apps.
+- `scope` (`status.json`) is `chosen` by default, `user` for eligible
+  user-installed personal app UIDs, or `all` for all eligible personal app
+  UIDs. `app selections --json` (`app-selections.json`) returns the scope,
+  explicit choices, and personal exclusions. In `user` and `all`, `app list
+  --json` returns effective personal members plus chosen work apps.
 - `effective.http` and `effective.https` (`apps.json`) each carry a
   `level` (`hosts` or `full`) and a nullable `reason`. Both report
   `url_filtering_off` when URL filtering is off. With it on, HTTPS can

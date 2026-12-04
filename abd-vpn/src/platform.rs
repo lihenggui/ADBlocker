@@ -40,7 +40,11 @@ pub trait Platform: Send + Sync {
     /// The UID of a package, if it is installed.
     fn uid_of(&self, package: &str) -> Option<u32>;
     /// Confirmed personal UIDs and their current stable selection identities.
-    fn personal_app_identities(&self, _exclusions: &BTreeSet<&str>) -> BTreeMap<u32, String> {
+    fn personal_app_identities(
+        &self,
+        _exclusions: &BTreeSet<&str>,
+        _user_only: bool,
+    ) -> BTreeMap<u32, String> {
         BTreeMap::new()
     }
     /// Whether the user has the authority among the certificates the

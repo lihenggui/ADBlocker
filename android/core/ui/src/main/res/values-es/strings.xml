@@ -56,7 +56,9 @@
     <string name="core_ui_app_list_check_again">Volver a comprobar</string>
     <string name="core_ui_filtering_scope">Alcance del filtrado</string>
     <string name="core_ui_scope_chosen">Aplicaciones seleccionadas</string>
+    <string name="core_ui_scope_user">Aplicaciones de usuario</string>
     <string name="core_ui_scope_all">Todas las aplicaciones</string>
+    <string name="core_ui_scope_user_text">Filtra solo las aplicaciones personales instaladas por el usuario, incluidas las que se instalen después. Puedes excluir aplicaciones en la pantalla Aplicaciones. Las del perfil de trabajo siguen seleccionándose una a una.</string>
     <string name="core_ui_scope_all_text">Filtra las aplicaciones personales, incluidas las que se instalen después. Puedes excluir aplicaciones en la pantalla Aplicaciones. Las del perfil de trabajo siguen seleccionándose una a una.</string>
     <string name="core_ui_category_ads">Anuncios</string>
     <string name="core_ui_category_privacy">Privacidad</string>

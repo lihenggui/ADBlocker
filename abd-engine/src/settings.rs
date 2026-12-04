@@ -35,7 +35,28 @@ pub const ACTIVITY_BUFFER: &str = "activity-buffer";
 pub enum Scope {
     #[default]
     Chosen,
+    User,
     All,
+}
+
+impl Scope {
+    /// Whether personal apps are discovered automatically with exclusions.
+    pub const fn is_automatic(self) -> bool {
+        matches!(self, Self::User | Self::All)
+    }
+
+    /// Whether automatic personal scope includes only user-installed apps.
+    pub const fn user_apps_only(self) -> bool {
+        matches!(self, Self::User)
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Chosen => "chosen",
+            Self::User => "user",
+            Self::All => "all",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,6 +95,7 @@ impl Settings {
             match (f.next(), f.next()) {
                 (Some(URL_FILTERING), Some(value)) => settings.url_filtering = value == "on",
                 (Some(SCOPE), Some("all")) => settings.scope = Scope::All,
+                (Some(SCOPE), Some("user")) => settings.scope = Scope::User,
                 (Some(SCOPE), Some(_)) => settings.scope = Scope::Chosen,
                 (Some(COSMETIC), Some(value)) => settings.cosmetic = value == "on",
                 (Some(ACTIVITY_BUFFER), Some(value)) => settings.activity_buffer = value == "on",
@@ -187,9 +209,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("settings");
         assert_eq!(read(&file, OFF).scope, Scope::Chosen);
+        Settings::set(&file, SCOPE, "user").unwrap();
+        assert_eq!(read(&file, OFF).scope, Scope::User);
         Settings::set(&file, SCOPE, "all").unwrap();
         assert_eq!(read(&file, OFF).scope, Scope::All);
         Settings::set(&file, SCOPE, "chosen").unwrap();
+        assert_eq!(read(&file, OFF).scope, Scope::Chosen);
+        std::fs::write(&file, "scope unknown\n").unwrap();
         assert_eq!(read(&file, OFF).scope, Scope::Chosen);
     }
 

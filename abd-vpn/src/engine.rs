@@ -258,8 +258,9 @@ impl Engine {
     pub(crate) fn personal_app_identities(
         &self,
         exclusions: &BTreeSet<&str>,
+        user_only: bool,
     ) -> BTreeMap<u32, String> {
-        self.platform.personal_app_identities(exclusions)
+        self.platform.personal_app_identities(exclusions, user_only)
     }
 
     pub(crate) fn is_eligible_app(&self, package: &str) -> bool {
@@ -296,9 +297,10 @@ impl Engine {
         let personal;
         // Paused apps stay routed, but the filtered map excludes them.
         let selected: Vec<_> = if let Some(text) = &text
-            && settings.scope == abd_engine::settings::Scope::All
+            && settings.scope.is_automatic()
         {
-            personal = self.personal_app_identities(&apps::excluded(text));
+            personal = self
+                .personal_app_identities(&apps::excluded(text), settings.scope.user_apps_only());
             personal
                 .iter()
                 .map(|(&uid, name)| (uid, name.as_str()))
@@ -325,7 +327,7 @@ impl Engine {
             .selection
             .https_inspection_available
             .store(inspectable, Relaxed);
-        let chosen: BTreeSet<_> = if settings.scope == abd_engine::settings::Scope::All {
+        let chosen: BTreeSet<_> = if settings.scope.is_automatic() {
             selected.iter().map(|(_, package)| *package).collect()
         } else {
             named.into_iter().collect()

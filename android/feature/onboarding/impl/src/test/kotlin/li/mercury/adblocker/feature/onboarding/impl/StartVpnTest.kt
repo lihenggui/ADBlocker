@@ -88,6 +88,39 @@ class StartVpnTest {
     }
 
     @Test
+    fun givenUserAppsWithoutExplicitPicks_whenVpnInstallIsShown_thenOffersToStartFiltering() {
+        val state = OnboardingUiState(
+            method = FilterMethod.Vpn,
+            step = OnboardingStep.Install,
+            filteringScope = FilteringScope.User,
+            picks = emptySet(),
+        )
+        var starts = 0
+        compose.setContent {
+            ADBlockerTheme {
+                OnboardingScreen(
+                    state = state,
+                    onNext = {},
+                    onBack = {},
+                    onRetryChecks = {},
+                    onAcknowledge = {},
+                    onTogglePick = {},
+                    onToggleList = {},
+                    onRetryInstall = {},
+                    onFinish = {},
+                    onStartVpn = { starts++ },
+                )
+            }
+        }
+
+        val activity = compose.activity
+        val action = compose.onNode(hasText(activity.getString(R.string.feature_onboarding_step_start)) and hasClickAction())
+        action.assertIsDisplayed()
+        action.performClick()
+        compose.runOnIdle { assertEquals(1, starts) }
+    }
+
+    @Test
     fun givenBackgroundDownloadInVpnMode_whenDoneShown_thenFinishIsImmediatelyEnabled() {
         val state = OnboardingUiState(
             method = FilterMethod.Vpn,

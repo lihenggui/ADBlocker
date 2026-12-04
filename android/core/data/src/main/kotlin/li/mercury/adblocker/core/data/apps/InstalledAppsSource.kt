@@ -259,6 +259,7 @@ class InstalledAppsSource @Inject constructor(
             label = activity?.label?.toString() ?: app.loadLabel(pm).toString(),
             icon = AppIconSource(packageName, app.sourceDir.orEmpty(), work),
             isSystem = isSystem(app, activity != null),
+            isUserInstalled = isUserInstalled(app),
             work = work,
         )
     }
@@ -279,8 +280,11 @@ class InstalledAppsSource @Inject constructor(
         label = app.loadLabel(pm).toString(),
         icon = AppIconSource(info.packageName, info.lastUpdateTime.toString()),
         isSystem = isSystem(app, launchable),
+        isUserInstalled = isUserInstalled(app),
         uid = app.uid,
     )
+
+    private fun isUserInstalled(app: ApplicationInfo): Boolean = app.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
 
     /**
      * Part of the system and not opened by people: services, providers,

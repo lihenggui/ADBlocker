@@ -1,0 +1,87 @@
+# Copyright (C) 2026 Mercury Li
+# SPDX-License-Identifier: GPL-3.0-only
+
+name: Update screenshots
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: Record and push app screenshots
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      # Check out the immutable head SHA so a queued run never builds a newer commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Set up the JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # :app:stageModule only checks that a daemon binary exists in out/.
+      # Screenshot tests run on the JVM and never execute native binaries.
+      - name: Stage placeholder daemon for app resources
+        run: |
+          mkdir -p out
+          : > out/abd-arm64
+
+      - name: Verify app screenshots
+        id: screenshotsverify
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        working-directory: android
+        run: ./gradlew verifyRoborazziDebug
+
+      - name: Record app screenshots
+        id: screenshotsrecord
+        if: github.event_name == 'workflow_dispatch' || steps.screenshotsverify.outcome == 'failure'
+        working-directory: android
+        run: ./gradlew recordRoborazziDebug
+
+      - name: Push updated screenshots
+        if: steps.screenshotsrecord.outcome == 'success'
+        env:
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+        run: |
+          git add -A -- ':(glob)android/**/src/test/screenshots/**'
+          if git diff --cached --quiet; then
+            echo "No screenshot files changed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update app screenshots"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+
+      - name: Upload screenshot diffs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-diffs
+          path: android/**/build/outputs/roborazzi/**
+          if-no-files-found: ignore

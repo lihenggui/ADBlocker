@@ -329,9 +329,9 @@ internal class DefaultFilterMethodRepository(
             try {
                 for (app in transferable - preserved - current) to.addApp(app)
                 for (app in current - transferable - preserved) to.removeApp(app)
-                if (wanted.scope == FilteringScope.Chosen) to.setFilteringScope(FilteringScope.Chosen)
+                if (!wanted.scope.isAutomatic) to.setFilteringScope(wanted.scope)
                 to.configureExclusions(wanted.excluded)
-                if (wanted.scope == FilteringScope.All) to.setFilteringScope(FilteringScope.All)
+                if (wanted.scope.isAutomatic) to.setFilteringScope(wanted.scope)
                 if (!to.status().running) return@withContext false
                 userData.publishRootHandoff()
                 activated = true
@@ -406,13 +406,13 @@ internal class DefaultFilterMethodRepository(
     }
 
     private suspend fun writeVpnSelection(to: AbdClient, current: AppSelections, wanted: AppSelections) {
-        // Remove obsolete selections before adding any. An All apps scope
+        // Remove obsolete selections before adding any. An automatic scope
         // is enabled only after its exclusions are in place.
         for (app in current.chosen - wanted.chosen) to.removeApp(app)
         for (app in wanted.chosen - current.chosen) to.addApp(app)
-        if (wanted.scope != current.scope && wanted.scope == FilteringScope.Chosen) to.setFilteringScope(FilteringScope.Chosen)
+        if (wanted.scope != current.scope && !wanted.scope.isAutomatic) to.setFilteringScope(wanted.scope)
         if (wanted.excluded != current.excluded) to.configureExclusions(wanted.excluded)
-        if (wanted.scope != current.scope && wanted.scope == FilteringScope.All) to.setFilteringScope(FilteringScope.All)
+        if (wanted.scope != current.scope && wanted.scope.isAutomatic) to.setFilteringScope(wanted.scope)
     }
 
     private suspend fun scheduleUpdates() {
@@ -432,7 +432,7 @@ internal class DefaultFilterMethodRepository(
     ) {
         val personal = apps.chosen.filter { SavedAppKey(it).isTransferablePersonalPackage }
         val hasChoices: Boolean
-            get() = personal.isNotEmpty() || apps.excluded.isNotEmpty() || apps.scope == FilteringScope.All ||
+            get() = personal.isNotEmpty() || apps.excluded.isNotEmpty() || apps.scope.isAutomatic ||
                 !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || !httpsExclusions.isNullOrEmpty() ||
                 !appOverrides.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
                 (dns != null && dns != li.mercury.adblocker.core.model.DnsConfig()) ||

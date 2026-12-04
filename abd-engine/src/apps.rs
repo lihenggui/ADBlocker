@@ -41,7 +41,7 @@ pub fn named(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// Resolve saved choices in scope, adding the host's personal apps in All apps.
+/// Resolve saved choices in scope, adding the host's personal apps in automatic scopes.
 pub fn in_scope<'a, T>(
     text: &'a str,
     scope: crate::settings::Scope,
@@ -49,11 +49,11 @@ pub fn in_scope<'a, T>(
     add_personal: impl FnOnce(&mut T, &BTreeSet<&'a str>),
 ) -> T {
     let mut saved = named(text);
-    if scope == crate::settings::Scope::All {
+    if scope.is_automatic() {
         saved.retain(|name| Identity::parse(name).is_some_and(|id| id.profile_serial.is_some()));
     }
     let mut selected = resolve_saved(saved);
-    if scope == crate::settings::Scope::All {
+    if scope.is_automatic() {
         add_personal(&mut selected, &excluded(text));
     }
     selected

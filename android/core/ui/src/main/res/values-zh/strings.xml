@@ -50,7 +50,9 @@
     <string name="core_ui_app_list_check_again">重新检查</string>
     <string name="core_ui_filtering_scope">过滤范围</string>
     <string name="core_ui_scope_chosen">选定应用</string>
+    <string name="core_ui_scope_user">用户应用</string>
     <string name="core_ui_scope_all">全部应用</string>
+    <string name="core_ui_scope_user_text">仅过滤用户安装的个人应用，包括以后安装的应用。可在“应用”中排除。工作应用仍需单独选择。</string>
     <string name="core_ui_scope_all_text">过滤个人应用，包括以后安装的应用。可在“应用”中排除。工作应用仍需单独选择。</string>
     <string name="core_ui_category_ads">广告</string>
     <string name="core_ui_category_privacy">隐私</string>

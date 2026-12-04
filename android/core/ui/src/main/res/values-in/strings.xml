@@ -50,7 +50,9 @@
     <string name="core_ui_app_list_check_again">Periksa lagi</string>
     <string name="core_ui_filtering_scope">Cakupan penyaringan</string>
     <string name="core_ui_scope_chosen">Aplikasi pilihan</string>
+    <string name="core_ui_scope_user">Aplikasi pengguna</string>
     <string name="core_ui_scope_all">Semua aplikasi</string>
+    <string name="core_ui_scope_user_text">Menyaring aplikasi pribadi yang diinstal pengguna saja, termasuk yang baru diinstal. Kecualikan aplikasi dari halaman Aplikasi. Aplikasi kerja tetap dipilih satu per satu.</string>
     <string name="core_ui_scope_all_text">Menyaring aplikasi pribadi, termasuk yang baru diinstal. Kecualikan aplikasi dari halaman Aplikasi. Aplikasi kerja tetap dipilih satu per satu.</string>
     <string name="core_ui_category_ads">Iklan</string>
     <string name="core_ui_category_privacy">Privasi</string>

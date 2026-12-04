@@ -50,11 +50,12 @@ as for any TCP connection, and sends nothing on it for a request blocked
 before forwarding. A request blocked after the response headers arrive
 has already reached the server in either method.
 
-**Chosen apps** is the default. **All apps** extends filtering to
-installed personal apps with attributable app UIDs, including newly
-installed apps. ADBlocker, excluded UIDs and system UIDs are outside
-filtering. A named shared UID is one entry, so excluding it covers every
-member. Work apps still require an explicit selection.
+**Chosen apps** is the default. **User apps** covers user-installed personal
+apps and **All apps** covers all installed personal apps with attributable app
+UIDs, including new installs. ADBlocker, excluded UIDs and system UIDs stay
+outside filtering. A named shared UID is one entry, so excluding it covers
+every member; **User apps** includes a group only when all installed members
+are user-installed. Work apps still require explicit selection.
 
 The filtering method determines which apps can see or trust the local CA.
 

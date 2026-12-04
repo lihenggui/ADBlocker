@@ -399,7 +399,7 @@ class OverviewViewModel @Inject constructor(
         const val TOP_APPS = 3
 
         /** In All apps, the VPN routes the apps the system lists: where it withholds the list, most go unfiltered. */
-        fun appsUnseen(data: UserData, status: DaemonStatus, inventory: AppInventory<*>): Boolean = data.capabilities.usesVpn && status.filteringScope == FilteringScope.All && inventory.listWithheld
+        fun appsUnseen(data: UserData, status: DaemonStatus, inventory: AppInventory<*>): Boolean = data.capabilities.usesVpn && status.filteringScope.isAutomatic && inventory.listWithheld
 
         /**
          * Root setup can still hold the list choices; an update is refused

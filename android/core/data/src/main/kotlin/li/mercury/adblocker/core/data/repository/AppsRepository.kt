@@ -101,7 +101,15 @@ internal class DefaultAppsRepository @Inject constructor(
         val rootClient = abd.takeIf { settings.capabilities.managesModule }
         val personal = when {
             requested?.profileSerial != null -> AppInventory(emptyList())
-            selections.scope == FilteringScope.All -> personalScopeInventory(rootClient, selected, requested, selections.excluded)
+
+            selections.scope.isAutomatic -> personalScopeInventory(
+                rootClient,
+                selected,
+                requested,
+                selections.excluded,
+                userAppsOnly = selections.scope.userAppsOnly,
+            )
+
             else -> chosenScopeInventory(rootClient, selected, requested, settings.showSystemApps)
         }
         val work = if (rootClient != null && (requested == null || requested.profileSerial != null)) {
@@ -132,18 +140,29 @@ internal class DefaultAppsRepository @Inject constructor(
         selected: Map<String, FilteredApp>,
         requested: AppIdentity?,
         exclusions: Set<String>,
+        userAppsOnly: Boolean,
     ): AppInventory<AppEntry> {
+        val vpnIdentities = if (root == null) installed.personalIdentities().associateBy { it.key } else null
         val available = readPersonalEntries(root, selected, requested, loadApps = installed::personalScopeApps) {
-            installed.personalIdentities().filter { it.key.startsWith('@') }.map {
-                SharedUidGroup(it.key.removePrefix("@"), it.members)
+            // Group every shared UID before applying scope filters so mixed system+user
+            // groups collapse instead of leaking user-installed members as standalone rows.
+            vpnIdentities.orEmpty().values
+                .filter { it.key.startsWith('@') }
+                .map { SharedUidGroup(it.key.removePrefix("@"), it.members) }
+        }
+        val entries = available.apps
+            .map { app ->
+                val inScope = if (vpnIdentities != null) {
+                    vpnIdentities[app.appKey]?.let { !userAppsOnly || it.isUserApp } == true
+                } else {
+                    !userAppsOnly || app.isUserInstalled
+                }
+                val eligible = inScope && (app.isSharedGroup || app.uid?.let { it in PERSONAL_APP_UIDS } == true)
+                val excluded = eligible && isPersonalAppExcluded(app.appKey, app.sharedMembers.map { it.packageName }, exclusions)
+                val row = app.withSelection(selected[app.appKey])
+                AppEntry(row.app, row.filter, inAllAppsScope = eligible, excluded = excluded)
             }
-        }
-        val entries = available.apps.map { app ->
-            val eligible = app.isSharedGroup || app.uid?.let { it in PERSONAL_APP_UIDS } == true
-            val excluded = eligible && isPersonalAppExcluded(app.appKey, app.sharedMembers.map { it.packageName }, exclusions)
-            val row = app.withSelection(selected[app.appKey])
-            AppEntry(row.app, row.filter, inAllAppsScope = eligible, excluded = excluded)
-        }
+            .filter { requested != null || !userAppsOnly || it.inAllAppsScope }
         return AppInventory(entries, personalUnavailable = available.personalUnavailable)
     }
 
@@ -263,7 +282,7 @@ internal class DefaultAppsRepository @Inject constructor(
 
     override suspend fun setFiltered(packageName: String, filtered: Boolean) = changes.changing {
         val identity = AppIdentity.fromKey(packageName)
-        if (identity.profileSerial == null && abd.appSelections().scope == FilteringScope.All) {
+        if (identity.profileSerial == null && abd.appSelections().scope.isAutomatic) {
             abd.setAppExcluded(packageName, !filtered)
         } else if (filtered) {
             if (identity.isSharedGroup && !userData.userData.first().capabilities.managesModule) {
@@ -341,6 +360,7 @@ internal fun withSharedGroups(
             label = representative?.label ?: target.removePrefix("@"),
             icon = representative?.icon,
             isSystem = visible.all(InstalledApp::isSystem),
+            isUserInstalled = members.isNotEmpty() && visible.size == members.size && visible.all(InstalledApp::isUserInstalled),
             work = representative?.work,
             unavailableReason = filter?.unavailableReason ?: AppUnavailableReason.Unavailable.takeIf { group == null },
             sharedProfileSerial = profileSerial,
