@@ -51,14 +51,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
-import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ProxyPasswordUpdate
-import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.model.UpdateInterval
 import li.mercury.adblocker.core.ui.AppSnackbarHost
@@ -72,25 +69,24 @@ private const val SOURCE_URL = "https://github.com/lihenggui/ADBlocker"
 
 private const val SECURITY_URL = "$SOURCE_URL/blob/main/SECURITY.md#hiding-page-elements"
 
-/** Privacy and userscript actions handled by the settings screen. */
-internal class PrivacyActions(
-    val onSaveStealth: (StealthConfig) -> Unit = {},
-    val onImportUserscript: () -> Unit = {},
-    val onToggleUserscript: (id: String, enabled: Boolean) -> Unit = { _, _ -> },
-    val onRemoveUserscript: (id: String) -> Unit = {},
-    val onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit = { _, _ -> },
-)
-
-private enum class SettingsSheet { Pinned, Dns, Proxy, Stealth, Userscripts }
+private enum class SettingsSheet { Pinned, Proxy }
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onOpenHttps: () -> Unit,
+    onOpenDns: () -> Unit,
+    onOpenStealth: () -> Unit,
+    onOpenUserscripts: () -> Unit,
+    viewModel: SettingsViewModel,
+    modifier: Modifier = Modifier,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     MessageEffect(viewModel.pendingMessages, viewModel::onMessageShown)
+    MessageEffect(viewModel.sharedMessages, viewModel::onSharedMessageShown)
     val logs = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::exportLogs) }
     val backupExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::exportBackup) }
     val backupImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importBackup) }
-    val scriptImport = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importUserscript) }
     SettingsScreen(
         state = state,
         onBack = onBack,
@@ -105,14 +101,10 @@ fun SettingsScreen(onBack: () -> Unit, onOpenHttps: () -> Unit, viewModel: Setti
         onExportLogs = { logs.launch("adblocker-log.txt") },
         onExportBackup = { backupExport.launch("adblocker-backup.json") },
         onImportBackup = { backupImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
-        onSaveDnsConfig = viewModel::saveDnsConfig,
-        privacyActions = PrivacyActions(
-            onSaveStealth = viewModel::saveStealthConfig,
-            onImportUserscript = { scriptImport.launch(arrayOf("application/javascript", "text/javascript", "text/plain", "*/*")) },
-            onToggleUserscript = viewModel::setUserscriptEnabled,
-            onRemoveUserscript = viewModel::removeUserscript,
-            onSaveProxy = viewModel::saveProxyConfig,
-        ),
+        onOpenDns = onOpenDns,
+        onOpenStealth = onOpenStealth,
+        onOpenUserscripts = onOpenUserscripts,
+        onSaveProxy = viewModel::saveProxyConfig,
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
         onForgetPin = viewModel::forgetPinned,
@@ -151,8 +143,10 @@ internal fun SettingsScreen(
     modifier: Modifier = Modifier,
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
-    onSaveDnsConfig: (DnsConfig) -> Unit = {},
-    privacyActions: PrivacyActions = PrivacyActions(),
+    onOpenDns: () -> Unit = {},
+    onOpenStealth: () -> Unit = {},
+    onOpenUserscripts: () -> Unit = {},
+    onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit = { _, _ -> },
     onFilteringScope: (FilteringScope) -> Unit = {},
     onCosmetic: (Boolean) -> Unit = {},
     onForgetPin: (packageName: String, host: String?) -> Unit = { _, _ -> },
@@ -184,15 +178,11 @@ internal fun SettingsScreen(
             AppearanceRows(data.themeMode, data.useDynamicColor, onThemeMode, onDynamicColor)
             UpdateRows(data.updateInterval, data.updateOnWifiOnly, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly)
             AppListSettingsRows(service, data.showSystemApps, onFilteringScope, onShowSystemApps)
-            val readContext = if (usesVpn) {
-                SettingReadContext()
-            } else {
-                SettingReadContext(service.module, service.stagedInManager, state.update == ModuleUpdate.Updating)
-            }
+            val readContext = state.settingReadContext()
             DnsSettingsSection(
                 config = service.dnsConfig,
                 busy = service.busy,
-                onOpen = { activeSheet = SettingsSheet.Dns },
+                onOpen = onOpenDns,
                 proxyConfig = service.proxyConfig.takeIf { usesVpn },
                 onOpenProxy = { activeSheet = SettingsSheet.Proxy },
                 readContext = readContext,
@@ -201,8 +191,8 @@ internal fun SettingsScreen(
                 stealth = service.stealthConfig,
                 userscripts = service.userscripts,
                 busy = service.busy,
-                onOpenStealth = { activeSheet = SettingsSheet.Stealth },
-                onOpenUserscripts = { activeSheet = SettingsSheet.Userscripts },
+                onOpenStealth = onOpenStealth,
+                onOpenUserscripts = onOpenUserscripts,
                 readContext = readContext,
             )
             if (!usesVpn) {
@@ -213,7 +203,7 @@ internal fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
         }
     }
-    SettingsModalSheet(activeSheet, state, onForgetPin, onForgetAllPins, onSaveDnsConfig, privacyActions) { activeSheet = null }
+    SettingsModalSheet(activeSheet, state, onForgetPin, onForgetAllPins, onSaveProxy) { activeSheet = null }
 }
 
 @Composable
@@ -222,8 +212,7 @@ private fun SettingsModalSheet(
     state: SettingsUiState,
     onForgetPin: (packageName: String, host: String?) -> Unit,
     onForgetAllPins: () -> Unit,
-    onSaveDnsConfig: (DnsConfig) -> Unit,
-    privacyActions: PrivacyActions,
+    onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val service = state.service
@@ -232,27 +221,8 @@ private fun SettingsModalSheet(
             PinnedSheet(pinned, service.pinnedLabels, onForget = onForgetPin, onForgetAll = onForgetAllPins, onDismiss = onDismiss)
         }
 
-        SettingsSheet.Dns -> service.dnsConfig.valueOrNull?.let { dns ->
-            DnsSheet(dns, !state.userData.capabilities.usesVpn, onSaveDnsConfig, onDismiss)
-        }
-
         SettingsSheet.Proxy -> service.proxyConfig.valueOrNull?.let { proxy ->
-            ProxySheet(proxy, privacyActions.onSaveProxy, onDismiss)
-        }
-
-        SettingsSheet.Stealth -> service.stealthConfig.valueOrNull?.let { stealth ->
-            StealthSheet(stealth, privacyActions.onSaveStealth, onDismiss)
-        }
-
-        SettingsSheet.Userscripts -> service.userscripts.valueOrNull?.let { scripts ->
-            UserscriptsSheet(
-                scripts = scripts,
-                busy = service.busy,
-                onImport = privacyActions.onImportUserscript,
-                onToggle = privacyActions.onToggleUserscript,
-                onRemove = privacyActions.onRemoveUserscript,
-                onDismiss = onDismiss,
-            )
+            ProxySheet(proxy, onSaveProxy, onDismiss)
         }
 
         null -> Unit

@@ -66,7 +66,7 @@ import li.mercury.adblocker.core.ui.segmentedColors
 import li.mercury.adblocker.core.ui.R as CoreUiR
 
 /** Root-module state used to explain why a daemon-backed setting could not be read. */
-internal data class SettingReadContext(
+data class SettingReadContext(
     val module: ModuleState? = null,
     val stagedInManager: Boolean = false,
     val updating: Boolean = false,

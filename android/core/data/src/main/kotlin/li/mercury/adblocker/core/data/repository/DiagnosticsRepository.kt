@@ -50,6 +50,9 @@ interface DiagnosticsRepository {
 
     /** Imports a local `.user.js` userscript from the document the user chose. */
     suspend fun importUserscript(source: Uri): UserscriptSummary = UserscriptSummary(id = "script", name = "script")
+
+    /** Reads [source] and installs it only if [shouldCommit] still holds after reading. */
+    suspend fun importUserscriptIf(source: Uri, shouldCommit: suspend () -> Boolean): UserscriptSummary? = if (shouldCommit()) importUserscript(source) else null
 }
 
 enum class LogExportResult { Complete, DaemonIncomplete }
@@ -79,14 +82,19 @@ internal class RootDiagnosticsRepository @Inject constructor(
         return changes.changing { abd.importBackup(text) }
     }
 
-    override suspend fun importUserscript(source: Uri): UserscriptSummary {
+    override suspend fun importUserscript(source: Uri): UserscriptSummary = importUserscriptIf(source) { true }
+        ?: throw IOException("import cancelled")
+
+    override suspend fun importUserscriptIf(source: Uri, shouldCommit: suspend () -> Boolean): UserscriptSummary? {
         val (name, body) = withContext(ioDispatcher) {
             val display = queryDisplayName(context, source) ?: "script.user.js"
             val input = context.contentResolver.openInputStream(source) ?: throw IOException("cannot read the file")
             val text = input.use { readLimited(it, MAX_USERSCRIPT_BYTES) }.decodeToString()
             display to text
         }
-        return changes.changing { abd.importUserscript(name, body) }
+        val imported = abd.importUserscriptIf(name, body, shouldCommit)
+        if (imported != null) changes.notifyChanged()
+        return imported
     }
 }
 

@@ -138,13 +138,17 @@ class SettingsViewModel @Inject constructor(
     private val https: HttpsRepository,
     private val vpn: VpnController,
     private val scheduler: ListUpdateScheduler,
+    private val mutations: AdvancedSettingsMutations,
     @Dispatcher(IO) private val io: CoroutineDispatcher,
     changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
     val pendingMessages = messages.pending
+    val sharedMessages = mutations.pendingMessages
 
     fun onMessageShown(id: Long) = messages.onMessageShown(id)
+
+    fun onSharedMessageShown(id: Long) = mutations.onMessageShown(id)
     private val service = MutableStateFlow(ServiceInfo())
 
     // Read with the first load: asking the package manager does not belong in construction.
@@ -177,9 +181,6 @@ class SettingsViewModel @Inject constructor(
         val vpnAvailable = installation.module == ModuleState.NotInstalled && suspendRunCatching { vpn.engineAvailable() }.getOrDefault(false)
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
-        val dns = readSection { daemon.dnsConfig() }
-        val stealth = readSection { daemon.stealthConfig() }
-        val userscripts = readSection { daemon.userscripts() }
         service.update {
             installation.applyTo(it).copy(
                 status = statusAfterRead(it.status, status, revision),
@@ -187,11 +188,15 @@ class SettingsViewModel @Inject constructor(
                 vpnAvailable = vpnAvailable,
                 pinned = pinned,
                 pinnedLabels = labels,
-                dnsConfig = dns,
-                stealthConfig = stealth,
-                userscripts = userscripts,
             )
         }
+        val dns = readSection { daemon.dnsConfig() }
+        dns.valueOrNull?.let { mutations.rememberDns(FilterMethod.Root, it) }
+        service.update { it.copy(dnsConfig = dns) }
+        val stealth = readSection { daemon.stealthConfig() }
+        service.update { it.copy(stealthConfig = stealth) }
+        val userscripts = readSection { daemon.userscripts() }
+        service.update { it.copy(userscripts = userscripts) }
     }
 
     /** Root mode's state, whose installation is in use, and whether a module waits in a root manager. */
@@ -224,10 +229,6 @@ class SettingsViewModel @Inject constructor(
         val status = readSection { daemon.status() }
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
-        val dns = readSection { daemon.dnsConfig() }
-        val proxy = readSection { daemon.proxyConfig() }
-        val stealth = readSection { daemon.stealthConfig() }
-        val userscripts = readSection { daemon.userscripts() }
         val installed = withContext(io) { https.certificateInstalled() }
         val notifications = platform.notificationsAllowed()
         // An installation left by a cancelled switch is removed from here.
@@ -237,16 +238,21 @@ class SettingsViewModel @Inject constructor(
             (installation?.applyTo(it) ?: it.copy(module = null, installedByApp = null, stagedInManager = false)).copy(
                 status = statusAfterRead(it.status, status, revision),
                 rootManager = rootManager,
-                dnsConfig = dns,
-                proxyConfig = proxy,
-                stealthConfig = stealth,
-                userscripts = userscripts,
                 pinned = pinned,
                 certificateInstalled = installed,
                 notificationsAllowed = notifications,
                 pinnedLabels = labels,
             )
         }
+        val dns = readSection { daemon.dnsConfig() }
+        dns.valueOrNull?.let { mutations.rememberDns(FilterMethod.Vpn, it) }
+        service.update { it.copy(dnsConfig = dns) }
+        val proxy = readSection { daemon.proxyConfig() }
+        service.update { it.copy(proxyConfig = proxy) }
+        val stealth = readSection { daemon.stealthConfig() }
+        service.update { it.copy(stealthConfig = stealth) }
+        val userscripts = readSection { daemon.userscripts() }
+        service.update { it.copy(userscripts = userscripts) }
     }
 
     private fun statusAfterRead(before: ReadState<DaemonStatus>, read: ReadState<DaemonStatus>, revision: Long): ReadState<DaemonStatus> = if (changingHttps.isNotEmpty() || httpsRevision != revision) before else read
@@ -288,7 +294,7 @@ class SettingsViewModel @Inject constructor(
      * settings. The VPN filters until it has.
      */
     fun switchToRoot() {
-        if (service.value.busy) return
+        if (service.value.busy || mutations.userscriptImporting.value) return
         viewModelScope.launch {
             service.update { it.copy(busy = true, switchingToRoot = true) }
             try {
@@ -309,16 +315,19 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** With root mode not set up: filtering moves to the VPN, which the overview then connects. */
-    fun switchToVpn() = busy {
-        when (val result = methods.switchTo(FilterMethod.Vpn)) {
-            FilterMethodSwitch.Complete -> messages.show(UiMessage(R.string.feature_settings_switched_to_vpn))
+    fun switchToVpn() {
+        if (mutations.userscriptImporting.value) return
+        busy {
+            when (val result = methods.switchTo(FilterMethod.Vpn)) {
+                FilterMethodSwitch.Complete -> messages.show(UiMessage(R.string.feature_settings_switched_to_vpn))
 
-            is FilterMethodSwitch.VpnTransferIncomplete -> {
-                val texts = vpnTransferMessages(result.failed)
-                messages.show(UiMessage(texts.first(), additionalText = texts.drop(1)))
+                is FilterMethodSwitch.VpnTransferIncomplete -> {
+                    val texts = vpnTransferMessages(result.failed)
+                    messages.show(UiMessage(texts.first(), additionalText = texts.drop(1)))
+                }
+
+                FilterMethodSwitch.RootPending -> Unit
             }
-
-            FilterMethodSwitch.RootPending -> Unit
         }
     }
 
@@ -489,36 +498,10 @@ class SettingsViewModel @Inject constructor(
         messages.show(UiMessage(R.string.feature_settings_backup_exported))
     }
 
-    fun saveDnsConfig(config: DnsConfig) = busy {
-        daemon.setDnsConfig(config)
-        service.update { it.copy(dnsConfig = ReadState.Available(config)) }
-        messages.show(UiMessage(R.string.feature_settings_dns_saved))
-    }
-
     fun saveProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate) = busy {
         daemon.setProxyConfig(config, password)
         service.update { it.copy(proxyConfig = ReadState.Available(config)) }
         messages.show(UiMessage(R.string.feature_settings_proxy_saved))
-    }
-
-    fun saveStealthConfig(config: StealthConfig) = busy {
-        daemon.setStealthConfig(config)
-        service.update { it.copy(stealthConfig = ReadState.Available(config)) }
-        messages.show(UiMessage(R.string.feature_settings_stealth_saved))
-    }
-
-    fun importUserscript(uri: Uri) = busy {
-        diagnostics.importUserscript(uri)
-        messages.show(UiMessage(R.string.feature_settings_userscripts_imported))
-    }
-
-    fun setUserscriptEnabled(id: String, enabled: Boolean) = busy {
-        daemon.setUserscriptEnabled(id, enabled)
-    }
-
-    fun removeUserscript(id: String) = busy {
-        daemon.removeUserscript(id)
-        messages.show(UiMessage(R.string.feature_settings_userscripts_removed))
     }
 
     fun importBackup(uri: Uri) = busy {
