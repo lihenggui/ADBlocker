@@ -22,3 +22,15 @@ import kotlinx.serialization.Serializable
 /** Appearance, updates, the filtering service, data and about. Opened from the top app bar. */
 @Serializable
 data object SettingsNavKey : NavKey
+
+/** Upstream encrypted DNS, CNAME uncloaking and advanced DNS blocking options. */
+@Serializable
+data object DnsSettingsNavKey : NavKey
+
+/** Opt-in HTTP tracking protection switches grouped by compatibility impact. */
+@Serializable
+data object StealthSettingsNavKey : NavKey
+
+/** Local .user.js userscripts injected into matching HTTPS pages. */
+@Serializable
+data object UserscriptsSettingsNavKey : NavKey

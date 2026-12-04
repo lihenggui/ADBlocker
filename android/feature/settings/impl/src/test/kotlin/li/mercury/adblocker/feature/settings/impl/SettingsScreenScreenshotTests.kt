@@ -30,6 +30,7 @@ import androidx.compose.ui.test.performScrollTo
 import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.DnsConfig
+import li.mercury.adblocker.core.model.DnsMode
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
@@ -37,6 +38,7 @@ import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.UserData
+import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.VpnState
 import li.mercury.adblocker.core.model.VpnStatus
 import li.mercury.adblocker.core.model.VpnTransferPart
@@ -409,6 +411,123 @@ class SettingsScreenScreenshotTests {
     fun givenRootModeLeftInstalledWhileTheVpnIsInUse_whenShown_thenOffersToRemoveIt() {
         val left = vpnSetUp.copy(service = vpnSetUp.service.copy(module = ModuleState.Ready, installedByApp = true))
         capturePhone("SettingsVpnRootModeLeft") { Settings(left) }
+    }
+
+    @Test
+    fun givenEncryptedDns_whenDnsSettingsOpened_thenMatchesGolden() {
+        val dns = DnsConfig(mode = DnsMode.Doh, server = "https://cloudflare-dns.com/dns-query", bootstrap = listOf("1.1.1.1", "1.0.0.1"))
+        capturePhone("SettingsDns") {
+            DnsSettingsScreen(
+                config = ReadState.Available(dns),
+                draft = DnsDraft.from(dns),
+                isRootMode = true,
+                saving = false,
+                onEditDraft = {},
+                onSave = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenEncryptedDns_whenDnsSettingsOpenedInChinese_thenMatchesGolden() {
+        val dns = DnsConfig(mode = DnsMode.Doh, server = "https://cloudflare-dns.com/dns-query", bootstrap = listOf("1.1.1.1", "1.0.0.1"))
+        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsDns") {
+            DnsSettingsScreen(
+                config = ReadState.Available(dns),
+                draft = DnsDraft.from(dns),
+                isRootMode = true,
+                saving = false,
+                onEditDraft = {},
+                onSave = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun givenRecommendedStealth_whenStealthSettingsOpened_thenMatchesGolden() {
+        capturePhone("SettingsStealth") {
+            StealthSettingsScreen(
+                config = ReadState.Available(RECOMMENDED_STEALTH),
+                urlFiltering = true,
+                needsVpnCertificate = false,
+                enablingPrerequisite = false,
+                onUpdate = { _, _ -> },
+                onEnableUrlFiltering = {},
+                onOpenHttps = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenRecommendedStealth_whenStealthSettingsOpenedInChinese_thenMatchesGolden() {
+        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsStealth") {
+            StealthSettingsScreen(
+                config = ReadState.Available(RECOMMENDED_STEALTH),
+                urlFiltering = true,
+                needsVpnCertificate = false,
+                enablingPrerequisite = false,
+                onUpdate = { _, _ -> },
+                onEnableUrlFiltering = {},
+                onOpenHttps = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    fun givenUserscriptsWithCosmeticOff_whenUserscriptsSettingsOpened_thenShowsNoticeAndMatchesGolden() {
+        val scripts = listOf(
+            UserscriptSummary(id = "a", name = "Reader Mode", version = "1.4", enabled = true, runAt = "document-end", matchCount = 2),
+            UserscriptSummary(id = "b", name = "Dark Enhance", version = "2.0", enabled = false, runAt = "document-start", matchCount = 5),
+        )
+        capturePhone("SettingsUserscripts") {
+            UserscriptsSettingsScreen(
+                scripts = ReadState.Available(scripts),
+                urlFiltering = true,
+                cosmetic = false,
+                needsVpnCertificate = false,
+                importing = false,
+                enablingPrerequisites = false,
+                removingIds = emptySet(),
+                onImport = {},
+                onToggle = { _, _ -> },
+                onRemove = {},
+                onEnablePrerequisites = {},
+                onOpenHttps = {},
+                onBack = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenUserscriptsWithCosmeticOff_whenUserscriptsSettingsOpenedInChinese_thenMatchesGolden() {
+        val scripts = listOf(
+            UserscriptSummary(id = "a", name = "Reader Mode", version = "1.4", enabled = true, runAt = "document-end", matchCount = 2),
+            UserscriptSummary(id = "b", name = "Dark Enhance", version = "2.0", enabled = false, runAt = "document-start", matchCount = 5),
+        )
+        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsUserscripts") {
+            UserscriptsSettingsScreen(
+                scripts = ReadState.Available(scripts),
+                urlFiltering = true,
+                cosmetic = false,
+                needsVpnCertificate = false,
+                importing = false,
+                enablingPrerequisites = false,
+                removingIds = emptySet(),
+                onImport = {},
+                onToggle = { _, _ -> },
+                onRemove = {},
+                onEnablePrerequisites = {},
+                onOpenHttps = {},
+                onBack = {},
+            )
+        }
     }
 
     @Composable

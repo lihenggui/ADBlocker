@@ -187,6 +187,12 @@ interface AbdClient {
 
     suspend fun importUserscript(name: String, content: String): UserscriptSummary = UserscriptSummary(id = name, name = name)
 
+    suspend fun importUserscriptIf(
+        name: String,
+        content: String,
+        shouldCommit: suspend () -> Boolean,
+    ): UserscriptSummary? = if (shouldCommit()) importUserscript(name, content) else null
+
     suspend fun setUserscriptEnabled(id: String, enabled: Boolean) {}
 
     suspend fun removeUserscript(id: String) {}
@@ -417,6 +423,15 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun userscripts(): List<UserscriptSummary> = parseUserscripts(abd("userscripts", "--json", label = "userscripts"))
 
     override suspend fun importUserscript(name: String, content: String): UserscriptSummary = writes.mutex.withLock {
+        parseUserscript(abd("userscript", "import", name, "--json", label = "userscript import", input = content))
+    }
+
+    override suspend fun importUserscriptIf(
+        name: String,
+        content: String,
+        shouldCommit: suspend () -> Boolean,
+    ): UserscriptSummary? = writes.mutex.withLock {
+        if (!shouldCommit()) return null
         parseUserscript(abd("userscript", "import", name, "--json", label = "userscript import", input = content))
     }
 

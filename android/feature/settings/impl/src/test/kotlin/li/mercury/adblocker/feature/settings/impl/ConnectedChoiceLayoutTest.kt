@@ -19,6 +19,12 @@ package li.mercury.adblocker.feature.settings.impl
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -33,6 +39,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -40,7 +47,9 @@ import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.ThemeMode
+import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,51 +115,65 @@ class ConnectedChoiceLayoutTest {
     }
 
     @Test
-    fun givenCompact360dpPhone_whenDnsSheetRendered_thenLabelsFitAndExposeAccessibleNames() {
+    fun givenCompact360dpPhone_whenDnsSettingsScreenRendered_thenLabelsFitAndExposeAccessibleNames() {
+        val initial = DnsConfig(mode = DnsMode.System, blockResponse = DnsBlockMode.Nxdomain)
         composeRule.setContent {
             ADBlockerTheme {
-                DnsSheet(
-                    current = DnsConfig(mode = DnsMode.System, blockResponse = DnsBlockMode.Nxdomain),
-                    isRootMode = true,
-                    onSave = {},
-                    onDismiss = {},
-                )
+                CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
+                    var draft by remember { mutableStateOf(DnsDraft.from(initial)) }
+                    DnsSettingsScreen(
+                        config = ReadState.Available(initial),
+                        draft = draft,
+                        isRootMode = true,
+                        saving = false,
+                        onEditDraft = { draft = it(draft) },
+                        onSave = {},
+                        onBack = {},
+                    )
+                }
             }
         }
         composeRule.onNodeWithText("System DNS").assertNoVisualOverflow()
         composeRule.onNodeWithText("DoT", useUnmergedTree = true).assertNoVisualOverflow()
         composeRule.onNodeWithText("DoH", useUnmergedTree = true).assertNoVisualOverflow()
-        composeRule.onNodeWithText("0.0.0.0").assertNoVisualOverflow()
-        composeRule.onNodeWithText("NXDOMAIN").assertNoVisualOverflow()
-        composeRule.onNodeWithText("REFUSED").assertNoVisualOverflow()
+        composeRule.onNodeWithText("0.0.0.0").performScrollTo().assertNoVisualOverflow()
+        composeRule.onNodeWithText("NXDOMAIN").performScrollTo().assertNoVisualOverflow()
+        composeRule.onNodeWithText("REFUSED").performScrollTo().assertNoVisualOverflow()
 
-        composeRule.onNodeWithContentDescription("DNS-over-TLS").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("DNS-over-TLS").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("DNS-over-TLS").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithText("DoT", useUnmergedTree = true).assertNoVisualOverflow()
+        composeRule.onNodeWithText("Encrypts DNS over TLS (port 853) with lower overhead").assertIsDisplayed()
 
-        composeRule.onNodeWithContentDescription("DNS-over-HTTPS").assertIsDisplayed().performClick()
-        composeRule.onNodeWithText("DNS-over-HTTPS").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("DNS-over-HTTPS").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithText("DoH", useUnmergedTree = true).assertNoVisualOverflow()
+        composeRule.onNodeWithText("Encrypts DNS over HTTPS; works reliably on public Wi-Fi").assertIsDisplayed()
     }
 
     @Test
     @Config(qualifiers = "w360dp-h800dp-xhdpi", fontScale = 1.5f)
-    fun givenCompact360dpPhoneLargeFont_whenDnsSheetRendered_thenLabelsFitWithoutOverflow() {
+    fun givenCompact360dpPhoneLargeFont_whenDnsSettingsScreenRendered_thenLabelsFitWithoutOverflow() {
+        val initial = DnsConfig(mode = DnsMode.System, blockResponse = DnsBlockMode.Nxdomain)
         composeRule.setContent {
             ADBlockerTheme {
-                DnsSheet(
-                    current = DnsConfig(mode = DnsMode.System, blockResponse = DnsBlockMode.Nxdomain),
-                    isRootMode = true,
-                    onSave = {},
-                    onDismiss = {},
-                )
+                CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
+                    var draft by remember { mutableStateOf(DnsDraft.from(initial)) }
+                    DnsSettingsScreen(
+                        config = ReadState.Available(initial),
+                        draft = draft,
+                        isRootMode = true,
+                        saving = false,
+                        onEditDraft = { draft = it(draft) },
+                        onSave = {},
+                        onBack = {},
+                    )
+                }
             }
         }
         val systemLayout = composeRule.onNodeWithText("System DNS").assertNoVisualOverflow()
-        assertTrue("Modal sheet should render at >= 1.5x font scale", systemLayout.layoutInput.density.fontScale >= 1.5f)
+        assertTrue("DNS screen should render at >= 1.5x font scale", systemLayout.layoutInput.density.fontScale >= 1.5f)
         composeRule.onNodeWithText("DoT", useUnmergedTree = true).assertNoVisualOverflow()
         composeRule.onNodeWithText("DoH", useUnmergedTree = true).assertNoVisualOverflow()
-        composeRule.onNodeWithText("NXDOMAIN").assertNoVisualOverflow()
+        composeRule.onNodeWithText("NXDOMAIN").performScrollTo().assertNoVisualOverflow()
     }
 
     private fun radioButtonWithText(text: String) = composeRule.onNode(

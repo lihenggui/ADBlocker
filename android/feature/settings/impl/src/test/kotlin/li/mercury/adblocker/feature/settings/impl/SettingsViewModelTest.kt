@@ -19,7 +19,9 @@ package li.mercury.adblocker.feature.settings.impl
 import android.content.Intent
 import android.net.Uri
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -259,6 +261,12 @@ class SettingsViewModelTest {
                     listRequestFailure?.let { throw it }
                 }
             },
+            mutations = AdvancedSettingsMutations(
+                daemon = daemon,
+                diagnostics = object : DiagnosticsRepository by unexpected() {},
+                userData = userData,
+                appScope = CoroutineScope(SupervisorJob() + main.testDispatcher),
+            ),
             io = main.testDispatcher,
             changes = changes,
         )
