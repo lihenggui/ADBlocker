@@ -1,0 +1,1 @@
+Adds a User apps filtering scope for user-installed personal apps, makes filtering scope switching smooth without flashing disabled, moves DNS, stealth, and userscript settings into dedicated sub-screens, and updates the bundled Public Suffix List.

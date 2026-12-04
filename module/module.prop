@@ -1,6 +1,6 @@
 id=adblocker
 name=ADBlocker
-version=v0.1.17
-versionCode=18
+version=v0.1.18
+versionCode=19
 author=Mercury Li
 description=Filters Android app traffic with browser ad-blocking lists (EasyList, uBlock Origin, AdGuard), including HTTPS.
