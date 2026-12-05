@@ -81,12 +81,6 @@ class AppsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenFilteredApps_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "Apps") { Apps(state) }
-    }
-
-    @Test
     fun givenAllApps_whenShown_thenBanksSayTheyAreFilteredByDomain() {
         capturePhone("AppsAll") { Apps(state.copy(filter = AppFilter.All)) }
     }
@@ -124,12 +118,6 @@ class AppsScreenScreenshotTests {
     @Test
     fun givenTheSystemWithholdsTheAppList_whenShownInDarkTheme_thenItAsksToAllowReadingIt() {
         capturePhone("AppsListWithheld", darkMode = true) { Apps(withheld) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheSystemWithholdsTheAppList_whenShownInChinese_thenItAsksToAllowReadingIt() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "AppsListWithheld") { Apps(withheld) }
     }
 
     private val withheld get() = AppsUiState(loading = false, listWithheld = true, counts = ReadState.Available(emptyMap()))

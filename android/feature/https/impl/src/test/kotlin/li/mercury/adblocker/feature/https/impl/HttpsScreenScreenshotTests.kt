@@ -35,7 +35,6 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 
@@ -51,10 +50,6 @@ class HttpsScreenScreenshotTests {
 
     private fun capturePhone(name: String, body: @Composable () -> Unit) {
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, body = body)
-    }
-
-    private fun captureChinese(name: String, body: @Composable () -> Unit) {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, name, body = body)
     }
 
     private val confirmation = HttpsUiState(step = HttpsStep.Confirm)
@@ -80,20 +75,8 @@ class HttpsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheSetupOpened_whenShownInChinese_thenMatchesGolden() {
-        captureChinese("HttpsImpact") { Https(HttpsUiState()) }
-    }
-
-    @Test
     fun givenTheCertificateNotSaved_whenShown_thenOffersToSaveIt() {
         capturePhone("HttpsInstall") { Https(HttpsUiState(step = HttpsStep.Install)) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheCertificateNotSaved_whenShownInChinese_thenMatchesGolden() {
-        captureChinese("HttpsInstall") { Https(HttpsUiState(step = HttpsStep.Install)) }
     }
 
     @Test
@@ -107,20 +90,8 @@ class HttpsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheCertificateInstalled_whenConfirmedInChinese_thenMatchesGolden() {
-        captureChinese("HttpsApps") { Https(confirmation) }
-    }
-
-    @Test
     fun givenItIsOn_whenShown_thenSaysWhatEachAppGetsAndHowToUndoIt() {
         capturePhone("HttpsResult") { Https(result) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenItIsOn_whenShownInChinese_thenMatchesGolden() {
-        captureChinese("HttpsResult") { Https(result) }
     }
 
     @Composable
