@@ -550,7 +550,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun showWriteFailure(e: Throwable) {
-        messages.show(UiMessage(if (e is AbdException.TimedOut) R.string.feature_settings_service_timeout else R.string.feature_settings_failed))
+        val info = service.value
+        val context = SettingReadContext(
+            module = info.module,
+            stagedInManager = info.stagedInManager,
+            updating = updater.state.value == ModuleUpdate.Updating,
+        )
+        messages.show(UiMessage(writeFailureMessage(e, context)))
     }
 
     private companion object {

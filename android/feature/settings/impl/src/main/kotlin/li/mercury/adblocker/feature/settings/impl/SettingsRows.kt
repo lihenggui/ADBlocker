@@ -43,6 +43,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LoadFailure
@@ -106,6 +107,21 @@ internal fun settingUnavailableSummary(
         else -> R.string.feature_settings_setting_unavailable
     },
 )
+
+internal fun writeFailureMessage(error: Throwable, context: SettingReadContext = SettingReadContext()): Int = when (error) {
+    is AbdException.TimedOut -> R.string.feature_settings_service_timeout
+
+    is AbdException.NoRoot -> R.string.feature_settings_root_missing
+
+    is AbdException.ModuleOutdated -> when {
+        context.updating -> R.string.feature_settings_root_updating
+        context.stagedInManager -> R.string.feature_settings_root_restart_to_update
+        context.module == ModuleState.NeedsRestart -> R.string.feature_settings_root_marked_removal
+        else -> R.string.feature_settings_url_filtering_unknown
+    }
+
+    else -> R.string.feature_settings_failed
+}
 
 @Composable
 internal fun PinnedHostsRow(index: Int, count: Int, pins: ReadState<List<PinnedHost>>, onShowPins: () -> Unit) {

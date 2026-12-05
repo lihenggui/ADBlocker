@@ -119,6 +119,7 @@ fi
 # uninstall.sh, so service.sh stops the previous daemon itself.
 MODULE_HOT_INSTALL_REQUEST=true
 MODULE_HOT_RUN_SCRIPT=service.sh
+export MODULE_HOT_INSTALL_REQUEST MODULE_HOT_RUN_SCRIPT
 
 # direct.sh has yet to move the module to where it stays.
 if [ "$DIRECT_INSTALL" != true ]; then

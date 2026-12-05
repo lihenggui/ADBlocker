@@ -31,7 +31,17 @@ mkdir -p "$DATA" && chmod 700 "$DATA" || exit 1
 
 log() {
     message="--- $(date '+%F %T') $*"
-    printf '%s\n' "$message" >>"$LOG" || printf '%s\n' "$message" >&2 || :
+    if ! printf '%s\n' "$message" >>"$LOG" 2>/dev/null; then
+        # Detached background children close stderr; keep fallback diagnostics in logcat and kmsg.
+        sent=0
+        if [ -x /system/bin/log ]; then
+            /system/bin/log -t adblocker -p e "$message" 2>/dev/null && sent=1 || :
+        fi
+        if [ -w /dev/kmsg ]; then
+            printf 'adblocker: %s\n' "$message" >/dev/kmsg 2>/dev/null && sent=1 || :
+        fi
+        [ "$sent" -eq 1 ] || printf '%s\n' "$message" >&2 || :
+    fi
 }
 
 # Flashed in a root manager over the module the app had installed: this one
@@ -111,7 +121,7 @@ if [ "$(getprop sys.boot_completed)" != 1 ]; then
             log "could not clear the pending boot marker after boot"
             exit 1
         fi
-    ) &
+    ) </dev/null >/dev/null 2>&1 &
 fi
 
 # Start a new log once the old one passes 1 MiB. Checked at each start only.
@@ -132,7 +142,7 @@ if ! rm -f "$BOOT_GUARD"; then
 fi
 
 start_supervisor() {
-    sh "$MODDIR/supervise.sh" 3>&- &
+    sh "$MODDIR/supervise.sh" </dev/null >/dev/null 2>&1 3>&- &
     printf '%s\n' "$!" >&3
 }
 
