@@ -222,8 +222,10 @@ What the app relies on:
   Android services and other external callbacks on a real dispatcher.
 - Screenshot tests are excluded from local `./gradlew test` and verified in CI
   (`verifyRoborazziDebug`). On same-repo pull requests, CI records and pushes
-  changed baselines on failure; forks fail on the check. Sample data uses
-  made-up apps under `com.example.*` only (`DemoApp`, `DemoData`).
+  changed baselines on failure; forks fail on the check. Keep screenshot tests
+  in English only, except for the localized shots referenced in README
+  (`Overview`, `AppsAll`, `Filters`, `Activity`). Sample data uses made-up
+  apps under `com.example.*` only (`DemoApp`, `DemoData`).
 - Use `DemoClockRule` to pin the screenshot clock. Start collecting
   subscription-driven state in tests before asserting on it.
 

@@ -92,12 +92,6 @@ class OnboardingScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenWelcome_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "Onboarding") { Onboarding(OnboardingUiState()) }
-    }
-
-    @Test
     fun givenChecksPassed_whenShown_thenListsThem() {
         capturePhone("OnboardingCheck") { Onboarding(OnboardingUiState(step = OnboardingStep.Check, checks = passed)) }
     }
@@ -109,12 +103,9 @@ class OnboardingScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenKernelFeaturesMissing_whenCheckedInChinese_thenOffersTheVpn() {
+    fun givenKernelFeaturesMissing_whenChecked_thenOffersTheVpn() {
         val checks = passed + (DeviceCheckKind.Kernel to DeviceCheck(DeviceCheckKind.Kernel, passed = false, detail = "6.6.30-android15"))
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingCheckKernelUnsupported") {
-            Onboarding(OnboardingUiState(step = OnboardingStep.Check, checks = checks))
-        }
+        capturePhone("OnboardingCheckKernelUnsupported") { Onboarding(OnboardingUiState(step = OnboardingStep.Check, checks = checks)) }
     }
 
     @Test
@@ -127,14 +118,6 @@ class OnboardingScreenScreenshotTests {
     @Test
     fun givenNoRoot_whenChecked_thenOffersTheVpnAndToCheckAgain() {
         capturePhone("OnboardingCheckNoRoot") { Onboarding(OnboardingUiState(step = OnboardingStep.Check, checks = noRoot)) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenNoRoot_whenCheckedInChinese_thenOffersTheVpn() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingCheckNoRoot") {
-            Onboarding(OnboardingUiState(step = OnboardingStep.Check, checks = noRoot))
-        }
     }
 
     @Test
@@ -154,20 +137,8 @@ class OnboardingScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpn_whenItsStepIsShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingVpn") { Onboarding(vpn(OnboardingStep.About)) }
-    }
-
-    @Test
     fun givenTheVpn_whenStarting_thenListsTheGrantsTheSystemAsksFor() {
         capturePhone("OnboardingVpnStart") { Onboarding(vpn(OnboardingStep.Install)) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpn_whenStartingInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingVpnStart") { Onboarding(vpn(OnboardingStep.Install)) }
     }
 
     @Test
@@ -185,12 +156,6 @@ class OnboardingScreenScreenshotTests {
     @Test
     fun givenTheVpnRuns_whenShown_thenSaysWhatWasDone() {
         capturePhone("OnboardingVpnDone") { Onboarding(vpnDone()) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpnRuns_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingVpnDone") { Onboarding(vpnDone()) }
     }
 
     @Test
@@ -241,12 +206,6 @@ class OnboardingScreenScreenshotTests {
         capturePhone("OnboardingAppsWithheld", darkMode = true) { Onboarding(appsWithheld) }
     }
 
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheSystemWithholdsTheAppList_whenShownInChinese_thenItAsksToAllowReadingIt() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingAppsWithheld") { Onboarding(appsWithheld) }
-    }
-
     private val appsWithheld get() = vpn(OnboardingStep.Apps).copy(picks = emptySet(), appListWithheld = true)
 
     @Test
@@ -256,23 +215,11 @@ class OnboardingScreenScreenshotTests {
         composeTestRule.onNodeWithText("Continue").assertIsEnabled()
     }
 
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAllAppsWithTheVpnAndTheAppListWithheld_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingScopeAllWithheld") { Onboarding(allAppsWithheld) }
-    }
-
     private val allAppsWithheld get() = appsWithheld.copy(apps = emptyList(), filteringScope = FilteringScope.All)
 
     @Test
     fun givenNoAppsToFilter_whenTheAppsStepIsShown_thenItSaysSo() {
         capturePhone("OnboardingAppsNone") { Onboarding(vpn(OnboardingStep.Apps).copy(picks = emptySet())) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenNoAppsToFilter_whenShownInChinese_thenItSaysSo() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingAppsNone") { Onboarding(vpn(OnboardingStep.Apps).copy(picks = emptySet())) }
     }
 
     @Test
@@ -288,9 +235,8 @@ class OnboardingScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenSettingUpRootMode_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OnboardingInstalling") {
+    fun givenSettingUpRootMode_whenShown_thenShowsFirstStageProgress() {
+        capturePhone("OnboardingInstallingModule") {
             Onboarding(OnboardingUiState(step = OnboardingStep.Install, install = InstallState.Running(InstallStage.Module, 0.1f)))
         }
     }
