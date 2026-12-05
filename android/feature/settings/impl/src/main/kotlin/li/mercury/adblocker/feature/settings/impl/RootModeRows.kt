@@ -17,6 +17,8 @@
 package li.mercury.adblocker.feature.settings.impl
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -64,6 +66,64 @@ internal class RootRow(
 )
 
 /**
+ * Urgent root-module notice shown near the top of Settings so the user sees
+ * a pending restart or module update before trying controls that need the new daemon.
+ */
+@Composable
+internal fun RootModuleNotice(state: SettingsUiState, actions: RootActions) {
+    val row = rootModuleNoticeRow(state, actions) ?: return
+    Spacer(Modifier.height(8.dp))
+    SegmentedGroup(1) { RootRowItem(row, 0, 1) }
+}
+
+@Composable
+private fun restartNoticeRow(service: ServiceInfo): RootRow? {
+    val manager = service.rootManager
+    val inManager = if (manager != null) stringResource(R.string.feature_settings_root_flashed_in, manager) else stringResource(R.string.feature_settings_root_flashed)
+    return when {
+        // A module in use that the root manager changes at the restart: nothing here can, and the app does not restart the phone.
+        service.module == ModuleState.NeedsRestart -> RootRow(
+            inManager,
+            stringResource(if (service.stagedInManager) R.string.feature_settings_root_restart_to_update else R.string.feature_settings_root_marked_removal),
+            AdbIcons.Info,
+        )
+
+        // The manager has copied the new module's files (or staged an update) and direct.sh will not overwrite it before reboot.
+        (service.installedByApp == false || service.module == ModuleState.Mismatched) && service.stagedInManager -> RootRow(
+            inManager,
+            stringResource(R.string.feature_settings_root_restart_to_update),
+            AdbIcons.Info,
+        )
+
+        else -> null
+    }
+}
+
+@Composable
+private fun rootModuleNoticeRow(state: SettingsUiState, actions: RootActions): RootRow? {
+    val service = state.service
+    if (!service.hasService()) return null
+    // Give a confirmed root-manager restart/staging state precedence over offering an in-app reinstall.
+    restartNoticeRow(service)?.let { return it }
+    val update = state.update
+    if (update == ModuleUpdate.Updating || service.module == ModuleState.Mismatched) {
+        return RootRow(
+            stringResource(R.string.feature_settings_module_reinstall),
+            stringResource(
+                when (update) {
+                    ModuleUpdate.Updating -> R.string.feature_settings_root_updating
+                    is ModuleUpdate.Failed -> R.string.feature_settings_root_update_failed
+                    ModuleUpdate.Idle -> R.string.feature_settings_root_update_text
+                },
+            ),
+            AdbIcons.Download,
+            actions.onUpdate.takeUnless { service.busy || update == ModuleUpdate.Updating },
+        )
+    }
+    return null
+}
+
+/**
  * Under root: the filtering service and its restart, setting root mode up
  * or bringing it up to date when it is not ready, where it is installed and
  * how it is removed, and the hosts apps would not accept the certificate for.
@@ -79,7 +139,7 @@ internal fun ColumnScope.ModuleService(state: SettingsUiState, actions: RootActi
         statusRow(service),
         serviceActionRow(state, actions),
         setupRow(state, actions),
-        installationRow(service) { removing = true },
+        installationRow(service, onRemove = { removing = true }, includeRestartNotice = false),
     )
     val count = rows.size + 1
     SegmentedGroup(count) { index ->
@@ -155,7 +215,6 @@ private fun serviceActionRow(state: SettingsUiState, actions: RootActions): Root
 @Composable
 private fun setupRow(state: SettingsUiState, actions: RootActions): RootRow? {
     val service = state.service
-    val update = state.update
     return when {
         !service.hasService() -> RootRow(
             stringResource(R.string.feature_settings_module_install),
@@ -168,19 +227,6 @@ private fun setupRow(state: SettingsUiState, actions: RootActions): RootRow? {
             ),
             AdbIcons.Download,
             actions.onSetUp.takeUnless { service.busy },
-        )
-
-        update == ModuleUpdate.Updating || service.module == ModuleState.Mismatched -> RootRow(
-            stringResource(R.string.feature_settings_module_reinstall),
-            stringResource(
-                when (update) {
-                    ModuleUpdate.Updating -> R.string.feature_settings_root_updating
-                    is ModuleUpdate.Failed -> R.string.feature_settings_root_update_failed
-                    ModuleUpdate.Idle -> R.string.feature_settings_root_update_text
-                },
-            ),
-            AdbIcons.Download,
-            actions.onUpdate.takeUnless { service.busy || update == ModuleUpdate.Updating },
         )
 
         service.module == ModuleState.NoRoot -> RootRow(
@@ -207,11 +253,16 @@ private fun setupRow(state: SettingsUiState, actions: RootActions): RootRow? {
  * there. A module that waits for a restart replaces the app's then.
  */
 @Composable
-internal fun installationRow(service: ServiceInfo, onRemove: () -> Unit): RootRow? {
+internal fun installationRow(
+    service: ServiceInfo,
+    onRemove: () -> Unit,
+    includeRestartNotice: Boolean = true,
+): RootRow? {
     val manager = service.rootManager
     val inManager = if (manager != null) stringResource(R.string.feature_settings_root_flashed_in, manager) else stringResource(R.string.feature_settings_root_flashed)
     // Without the manager's name the headline stays short, and the line under it says where to go.
     val removeThere = stringResource(if (manager != null) R.string.feature_settings_root_flashed_text else R.string.feature_settings_root_flashed_manager_text)
+    val restartRow = restartNoticeRow(service)
     return when {
         service.removal == RootTask.Running -> RootRow(
             stringResource(R.string.feature_settings_root_remove),
@@ -226,19 +277,7 @@ internal fun installationRow(service: ServiceInfo, onRemove: () -> Unit): RootRo
             onRemove.takeUnless { service.busy },
         )
 
-        // A module in use that the root manager changes at the restart: nothing here can, and the app does not restart the phone.
-        service.module == ModuleState.NeedsRestart -> RootRow(
-            inManager,
-            stringResource(if (service.stagedInManager) R.string.feature_settings_root_restart_to_update else R.string.feature_settings_root_marked_removal),
-            AdbIcons.Info,
-        )
-
-        // The manager has copied the new module's files but runs the old daemon until the restart.
-        service.installedByApp == false && service.stagedInManager -> RootRow(
-            inManager,
-            stringResource(R.string.feature_settings_root_restart_to_update),
-            AdbIcons.Info,
-        )
+        restartRow != null -> restartRow.takeIf { includeRestartNotice }
 
         service.stagedInManager -> RootRow(inManager, stringResource(R.string.feature_settings_root_flashed_pending_text), AdbIcons.Info)
 

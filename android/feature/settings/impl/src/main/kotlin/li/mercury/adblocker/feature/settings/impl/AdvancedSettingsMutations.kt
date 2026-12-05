@@ -317,6 +317,6 @@ class AdvancedSettingsMutations @Inject constructor(
     }
 
     private fun showWriteFailure(e: Throwable) {
-        messages.show(UiMessage(if (e is AbdException.TimedOut) R.string.feature_settings_service_timeout else R.string.feature_settings_failed))
+        messages.show(UiMessage(writeFailureMessage(e)))
     }
 }

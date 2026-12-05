@@ -172,8 +172,11 @@ internal fun SettingsScreen(
             val usesVpn = data.capabilities.usesVpn
             if (usesVpn) {
                 VpnSettings(state, vpnActions, rootActions.onRemove, onUrlFiltering, onCosmetic, openCosmeticSecurity) { activeSheet = SettingsSheet.Pinned }
-            } else if (service.module == ModuleState.NotInstalled && service.vpnAvailable) {
-                RootMethodRows(service.busy, rootActions.onSwitchToVpn)
+            } else {
+                RootModuleNotice(state, rootActions)
+                if (service.module == ModuleState.NotInstalled && service.vpnAvailable) {
+                    RootMethodRows(service.busy, rootActions.onSwitchToVpn)
+                }
             }
             AppearanceRows(data.themeMode, data.useDynamicColor, onThemeMode, onDynamicColor)
             UpdateRows(data.updateInterval, data.updateOnWifiOnly, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly)
