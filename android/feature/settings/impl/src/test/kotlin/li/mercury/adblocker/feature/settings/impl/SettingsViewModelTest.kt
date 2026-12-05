@@ -891,4 +891,33 @@ class SettingsViewModelTest {
         assertEquals(FilteringScope.Chosen, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
         assertEquals(R.string.feature_settings_failed, takeMessageText())
     }
+
+    @Test
+    fun givenAModuleWaitingForRestart_whenFilteringScopeIsRejectedAsOutdated_thenItTellsTheUserToRestart() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        heldByManager = true
+        staged = true
+        showSettings()
+        scopeFailure = AbdException.ModuleOutdated()
+
+        viewModel.setFilteringScope(FilteringScope.User)
+        runCurrent()
+
+        assertEquals(FilteringScope.Chosen, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
+        assertEquals(R.string.feature_settings_root_restart_to_update, takeMessageText())
+    }
+
+    @Test
+    fun givenAnOutdatedModule_whenFilteringScopeIsRejectedAsOutdated_thenItTellsTheUserToUpdateTheModule() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        moduleOutdated = true
+        showSettings()
+        scopeFailure = AbdException.ModuleOutdated()
+
+        viewModel.setFilteringScope(FilteringScope.User)
+        runCurrent()
+
+        assertEquals(FilteringScope.Chosen, viewModel.uiState.value.service.status.valueOrNull?.filteringScope)
+        assertEquals(R.string.feature_settings_url_filtering_unknown, takeMessageText())
+    }
 }

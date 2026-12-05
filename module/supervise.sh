@@ -40,7 +40,18 @@ HEALTHY_UPTIME=600
 
 log() {
     message="--- $(date '+%F %T') $*"
-    printf '%s\n' "$message" >>"$LOG" || printf '%s\n' "$message" >&2 || :
+    if ! printf '%s\n' "$message" >>"$LOG" 2>/dev/null; then
+        # Fallback sinks independent of service.sh's detached stdio pipes.
+        # Toybox log can exit 0 when logd is unavailable, so also write kmsg when writable.
+        sent=0
+        if [ -x /system/bin/log ]; then
+            /system/bin/log -t adblocker -p e "$message" 2>/dev/null && sent=1 || :
+        fi
+        if [ -w /dev/kmsg ]; then
+            printf 'adblocker: %s\n' "$message" >/dev/kmsg 2>/dev/null && sent=1 || :
+        fi
+        [ "$sent" -eq 1 ] || printf '%s\n' "$message" >&2 || :
+    fi
 }
 
 # Seconds since boot. Unlike the wall clock, this does not jump when the
