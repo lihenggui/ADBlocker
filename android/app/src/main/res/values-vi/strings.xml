@@ -26,4 +26,31 @@
     <string name="tile_filtering">Bật</string>
     <string name="tile_paused">Đã tạm dừng</string>
     <string name="tile_stopped">Không chạy</string>
+    <string name="widget_label">Chặn quảng cáo</string>
+    <string name="widget_description">Xem trạng thái lọc và số lần chặn hôm nay, tạm dừng hoặc lọc tiếp, cập nhật danh sách và mở Hoạt động.</string>
+    <string name="widget_status_filtering">Đang lọc</string>
+    <string name="widget_status_starting">Đang khởi động…</string>
+    <string name="widget_status_no_apps">Chưa chọn ứng dụng</string>
+    <string name="widget_status_failed">Không thể khởi động</string>
+    <string name="widget_blocked_today_label">Chặn hôm nay</string>
+    <string name="widget_blocked_today_inline">Chặn %1$s hôm nay</string>
+    <string name="widget_preview_blocked_sample">Chặn 1.248 hôm nay</string>
+    <string name="widget_paused_until">Đến %1$s</string>
+    <string name="widget_tap_to_resume">Chạm để lọc tiếp</string>
+    <string name="widget_tap_to_start">Chạm để bắt đầu</string>
+    <string name="widget_open_app">Mở ứng dụng</string>
+    <string name="widget_finish_setup">Chạm để hoàn tất</string>
+    <string name="widget_scope_all">Tất cả ứng dụng</string>
+    <string name="widget_scope_user">Ứng dụng người dùng</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="other">%1$d ứng dụng</item>
+    </plurals>
+    <string name="widget_action_pause">Tạm dừng</string>
+    <string name="widget_action_resume">Lọc tiếp</string>
+    <string name="widget_action_start">Bắt đầu</string>
+    <string name="widget_action_open">Mở</string>
+    <string name="widget_action_update">Cập nhật danh sách</string>
+    <string name="widget_updating">Đang cập nhật…</string>
+    <string name="widget_update_failed">Cập nhật thất bại</string>
+    <string name="widget_updated_at">Cập nhật %1$s</string>
 </resources>

@@ -15,7 +15,8 @@ archive, where root managers look for them.
 - `app/`: the application, the navigation bar or rail and the list-detail
   layout (`ui/ADBlockerApp.kt`), its pane and navigation composables
   (`ui/ShellNavigation.kt`), the launcher and splash icons, the Quick
-  Settings tile (`tile/`), and the receiver of the boot broadcast (`boot/`).
+  Settings tile (`tile/`), the responsive Glance home screen widget (`widget/`),
+  and the receiver of the boot broadcast (`boot/`).
 - `benchmarks/`: the startup Baseline Profile and cold-start Macrobenchmarks.
   Generate the release profile with `./gradlew :app:generateReleaseBaselineProfile`
   on an API 33+ test device. Run `./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest`

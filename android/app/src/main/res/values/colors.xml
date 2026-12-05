@@ -17,4 +17,59 @@
     <!-- The surface colors of the theme in core:designsystem. -->
     <color name="splash_background">#F5FBF5</color>
     <color name="splash_icon_background">#0B3D55</color>
+    <color name="widget_preview_container">#A8F2C4</color>
+    <color name="widget_preview_on_container">#005232</color>
+    <color name="widget_preview_on_container_muted">#C2005232</color>
+    <color name="widget_preview_primary">#1F6B45</color>
+    <color name="widget_preview_on_primary">#FFFFFF</color>
+    <color name="widget_preview_tonal">#FFFFFF</color>
+    <color name="widget_preview_on_tonal">#171D1A</color>
+    <color name="widget_surface_container">#E9F0E9</color>
+    <color name="widget_surface_container_high">#E4EAE4</color>
+    <color name="widget_on_surface_variant">#404943</color>
+    <color name="widget_error_container">#FFDAD6</color>
+    <color name="widget_on_error_container">#93000A</color>
+    <color name="widget_disabled_primary">#8C1F6B45</color>
+    <color name="widget_disabled_on_primary">#8CFFFFFF</color>
+    <color name="widget_disabled_on_tonal">#8C171D1A</color>
+    <color name="widget_disabled_on_surface_variant">#8C404943</color>
+    <!-- Brand-only system-following tokens (never overridden by v31 dynamic wallpaper colors). -->
+    <color name="widget_brand_container">#A8F2C4</color>
+    <color name="widget_brand_on_container">#005232</color>
+    <color name="widget_brand_on_container_muted">#C2005232</color>
+    <color name="widget_brand_primary">#1F6B45</color>
+    <color name="widget_brand_on_primary">#FFFFFF</color>
+    <color name="widget_brand_tonal">#FFFFFF</color>
+    <color name="widget_brand_on_tonal">#171D1A</color>
+    <color name="widget_brand_surface_container">#E9F0E9</color>
+    <color name="widget_brand_surface_container_high">#E4EAE4</color>
+    <color name="widget_brand_on_surface_variant">#404943</color>
+    <color name="widget_brand_disabled_on_tonal">#8C171D1A</color>
+    <color name="widget_brand_disabled_on_surface_variant">#8C404943</color>
+    <!-- Explicit Light + Dynamic tokens (brand fallback on API 29-30, dynamic wallpaper light tones on API 31+). -->
+    <color name="widget_light_dyn_container">#A8F2C4</color>
+    <color name="widget_light_dyn_on_container">#005232</color>
+    <color name="widget_light_dyn_on_container_muted">#C2005232</color>
+    <color name="widget_light_dyn_primary">#1F6B45</color>
+    <color name="widget_light_dyn_on_primary">#FFFFFF</color>
+    <color name="widget_light_dyn_tonal">#FFFFFF</color>
+    <color name="widget_light_dyn_on_tonal">#171D1A</color>
+    <color name="widget_light_dyn_surface_container">#E9F0E9</color>
+    <color name="widget_light_dyn_surface_container_high">#E4EAE4</color>
+    <color name="widget_light_dyn_on_surface_variant">#404943</color>
+    <color name="widget_light_dyn_disabled_on_tonal">#8C171D1A</color>
+    <color name="widget_light_dyn_disabled_on_surface_variant">#8C404943</color>
+    <!-- Explicit Dark + Dynamic tokens (brand fallback on API 29-30, dynamic wallpaper dark tones on API 31+). -->
+    <color name="widget_dark_dyn_container">#005232</color>
+    <color name="widget_dark_dyn_on_container">#A8F2C4</color>
+    <color name="widget_dark_dyn_on_container_muted">#C2A8F2C4</color>
+    <color name="widget_dark_dyn_primary">#8DD5A9</color>
+    <color name="widget_dark_dyn_on_primary">#00391F</color>
+    <color name="widget_dark_dyn_tonal">#0A0F0C</color>
+    <color name="widget_dark_dyn_on_tonal">#DEE4DE</color>
+    <color name="widget_dark_dyn_surface_container">#1B211D</color>
+    <color name="widget_dark_dyn_surface_container_high">#252B28</color>
+    <color name="widget_dark_dyn_on_surface_variant">#C0C9C1</color>
+    <color name="widget_dark_dyn_disabled_on_tonal">#8CDEE4DE</color>
+    <color name="widget_dark_dyn_disabled_on_surface_variant">#8CC0C9C1</color>
 </resources>

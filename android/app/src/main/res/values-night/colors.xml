@@ -15,4 +15,32 @@
 -->
 <resources>
     <color name="splash_background">#0F1511</color>
+    <color name="widget_preview_container">#005232</color>
+    <color name="widget_preview_on_container">#A8F2C4</color>
+    <color name="widget_preview_on_container_muted">#C2A8F2C4</color>
+    <color name="widget_preview_primary">#8DD5A9</color>
+    <color name="widget_preview_on_primary">#00391F</color>
+    <color name="widget_preview_tonal">#0A0F0C</color>
+    <color name="widget_preview_on_tonal">#DEE4DE</color>
+    <color name="widget_surface_container">#1B211D</color>
+    <color name="widget_surface_container_high">#252B28</color>
+    <color name="widget_on_surface_variant">#C0C9C1</color>
+    <color name="widget_error_container">#93000A</color>
+    <color name="widget_on_error_container">#FFDAD6</color>
+    <color name="widget_disabled_primary">#8C8DD5A9</color>
+    <color name="widget_disabled_on_primary">#8C00391F</color>
+    <color name="widget_disabled_on_tonal">#8CDEE4DE</color>
+    <color name="widget_disabled_on_surface_variant">#8CC0C9C1</color>
+    <color name="widget_brand_container">#005232</color>
+    <color name="widget_brand_on_container">#A8F2C4</color>
+    <color name="widget_brand_on_container_muted">#C2A8F2C4</color>
+    <color name="widget_brand_primary">#8DD5A9</color>
+    <color name="widget_brand_on_primary">#00391F</color>
+    <color name="widget_brand_tonal">#0A0F0C</color>
+    <color name="widget_brand_on_tonal">#DEE4DE</color>
+    <color name="widget_brand_surface_container">#1B211D</color>
+    <color name="widget_brand_surface_container_high">#252B28</color>
+    <color name="widget_brand_on_surface_variant">#C0C9C1</color>
+    <color name="widget_brand_disabled_on_tonal">#8CDEE4DE</color>
+    <color name="widget_brand_disabled_on_surface_variant">#8CC0C9C1</color>
 </resources>

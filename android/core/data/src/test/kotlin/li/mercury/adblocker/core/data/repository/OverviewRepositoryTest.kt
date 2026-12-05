@@ -16,11 +16,14 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.fixedAbdClient
 import li.mercury.adblocker.core.data.transport.AbdTransport
 import li.mercury.adblocker.core.model.BlockedCount
+import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.testing.unexpected
 import org.junit.Test
 import java.io.File
@@ -46,7 +49,16 @@ class OverviewRepositoryTest {
                 return cases.resolve("overview.json").readText()
             }
         }
-        val repository = AbdOverviewRepository(transport.fixedAbdClient(), Provider { clock }, StandardTestDispatcher(testScheduler))
+        val userData = object : UserDataRepository by unexpected() {
+            override val userData = MutableStateFlow(UserData(onboardingDone = true, filterMethod = FilterMethod.Root))
+        }
+        val repository = AbdOverviewRepository(
+            abd = transport.fixedAbdClient(),
+            transportOf = { transport },
+            userData = userData,
+            clock = Provider { clock },
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+        )
 
         val snapshot = repository.snapshot()
         val cutoffs = (3..8).map { "2026-03-0${it}T08:00:00Z" } + listOf("2026-03-09T07:00:00Z", "2026-03-10T07:00:00Z")
@@ -56,5 +68,14 @@ class OverviewRepositoryTest {
         assertEquals(BlockedCount(188, 43), snapshot.stats.perApp.getValue("com.example.news").week)
         assertEquals(4242, snapshot.status.pid)
         assertEquals(4, snapshot.lists.count { it.enabled })
+        assertEquals(FilterMethod.Root, repository.latest.value?.method)
+        assertEquals(LocalDate.of(2026, 3, 9), repository.latest.value?.localDate)
+        assertEquals(236L, repository.latest.value?.blockedToday)
+        assertNull(repository.snapshotForMethod(FilterMethod.Vpn))
+
+        // Recording a status-only read for another method never fabricates a 0 blockedToday count.
+        repository.recordAuthorizedStatus(FilterMethod.Vpn, snapshot.status)
+        assertEquals(FilterMethod.Vpn, repository.latest.value?.method)
+        assertNull(repository.latest.value?.blockedToday)
     }
 }

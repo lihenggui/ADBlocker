@@ -23,6 +23,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -102,7 +103,7 @@ fun StatusMark(
     val morph = remember(from, to) { Morph(shapeOf(from), shapeOf(to)) }
 
     val armAngle = animateFloatAsState(
-        targetValue = if (armDown) ARM_DOWN else ARM_UP,
+        targetValue = if (armDown) STATUS_MARK_ARM_DOWN else STATUS_MARK_ARM_UP,
         animationSpec = if (armDown) motion.fastSpatialSpec() else motion.defaultSpatialSpec(),
         label = "arm",
     )
@@ -164,51 +165,50 @@ object MarkDefaults {
     }
 
     @Composable
-    fun colors(state: MarkState): MarkColors {
-        val scheme = MaterialTheme.colorScheme
-        return when (state) {
-            MarkState.Filtering -> MarkColors(
-                face = scheme.primary,
-                eye = scheme.primaryContainer,
-                arm = scheme.onPrimary,
-                stripe = scheme.tertiary,
-                bolt = scheme.primary,
-                post = scheme.primaryContainer,
-            )
+    fun colors(state: MarkState): MarkColors = colors(state, MaterialTheme.colorScheme)
 
-            MarkState.Paused -> MarkColors(
-                face = scheme.surfaceContainerHighest,
-                eye = scheme.outline,
-                arm = scheme.surface,
-                stripe = scheme.outline,
-                bolt = scheme.outline,
-                post = scheme.outlineVariant,
-            )
+    fun colors(state: MarkState, scheme: ColorScheme): MarkColors = when (state) {
+        MarkState.Filtering -> MarkColors(
+            face = scheme.primary,
+            eye = scheme.primaryContainer,
+            arm = scheme.onPrimary,
+            stripe = scheme.tertiary,
+            bolt = scheme.primary,
+            post = scheme.primaryContainer,
+        )
 
-            MarkState.Stopped -> MarkColors(
-                face = scheme.errorContainer,
-                eye = scheme.onErrorContainer,
-                arm = scheme.surface,
-                stripe = scheme.onErrorContainer,
-                bolt = scheme.onErrorContainer,
-                post = scheme.surface,
-            )
-        }
+        MarkState.Paused -> MarkColors(
+            face = scheme.surfaceContainerHighest,
+            eye = scheme.outline,
+            arm = scheme.surface,
+            stripe = scheme.outline,
+            bolt = scheme.outline,
+            post = scheme.outlineVariant,
+        )
+
+        MarkState.Stopped -> MarkColors(
+            face = scheme.errorContainer,
+            eye = scheme.onErrorContainer,
+            arm = scheme.surface,
+            stripe = scheme.onErrorContainer,
+            bolt = scheme.onErrorContainer,
+            post = scheme.surface,
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun shapeOf(state: MarkState): RoundedPolygon = when (state) {
+internal fun shapeOf(state: MarkState): RoundedPolygon = when (state) {
     MarkState.Filtering -> MaterialShapes.Sunny
     MarkState.Paused -> MaterialShapes.Circle
     MarkState.Stopped -> MaterialShapes.Square
 }
 
 /** The barrier is drawn on the launcher icon's 108-unit grid; the arm turns about its hub. */
-private const val GRID = 108f
-private const val ARM_DOWN = 0f
-private const val ARM_UP = -62f
-private val HUB = Offset(31f, 65.5f)
+internal const val STATUS_MARK_GRID = 108f
+internal const val STATUS_MARK_ARM_DOWN = 0f
+internal const val STATUS_MARK_ARM_UP = -62f
+internal val STATUS_MARK_HUB = Offset(31f, 65.5f)
 
 private class BarrierPaths {
     val bar = Path().apply {
@@ -232,21 +232,21 @@ private class BarrierPaths {
  * and the hub.
  */
 private fun DrawScope.drawBarrier(paths: BarrierPaths, armAngle: Float, eye: Color, arm: Color, stripe: Color, bolt: Color, post: Color) {
-    val k = size.minDimension * 0.76f / GRID
-    val inset = (size.minDimension - GRID * k) / 2f
+    val k = size.minDimension * 0.76f / STATUS_MARK_GRID
+    val inset = (size.minDimension - STATUS_MARK_GRID * k) / 2f
     translate(inset, inset) {
         scale(k, k, pivot = Offset.Zero) {
             drawCircle(eye, radius = 6f, center = Offset(40f, 40f))
             drawCircle(eye, radius = 6f, center = Offset(68f, 40f))
             drawRoundRect(post, topLeft = Offset(25.5f, 66f), size = Size(11f, 30f), cornerRadius = CornerRadius(3f))
-            rotate(armAngle, pivot = HUB) {
+            rotate(armAngle, pivot = STATUS_MARK_HUB) {
                 drawPath(paths.bar, arm)
                 clipPath(paths.bar) {
                     for (path in paths.stripes) drawPath(path, stripe)
                 }
             }
-            drawCircle(arm, radius = 8.5f, center = HUB)
-            drawCircle(bolt, radius = 3f, center = HUB)
+            drawCircle(arm, radius = 8.5f, center = STATUS_MARK_HUB)
+            drawCircle(bolt, radius = 3f, center = STATUS_MARK_HUB)
         }
     }
 }

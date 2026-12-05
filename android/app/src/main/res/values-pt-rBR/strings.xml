@@ -26,4 +26,33 @@
     <string name="tile_filtering">Ativado</string>
     <string name="tile_paused">Pausado</string>
     <string name="tile_stopped">Inativo</string>
+    <string name="widget_label">Bloqueio de anúncios</string>
+    <string name="widget_description">Veja o estado da filtragem e os bloqueios de hoje, pause ou retome, atualize listas e abra Atividade.</string>
+    <string name="widget_status_filtering">Filtrando</string>
+    <string name="widget_status_starting">Iniciando…</string>
+    <string name="widget_status_no_apps">Nenhum app escolhido</string>
+    <string name="widget_status_failed">Não foi possível iniciar</string>
+    <string name="widget_blocked_today_label">Bloqueados hoje</string>
+    <string name="widget_blocked_today_inline">%1$s bloqueados hoje</string>
+    <string name="widget_preview_blocked_sample">1.248 bloqueados hoje</string>
+    <string name="widget_paused_until">Até %1$s</string>
+    <string name="widget_tap_to_resume">Toque para retomar</string>
+    <string name="widget_tap_to_start">Toque para iniciar</string>
+    <string name="widget_open_app">Abrir app</string>
+    <string name="widget_finish_setup">Toque para concluir</string>
+    <string name="widget_scope_all">Todos os apps</string>
+    <string name="widget_scope_user">Apps do usuário</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="many">%1$d apps</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <string name="widget_action_pause">Pausar</string>
+    <string name="widget_action_resume">Retomar</string>
+    <string name="widget_action_start">Iniciar</string>
+    <string name="widget_action_open">Abrir</string>
+    <string name="widget_action_update">Atualizar listas</string>
+    <string name="widget_updating">Atualizando…</string>
+    <string name="widget_update_failed">Falha ao atualizar</string>
+    <string name="widget_updated_at">Atualizado %1$s</string>
 </resources>

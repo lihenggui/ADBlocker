@@ -34,4 +34,57 @@
     <!-- Quick Settings tile state when filtering is temporarily suspended. -->
     <string name="tile_paused">Paused</string>
     <string name="tile_stopped">Not running</string>
+    <!-- Label of the home screen widget in the system widget picker. -->
+    <string name="widget_label">Ad blocking</string>
+    <!-- Short description shown in the system widget picker. -->
+    <string name="widget_description">Check filtering status and blocked counts, pause or resume filtering, update lists, and open Activity.</string>
+    <!-- Widget status heading while filtering is active. -->
+    <string name="widget_status_filtering">Filtering</string>
+    <!-- Widget status heading while VPN startup is in progress. -->
+    <string name="widget_status_starting">Starting…</string>
+    <!-- Widget status heading when filtering is running with no chosen apps. -->
+    <string name="widget_status_no_apps">No apps selected</string>
+    <!-- Widget status heading when starting VPN filtering failed. -->
+    <string name="widget_status_failed">Could not start</string>
+    <!-- Label for the count of requests and hosts blocked today. -->
+    <string name="widget_blocked_today_label">Blocked today</string>
+    <!-- %1$s is the formatted count of items blocked today. -->
+    <string name="widget_blocked_today_inline">%1$s blocked today</string>
+    <!-- Sample blocked count line shown in the system widget picker preview. -->
+    <string name="widget_preview_blocked_sample">1,248 blocked today</string>
+    <!-- %1$s is the local clock time when a timed pause ends. -->
+    <string name="widget_paused_until">Until %1$s</string>
+    <!-- Subtitle shown when filtering is paused until manually resumed. -->
+    <string name="widget_tap_to_resume">Tap to resume</string>
+    <!-- Subtitle shown when filtering can be started directly from the widget. -->
+    <string name="widget_tap_to_start">Tap to start</string>
+    <!-- Subtitle shown when opening the app is needed to resolve a stopped state. -->
+    <string name="widget_open_app">Open app</string>
+    <!-- Subtitle shown on the widget before initial onboarding is completed. -->
+    <string name="widget_finish_setup">Tap to finish setup</string>
+    <!-- Filtering scope summary when all eligible personal apps are filtered. -->
+    <string name="widget_scope_all">All apps</string>
+    <!-- Filtering scope summary when eligible user-installed personal apps are filtered. -->
+    <string name="widget_scope_user">User apps</string>
+    <!-- %1$d is the number of chosen apps currently filtered. -->
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <!-- Primary widget action to pause filtering. -->
+    <string name="widget_action_pause">Pause</string>
+    <!-- Primary widget action to resume filtering. -->
+    <string name="widget_action_resume">Resume</string>
+    <!-- Primary widget action to start filtering. -->
+    <string name="widget_action_start">Start</string>
+    <!-- Primary widget action to open ADBlocker. -->
+    <string name="widget_action_open">Open</string>
+    <!-- Content description for the widget button that updates filter lists. -->
+    <string name="widget_action_update">Update lists</string>
+    <!-- Caption shown on the widget while filter lists are updating. -->
+    <string name="widget_updating">Updating…</string>
+    <!-- Caption shown on the widget when the last list update failed. -->
+    <string name="widget_update_failed">Update failed</string>
+    <!-- %1$s is a relative time such as "2 hr. ago". -->
+    <string name="widget_updated_at">Updated %1$s</string>
 </resources>
