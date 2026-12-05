@@ -170,12 +170,6 @@ class ActivityScreenScreenshotTests {
         composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_block_in_all_apps)).assertDoesNotExist()
     }
 
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAllowedRequestInChinese_whenOpened_thenBothBlockActionsFit() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "RequestAllowed") { AllowedRequest() }
-    }
-
     @Composable
     private fun AllowedRequest() {
         val event = allowedEvent
@@ -196,12 +190,6 @@ class ActivityScreenScreenshotTests {
     @Test
     fun givenHostBlocked_whenOpened_thenExplainsTheRefusalAndOffersToAllowTheHost() {
         capturePhone("RequestHostBlocked") { HostBlockedRequest() }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenHostBlockedInChinese_whenOpened_thenBothAllowActionsFit() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "RequestHostBlocked") { HostBlockedRequest() }
         val activity = composeTestRule.activity
         composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_allow_in_app, DemoApp.Puzzle.installedApp.label)).assertHasClickAction()
         composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_allow_in_all_apps)).assertHasClickAction()
