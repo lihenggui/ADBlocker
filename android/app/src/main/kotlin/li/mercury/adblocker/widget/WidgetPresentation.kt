@@ -18,7 +18,6 @@ package li.mercury.adblocker.widget
 
 import android.content.Context
 import android.os.Build
-import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.unit.DpSize
@@ -26,6 +25,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.action.Action
+import androidx.glance.color.DynamicThemeColorProviders
 import androidx.glance.unit.ColorProvider
 import li.mercury.adblocker.R
 import li.mercury.adblocker.core.designsystem.component.MarkState
@@ -37,6 +37,7 @@ import li.mercury.adblocker.core.ui.formatClockTime
 import li.mercury.adblocker.core.ui.formatCount
 import li.mercury.adblocker.core.ui.relativeTime
 import java.time.Instant
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 
 // Verified minimum sizes: every control keeps a 48 dp touch target with >= 94 dp text room at minimum width.
 internal val COMPACT_WIDGET_SIZE = DpSize(160.dp, 56.dp)
@@ -63,120 +64,93 @@ internal data class WidgetPalette(
 )
 
 /**
- * Resolves widget colors. Every combination that can react to system night mode
- * or Material You wallpaper changes uses resource-backed [ColorProvider] IDs and
- * vector mark drawables so the launcher updates colors automatically even while
- * the app process is cold. Fixed Light/Dark brand themes use static values.
+ * Resolves widget colors using only public Glance APIs. System-following themes
+ * use [DynamicThemeColorProviders] (API 31+ Material You) or day/night
+ * [DayNightColorProvider] pairs with vector mark drawables so the launcher
+ * updates colors automatically even while the app process is cold. Fixed Light
+ * and Dark themes resolve [adBlockerColorScheme] directly.
  */
 internal fun resolvePalette(context: Context, snapshot: WidgetSnapshot): WidgetPalette {
     val filtering = snapshot.status == WidgetStatus.Filtering
     val dynamicCapable = snapshot.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     return when {
-        snapshot.themeMode == ThemeMode.System && dynamicCapable -> resourcePalette(
-            filtering = filtering,
-            mark = systemDynamicMark(snapshot.markState),
-            container = R.color.widget_preview_container,
-            onContainer = R.color.widget_preview_on_container,
-            onContainerMuted = R.color.widget_preview_on_container_muted,
-            primary = R.color.widget_preview_primary,
-            onPrimary = R.color.widget_preview_on_primary,
-            tonal = R.color.widget_preview_tonal,
-            onTonal = R.color.widget_preview_on_tonal,
-            surface = R.color.widget_surface_container,
-            surfaceHigh = R.color.widget_surface_container_high,
-            onSurfaceVariant = R.color.widget_on_surface_variant,
-            disabledOnTonal = R.color.widget_disabled_on_tonal,
-            disabledOnSurfaceVariant = R.color.widget_disabled_on_surface_variant,
-        )
+        snapshot.themeMode == ThemeMode.System && dynamicCapable -> {
+            dynamicSystemPalette(mark = systemDynamicMark(snapshot.markState), filtering = filtering)
+        }
 
-        snapshot.themeMode == ThemeMode.System -> resourcePalette(
-            filtering = filtering,
-            mark = systemBrandMark(snapshot.markState),
-            container = R.color.widget_brand_container,
-            onContainer = R.color.widget_brand_on_container,
-            onContainerMuted = R.color.widget_brand_on_container_muted,
-            primary = R.color.widget_brand_primary,
-            onPrimary = R.color.widget_brand_on_primary,
-            tonal = R.color.widget_brand_tonal,
-            onTonal = R.color.widget_brand_on_tonal,
-            surface = R.color.widget_brand_surface_container,
-            surfaceHigh = R.color.widget_brand_surface_container_high,
-            onSurfaceVariant = R.color.widget_brand_on_surface_variant,
-            disabledOnTonal = R.color.widget_brand_disabled_on_tonal,
-            disabledOnSurfaceVariant = R.color.widget_brand_disabled_on_surface_variant,
-        )
+        snapshot.themeMode == ThemeMode.System -> {
+            dayNightBrandPalette(context = context, mark = systemBrandMark(snapshot.markState), filtering = filtering)
+        }
 
-        snapshot.themeMode == ThemeMode.Light && dynamicCapable -> resourcePalette(
-            filtering = filtering,
-            mark = lightDynamicMark(snapshot.markState),
-            container = R.color.widget_light_dyn_container,
-            onContainer = R.color.widget_light_dyn_on_container,
-            onContainerMuted = R.color.widget_light_dyn_on_container_muted,
-            primary = R.color.widget_light_dyn_primary,
-            onPrimary = R.color.widget_light_dyn_on_primary,
-            tonal = R.color.widget_light_dyn_tonal,
-            onTonal = R.color.widget_light_dyn_on_tonal,
-            surface = R.color.widget_light_dyn_surface_container,
-            surfaceHigh = R.color.widget_light_dyn_surface_container_high,
-            onSurfaceVariant = R.color.widget_light_dyn_on_surface_variant,
-            disabledOnTonal = R.color.widget_light_dyn_disabled_on_tonal,
-            disabledOnSurfaceVariant = R.color.widget_light_dyn_disabled_on_surface_variant,
-        )
-
-        snapshot.themeMode == ThemeMode.Dark && dynamicCapable -> resourcePalette(
-            filtering = filtering,
-            mark = darkDynamicMark(snapshot.markState),
-            container = R.color.widget_dark_dyn_container,
-            onContainer = R.color.widget_dark_dyn_on_container,
-            onContainerMuted = R.color.widget_dark_dyn_on_container_muted,
-            primary = R.color.widget_dark_dyn_primary,
-            onPrimary = R.color.widget_dark_dyn_on_primary,
-            tonal = R.color.widget_dark_dyn_tonal,
-            onTonal = R.color.widget_dark_dyn_on_tonal,
-            surface = R.color.widget_dark_dyn_surface_container,
-            surfaceHigh = R.color.widget_dark_dyn_surface_container_high,
-            onSurfaceVariant = R.color.widget_dark_dyn_on_surface_variant,
-            disabledOnTonal = R.color.widget_dark_dyn_disabled_on_tonal,
-            disabledOnSurfaceVariant = R.color.widget_dark_dyn_disabled_on_surface_variant,
-        )
-
-        else -> fixedBrandPalette(context, dark = snapshot.themeMode == ThemeMode.Dark, filtering = filtering)
+        else -> {
+            fixedPalette(
+                context = context,
+                dark = snapshot.themeMode == ThemeMode.Dark,
+                useDynamicColor = dynamicCapable,
+                filtering = filtering,
+            )
+        }
     }
 }
 
-private fun resourcePalette(
-    filtering: Boolean,
-    @DrawableRes mark: Int,
-    @ColorRes container: Int,
-    @ColorRes onContainer: Int,
-    @ColorRes onContainerMuted: Int,
-    @ColorRes primary: Int,
-    @ColorRes onPrimary: Int,
-    @ColorRes tonal: Int,
-    @ColorRes onTonal: Int,
-    @ColorRes surface: Int,
-    @ColorRes surfaceHigh: Int,
-    @ColorRes onSurfaceVariant: Int,
-    @ColorRes disabledOnTonal: Int,
-    @ColorRes disabledOnSurfaceVariant: Int,
-): WidgetPalette = WidgetPalette(
-    fixedScheme = null,
-    markDrawable = mark,
-    cardBackground = ColorProvider(if (filtering) container else surface),
-    onCard = ColorProvider(if (filtering) onContainer else onTonal),
-    secondaryText = ColorProvider(if (filtering) onContainerMuted else onSurfaceVariant),
-    primaryButton = ColorProvider(primary),
-    onPrimaryButton = ColorProvider(onPrimary),
-    secondaryButton = ColorProvider(if (filtering) tonal else surfaceHigh),
-    onSecondaryButton = ColorProvider(if (filtering) onTonal else onSurfaceVariant),
-    disabledOnSecondaryButton = ColorProvider(if (filtering) disabledOnTonal else disabledOnSurfaceVariant),
-    innerCard = ColorProvider(tonal),
-    onInnerCard = ColorProvider(onTonal),
-    innerCardSecondary = ColorProvider(onSurfaceVariant),
-)
+private fun dynamicSystemPalette(@DrawableRes mark: Int, filtering: Boolean): WidgetPalette {
+    val colors = DynamicThemeColorProviders
+    return WidgetPalette(
+        fixedScheme = null,
+        markDrawable = mark,
+        cardBackground = if (filtering) colors.primaryContainer else colors.widgetBackground,
+        onCard = if (filtering) colors.onPrimaryContainer else colors.onSurface,
+        secondaryText = colors.onSurfaceVariant,
+        primaryButton = colors.primary,
+        onPrimaryButton = colors.onPrimary,
+        secondaryButton = if (filtering) colors.surface else colors.surfaceVariant,
+        onSecondaryButton = if (filtering) colors.onSurface else colors.onSurfaceVariant,
+        disabledOnSecondaryButton = colors.outline,
+        innerCard = colors.surface,
+        onInnerCard = colors.onSurface,
+        innerCardSecondary = colors.onSurfaceVariant,
+    )
+}
 
-private fun fixedBrandPalette(context: Context, dark: Boolean, filtering: Boolean): WidgetPalette {
-    val scheme = adBlockerColorScheme(context, darkTheme = dark, useDynamicColor = false)
+private fun dayNightBrandPalette(context: Context, @DrawableRes mark: Int, filtering: Boolean): WidgetPalette {
+    val light = adBlockerColorScheme(context, darkTheme = false, useDynamicColor = false)
+    val dark = adBlockerColorScheme(context, darkTheme = true, useDynamicColor = false)
+    val onSecondaryLight = if (filtering) light.onSurface else light.onSurfaceVariant
+    val onSecondaryDark = if (filtering) dark.onSurface else dark.onSurfaceVariant
+    return WidgetPalette(
+        fixedScheme = null,
+        markDrawable = mark,
+        cardBackground = DayNightColorProvider(
+            day = if (filtering) light.primaryContainer else light.surfaceContainer,
+            night = if (filtering) dark.primaryContainer else dark.surfaceContainer,
+        ),
+        onCard = DayNightColorProvider(
+            day = if (filtering) light.onPrimaryContainer else light.onSurface,
+            night = if (filtering) dark.onPrimaryContainer else dark.onSurface,
+        ),
+        secondaryText = DayNightColorProvider(
+            day = if (filtering) light.onPrimaryContainer.copy(alpha = 0.76f) else light.onSurfaceVariant,
+            night = if (filtering) dark.onPrimaryContainer.copy(alpha = 0.76f) else dark.onSurfaceVariant,
+        ),
+        primaryButton = DayNightColorProvider(day = light.primary, night = dark.primary),
+        onPrimaryButton = DayNightColorProvider(day = light.onPrimary, night = dark.onPrimary),
+        secondaryButton = DayNightColorProvider(
+            day = if (filtering) light.surfaceContainerLowest else light.surfaceContainerHigh,
+            night = if (filtering) dark.surfaceContainerLowest else dark.surfaceContainerHigh,
+        ),
+        onSecondaryButton = DayNightColorProvider(day = onSecondaryLight, night = onSecondaryDark),
+        disabledOnSecondaryButton = DayNightColorProvider(
+            day = onSecondaryLight.copy(alpha = DISABLED_ALPHA),
+            night = onSecondaryDark.copy(alpha = DISABLED_ALPHA),
+        ),
+        innerCard = DayNightColorProvider(day = light.surfaceContainerLowest, night = dark.surfaceContainerLowest),
+        onInnerCard = DayNightColorProvider(day = light.onSurface, night = dark.onSurface),
+        innerCardSecondary = DayNightColorProvider(day = light.onSurfaceVariant, night = dark.onSurfaceVariant),
+    )
+}
+
+private fun fixedPalette(context: Context, dark: Boolean, useDynamicColor: Boolean, filtering: Boolean): WidgetPalette {
+    val scheme = adBlockerColorScheme(context, darkTheme = dark, useDynamicColor = useDynamicColor)
     val onSecondary = if (filtering) scheme.onSurface else scheme.onSurfaceVariant
     return WidgetPalette(
         fixedScheme = scheme,
@@ -206,20 +180,6 @@ private fun systemDynamicMark(state: MarkState): Int = when (state) {
 private fun systemBrandMark(state: MarkState): Int = when (state) {
     MarkState.Filtering -> R.drawable.ic_widget_mark_brand_filtering
     MarkState.Paused -> R.drawable.ic_widget_mark_brand_paused
-    MarkState.Stopped -> R.drawable.ic_widget_mark_stopped
-}
-
-@DrawableRes
-private fun lightDynamicMark(state: MarkState): Int = when (state) {
-    MarkState.Filtering -> R.drawable.ic_widget_mark_light_dyn_filtering
-    MarkState.Paused -> R.drawable.ic_widget_mark_light_dyn_paused
-    MarkState.Stopped -> R.drawable.ic_widget_mark_stopped
-}
-
-@DrawableRes
-private fun darkDynamicMark(state: MarkState): Int = when (state) {
-    MarkState.Filtering -> R.drawable.ic_widget_mark_dark_dyn_filtering
-    MarkState.Paused -> R.drawable.ic_widget_mark_dark_dyn_paused
     MarkState.Stopped -> R.drawable.ic_widget_mark_stopped
 }
 
