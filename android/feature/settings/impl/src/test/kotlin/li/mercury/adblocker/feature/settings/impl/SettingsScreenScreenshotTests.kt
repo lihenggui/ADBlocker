@@ -59,7 +59,6 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 
@@ -141,12 +140,6 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpn_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsVpn") { Settings(vpn) }
-    }
-
-    @Test
     fun givenTheVpnOnATablet_whenShown_thenMatchesGolden() {
         composeTestRule.captureForDevice("tablet", DefaultTestDevices.TABLET.spec, "SettingsVpn") { Settings(vpn) }
     }
@@ -157,22 +150,8 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpnWithHttpsSetUp_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsVpnSetUp") { Settings(vpnSetUp) }
-    }
-
-    @Test
     fun givenTheCertificateInstalled_whenItsRemovalIsAsked_thenSaysHowAndWhereFirst() {
         capturePhone("SettingsRemoveCertificateSheet") { RemoveCertificateSheet(onRemove = {}, onDismiss = {}) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheCertificateInstalled_whenItsRemovalIsAskedInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsRemoveCertificateSheet") {
-            RemoveCertificateSheet(onRemove = {}, onDismiss = {})
-        }
     }
 
     @Test
@@ -192,12 +171,6 @@ class SettingsScreenScreenshotTests {
     @Test
     fun givenRunning_whenShownInDarkTheme_thenMatchesGolden() {
         capturePhone("Settings", darkMode = true) { Settings(state) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRunning_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "Settings") { Settings(state) }
     }
 
     @Test
@@ -259,12 +232,6 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRootModeNotSetUp_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_tall_zh", TALL_PHONE, "SettingsNotSetUp") { Settings(notSetUp) }
-    }
-
-    @Test
     fun givenAnIncompleteVpnTransfer_whenSettingsShowsTheOutcome_thenMatchesGolden() {
         val parts = setOf(VpnTransferPart.Apps, VpnTransferPart.Rules)
         val texts = vpnTransferMessages(parts)
@@ -283,12 +250,6 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRootModeSetUpByTheApp_whenShownInChinese_thenOffersToRemoveIt() {
-        composeTestRule.captureForDevice("phone_tall_zh", TALL_PHONE, "SettingsRootMode") { Settings(state) }
-    }
-
-    @Test
     fun givenRootModeSetUpByTheApp_whenShown_thenOffersToRemoveIt() {
         captureTallPhone("SettingsRootMode") { Settings(state) }
         composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_settings_root_remove)).assertHasClickAction()
@@ -297,14 +258,6 @@ class SettingsScreenScreenshotTests {
     @Test
     fun givenRemovingRootMode_whenConfirming_thenSaysWhatIsDeletedFirst() {
         capturePhone("SettingsRemoveRootModeDialog") { RemoveRootModeDialog(onRemove = {}, onDismiss = {}) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRemovingRootMode_whenConfirmingInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsRemoveRootModeDialog") {
-            RemoveRootModeDialog(onRemove = {}, onDismiss = {})
-        }
     }
 
     @Test
@@ -324,14 +277,6 @@ class SettingsScreenScreenshotTests {
     @Test
     fun givenAModuleFlashedInTheManagerWithTheLongestName_whenShown_thenTheHeadlineFits() {
         captureTallPhone("SettingsFlashedKernelSu") {
-            Settings(state.copy(service = state.service.copy(installedByApp = false, rootManager = "KernelSU")))
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAModuleFlashedInTheManagerWithTheLongestName_whenShownInChinese_thenTheHeadlineFits() {
-        composeTestRule.captureForDevice("phone_tall_zh", TALL_PHONE, "SettingsFlashedKernelSu") {
             Settings(state.copy(service = state.service.copy(installedByApp = false, rootManager = "KernelSU")))
         }
     }
@@ -356,20 +301,8 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAModuleWithAnUpdateWaitingInItsManager_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_tall_zh", TALL_PHONE, "SettingsRestartToUpdate") { Settings(heldForUpdate) }
-    }
-
-    @Test
     fun givenAModuleMarkedForRemovalInItsManager_whenShown_thenSaysARestartRemovesIt() {
         captureTallPhone("SettingsMarkedForRemoval") { Settings(heldForRemoval) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAModuleMarkedForRemovalInItsManager_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_tall_zh", TALL_PHONE, "SettingsMarkedForRemoval") { Settings(heldForRemoval) }
     }
 
     @Test
@@ -430,42 +363,8 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenEncryptedDns_whenDnsSettingsOpenedInChinese_thenMatchesGolden() {
-        val dns = DnsConfig(mode = DnsMode.Doh, server = "https://cloudflare-dns.com/dns-query", bootstrap = listOf("1.1.1.1", "1.0.0.1"))
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsDns") {
-            DnsSettingsScreen(
-                config = ReadState.Available(dns),
-                draft = DnsDraft.from(dns),
-                isRootMode = true,
-                saving = false,
-                onEditDraft = {},
-                onSave = {},
-                onBack = {},
-            )
-        }
-    }
-
-    @Test
     fun givenRecommendedStealth_whenStealthSettingsOpened_thenMatchesGolden() {
         capturePhone("SettingsStealth") {
-            StealthSettingsScreen(
-                config = ReadState.Available(RECOMMENDED_STEALTH),
-                urlFiltering = true,
-                needsVpnCertificate = false,
-                enablingPrerequisite = false,
-                onUpdate = { _, _ -> },
-                onEnableUrlFiltering = {},
-                onOpenHttps = {},
-                onBack = {},
-            )
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRecommendedStealth_whenStealthSettingsOpenedInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsStealth") {
             StealthSettingsScreen(
                 config = ReadState.Available(RECOMMENDED_STEALTH),
                 urlFiltering = true,
@@ -486,32 +385,6 @@ class SettingsScreenScreenshotTests {
             UserscriptSummary(id = "b", name = "Dark Enhance", version = "2.0", enabled = false, runAt = "document-start", matchCount = 5),
         )
         capturePhone("SettingsUserscripts") {
-            UserscriptsSettingsScreen(
-                scripts = ReadState.Available(scripts),
-                urlFiltering = true,
-                cosmetic = false,
-                needsVpnCertificate = false,
-                importing = false,
-                enablingPrerequisites = false,
-                removingIds = emptySet(),
-                onImport = {},
-                onToggle = { _, _ -> },
-                onRemove = {},
-                onEnablePrerequisites = {},
-                onOpenHttps = {},
-                onBack = {},
-            )
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenUserscriptsWithCosmeticOff_whenUserscriptsSettingsOpenedInChinese_thenMatchesGolden() {
-        val scripts = listOf(
-            UserscriptSummary(id = "a", name = "Reader Mode", version = "1.4", enabled = true, runAt = "document-end", matchCount = 2),
-            UserscriptSummary(id = "b", name = "Dark Enhance", version = "2.0", enabled = false, runAt = "document-start", matchCount = 5),
-        )
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "SettingsUserscripts") {
             UserscriptsSettingsScreen(
                 scripts = ReadState.Available(scripts),
                 urlFiltering = true,

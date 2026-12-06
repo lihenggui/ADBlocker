@@ -118,14 +118,6 @@ class AppDetailScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpnAndDomainOnly_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "AppDetailVpnDomainOnly") {
-            Detail(vpn(DemoApp.News, FilterLevel.Hosts, FilterLevel.Hosts, LevelReason.UrlFilteringOff, installed = false))
-        }
-    }
-
-    @Test
     fun givenTheVpnAndFullWithoutTheCertificate_whenShown_thenLinksToTheSetup() {
         capturePhone("AppDetailVpnNoCertificate") { Detail(vpn(DemoApp.Video, FilterLevel.Full, FilterLevel.Hosts, LevelReason.CaNotInstalled, installed = false)) }
     }

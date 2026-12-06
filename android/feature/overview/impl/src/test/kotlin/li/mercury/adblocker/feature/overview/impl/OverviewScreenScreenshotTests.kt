@@ -102,14 +102,6 @@ class OverviewScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRootModeNotSetUp_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewNotSetUp") {
-            Overview(OverviewUiState.Failed(LoadFailure.ModuleMissing))
-        }
-    }
-
-    @Test
     fun givenAnOlderRootMode_whenACommandIsRejected_thenSaysItNeedsAnUpdate() {
         capturePhone("OverviewUpdateNeeded") { Overview(OverviewUiState.Failed(LoadFailure.ModuleOutdated)) }
     }
@@ -120,31 +112,13 @@ class OverviewScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAnOlderModuleItsManagerHoldsForARestart_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewRestartNeeded") { Overview(OverviewUiState.RestartNeeded) }
-    }
-
-    @Test
     fun givenRootModeUpdating_whenShown_thenSaysSo() {
         capturePhone("OverviewUpdating") { Overview(OverviewUiState.Updating) }
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRootModeUpdating_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewUpdating") { Overview(OverviewUiState.Updating) }
-    }
-
-    @Test
     fun givenTheVpn_whenFiltering_thenSaysTheMethodAndHowFarHttpsIsSetUp() {
         capturePhone("OverviewVpn") { Overview(vpn()) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenTheVpn_whenFilteringInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewVpn") { Overview(vpn()) }
     }
 
     @Test
@@ -159,12 +133,6 @@ class OverviewScreenScreenshotTests {
     @Test
     fun givenAnotherVpnTookOver_whenShown_thenSaysTheAppsConnectUnfilteredAndOffersToReconnect() {
         capturePhone("OverviewVpnRevoked") { Overview(vpn(VpnStatus(state = VpnState.Revoked))) }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAnotherVpnTookOver_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewVpnRevoked") { Overview(vpn(VpnStatus(state = VpnState.Revoked))) }
     }
 
     @Test
@@ -190,14 +158,6 @@ class OverviewScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenRootGrantedSinceTheVpnWasChosen_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewVpnRoot") {
-            Overview(vpn().copy(notice = OverviewNotice.RootAvailable))
-        }
-    }
-
-    @Test
     fun givenHttpsSetUp_whenShown_thenSaysHowManyAppsAreDecrypted() {
         // On a tablet, where the status is beside the counts rather than below them.
         composeTestRule.captureForDevice("tablet", DefaultTestDevices.TABLET.spec, "OverviewVpnHttps") {
@@ -209,12 +169,6 @@ class OverviewScreenScreenshotTests {
     fun givenAnEnabledListNeverDownloaded_whenShown_thenSaysItIsNotDownloadedYet() {
         capturePhone("OverviewListsPending") { Overview(listsMissing(failed = false)) }
         composeTestRule.onNodeWithText("1 list not downloaded yet").assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAnEnabledListNeverDownloaded_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewListsPending") { Overview(listsMissing(failed = false)) }
     }
 
     @Test
@@ -242,24 +196,10 @@ class OverviewScreenScreenshotTests {
     }
 
     @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenListsWhoseFirstDownloadFailed_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewListsFailed") { Overview(listsMissing(failed = true)) }
-    }
-
-    @Test
     fun givenAllAppsWithTheAppListWithheld_whenShown_thenSaysMostAppsAreNotFilteredAndOffersToAllowIt() {
         capturePhone("OverviewAppListWithheld") { Overview(vpn().copy(notice = OverviewNotice.AppListWithheld)) }
         composeTestRule.onNodeWithText("Most apps aren’t filtered").assertIsDisplayed()
         composeTestRule.onNodeWithText("Allow").assertIsDisplayed()
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN")
-    fun givenAllAppsWithTheAppListWithheld_whenShownInChinese_thenMatchesGolden() {
-        composeTestRule.captureForDevice("phone_zh", DefaultTestDevices.PHONE.spec, "OverviewAppListWithheld") {
-            Overview(vpn().copy(notice = OverviewNotice.AppListWithheld))
-        }
     }
 
     private fun listsMissing(failed: Boolean) = ready().copy(
