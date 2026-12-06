@@ -83,11 +83,11 @@ class WidgetScreenshotTests {
     private fun captureSizes(dark: Boolean, name: String) {
         val snapshot = filteringSnapshot(dark)
         val rendered = listOf(
-            DpSize(164.dp, 64.dp),
-            DpSize(228.dp, 64.dp),
-            DpSize(328.dp, 64.dp),
-            DpSize(256.dp, 156.dp),
-            DpSize(328.dp, 156.dp),
+            DpSize(164.dp, 68.dp),
+            DpSize(228.dp, 68.dp),
+            DpSize(328.dp, 68.dp),
+            DpSize(268.dp, 164.dp),
+            DpSize(328.dp, 164.dp),
         ).map { size -> size to composeWidget(size, snapshot) }
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, darkMode = dark) {
             WidgetGallery(rendered)
@@ -149,7 +149,7 @@ class WidgetScreenshotTests {
                 useDynamicColor = false,
             ),
         )
-        val widePreviewSize = DpSize(328.dp, 64.dp)
+        val widePreviewSize = DpSize(328.dp, 68.dp)
         val rendered = snapshots.map { snapshot -> widePreviewSize to composeWidget(widePreviewSize, snapshot) }
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, darkMode = dark) {
             WidgetGallery(rendered)

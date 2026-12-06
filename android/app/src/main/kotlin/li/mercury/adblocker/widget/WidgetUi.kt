@@ -107,7 +107,7 @@ private fun CompactWidgetLayout(
     }
 
     Row(
-        modifier = GlanceModifier.fillMaxSize().padding(start = 16.dp, end = if (showActionButton) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(start = 18.dp, end = if (showActionButton) 10.dp else 18.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = GlanceModifier.defaultWeight()) {
@@ -156,11 +156,11 @@ private fun MediumWidgetLayout(
     }
 
     Row(
-        modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = if (showActionButton) 8.dp else 12.dp, top = 4.dp, bottom = 4.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(start = 14.dp, end = if (showActionButton) 12.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         WidgetMark(context, snapshot, palette, 40.dp)
-        Spacer(GlanceModifier.width(10.dp))
+        Spacer(GlanceModifier.width(12.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = title,
@@ -205,10 +205,10 @@ private fun WideWidgetLayout(
     val showControls = snapshot.status != WidgetStatus.Onboarding
     val showPrimary = showControls && !twoLineStatus
     Row(
-        modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = if (showControls) 8.dp else 12.dp, top = 4.dp, bottom = 4.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(start = 14.dp, end = if (showControls) 12.dp else 14.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WidgetMark(context, snapshot, palette, 38.dp)
+        WidgetMark(context, snapshot, palette, 36.dp)
         Spacer(GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
@@ -247,7 +247,7 @@ private fun WideWidgetLayout(
                 onClick = openAppAction(context, MainActivity.DESTINATION_ACTIVITY),
             )
             if (showPrimary) {
-                Spacer(GlanceModifier.width(6.dp))
+                Spacer(GlanceModifier.width(4.dp))
                 PrimaryActionButton(context, snapshot, palette, primaryClick)
             }
         }
@@ -265,10 +265,10 @@ private fun TallWidgetLayout(
     wideHeader: Boolean,
     now: Instant,
 ) {
-    // 8 dp side/bottom padding pairs concentrically with system_app_widget_inner_radius.
-    Column(modifier = GlanceModifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
+    // Uniform 12 dp internal M3 padding pairs concentrically with 16 dp inner card corners (28 - 12 = 16 dp).
+    Column(modifier = GlanceModifier.fillMaxSize().padding(12.dp)) {
         Row(
-            modifier = GlanceModifier.fillMaxWidth().height(48.dp).padding(start = 6.dp, end = 4.dp),
+            modifier = GlanceModifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WidgetMark(context, snapshot, palette, 40.dp)
@@ -298,7 +298,7 @@ private fun TallWidgetLayout(
             }
         }
         if (snapshot.status != WidgetStatus.Onboarding) {
-            Spacer(GlanceModifier.height(8.dp))
+            Spacer(GlanceModifier.height(10.dp))
             TallBottomCards(
                 context = context,
                 snapshot = snapshot,
@@ -332,7 +332,7 @@ private fun TallBottomCards(
                 .cornerRadius(R.dimen.widget_inner_radius)
                 .background(palette.innerCard)
                 .clickable(openOverview)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -347,14 +347,14 @@ private fun TallBottomCards(
                 style = TextStyle(color = palette.onInnerCard, fontSize = 28.sp, fontWeight = FontWeight.Bold),
             )
         }
-        Spacer(GlanceModifier.width(8.dp))
+        Spacer(GlanceModifier.width(10.dp))
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
                 .fillMaxHeight()
                 .cornerRadius(R.dimen.widget_inner_radius)
                 .background(palette.innerCard)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -368,7 +368,7 @@ private fun TallBottomCards(
                     dimmed = snapshot.listsUpdating,
                     onClick = updateClick,
                 )
-                Spacer(GlanceModifier.width(8.dp))
+                Spacer(GlanceModifier.width(6.dp))
                 SecondaryIconButton(
                     context = context,
                     iconRes = R.drawable.ic_widget_activity,
