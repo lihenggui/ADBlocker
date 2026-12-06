@@ -27,6 +27,7 @@ import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.AbdWriteLock
 import li.mercury.adblocker.core.data.fixedAbdClient
 import li.mercury.adblocker.core.data.transport.AbdTransport
+import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.UserData
@@ -160,5 +161,34 @@ class AbdDaemonRepositoryTest {
         commands.clear()
         assertTrue(repository.pauseForMethod(FilterMethod.Vpn, minutes = null))
         assertEquals(listOf(listOf("status", "--json"), listOf("pause")), commands)
+    }
+
+    @Test
+    fun givenWidgetAction_whenRefusedOrCarriedOut_thenKeepsOrForgetsTheStatusItRead() = runTest {
+        settings.value = UserData(onboardingDone = true, filterMethod = FilterMethod.Vpn)
+        val cache = mutableListOf<String>()
+        val overview = object : OverviewRepository by unexpected() {
+            override fun recordAuthorizedStatus(method: FilterMethod, status: DaemonStatus) {
+                cache += "record $method"
+            }
+
+            override fun forgetStatus(method: FilterMethod) {
+                cache += "forget $method"
+            }
+        }
+        val repository = AbdDaemonRepository(
+            abd = transport.fixedAbdClient(),
+            transportOf = { transport },
+            userData = userData,
+            writes = AbdWriteLock(),
+            changes = changes,
+            overview = overview,
+        )
+
+        // The daemon is not paused: the resume is refused, and the status read is still what it is.
+        assertFalse(repository.resumeForMethod(FilterMethod.Vpn))
+        // The pause changes it, so what was read before is not kept.
+        assertTrue(repository.pauseForMethod(FilterMethod.Vpn, minutes = null))
+        assertEquals(listOf("record Vpn", "forget Vpn"), cache)
     }
 }

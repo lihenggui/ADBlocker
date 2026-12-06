@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
@@ -77,6 +78,9 @@ interface OverviewRepository {
 
     /** Updates cached daemon status from an already-authorized status read without fabricating counts. */
     fun recordAuthorizedStatus(method: FilterMethod, status: DaemonStatus) {}
+
+    /** Drops what was read of [method]'s daemon, which a change has made out of date. */
+    fun forgetStatus(method: FilterMethod) {}
 }
 
 @Singleton
@@ -139,6 +143,10 @@ internal class AbdOverviewRepository(
             capturedAt = now,
         )
         _externalUpdates.tryEmit(Unit)
+    }
+
+    override fun forgetStatus(method: FilterMethod) {
+        _latest.update { cached -> cached?.takeUnless { it.method == method } }
     }
 
     private suspend fun readAndCache(

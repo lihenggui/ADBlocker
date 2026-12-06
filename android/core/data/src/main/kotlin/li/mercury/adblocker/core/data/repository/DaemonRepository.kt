@@ -179,10 +179,17 @@ internal class AbdDaemonRepository(
         }
         val client = transportOf(expected).fixedAbdClient()
         val live = client.status()
-        overview?.recordAuthorizedStatus(expected, live)
         // Recheck lock state right before mutating in case the device locked during status I/O.
-        if (!allowMutation() || !live.running || live.paused != expectedPaused) return@withLock false
-        changes.changing { change(client) }
+        if (!allowMutation() || !live.running || live.paused != expectedPaused) {
+            overview?.recordAuthorizedStatus(expected, live)
+            return@withLock false
+        }
+        try {
+            changes.changing { change(client) }
+        } finally {
+            // What was read before the change is not shown after it, should the read that follows fail.
+            overview?.forgetStatus(expected)
+        }
         true
     }
 }

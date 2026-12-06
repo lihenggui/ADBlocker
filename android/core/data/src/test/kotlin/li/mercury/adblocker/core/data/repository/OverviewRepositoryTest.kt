@@ -77,5 +77,11 @@ class OverviewRepositoryTest {
         repository.recordAuthorizedStatus(FilterMethod.Vpn, snapshot.status)
         assertEquals(FilterMethod.Vpn, repository.latest.value?.method)
         assertNull(repository.latest.value?.blockedToday)
+
+        // A change to one method's daemon drops only what was read of it.
+        repository.forgetStatus(FilterMethod.Root)
+        assertEquals(FilterMethod.Vpn, repository.latest.value?.method)
+        repository.forgetStatus(FilterMethod.Vpn)
+        assertNull(repository.latest.value)
     }
 }
