@@ -39,11 +39,12 @@ import li.mercury.adblocker.core.ui.relativeTime
 import java.time.Instant
 import androidx.glance.color.ColorProvider as DayNightColorProvider
 
-// Verified minimum sizes: every control keeps a 48 dp touch target with >= 94 dp text room at minimum width.
+// Verified minimum sizes: every control keeps a 48 dp touch target with symmetric 14 dp outer margins.
 internal val COMPACT_WIDGET_SIZE = DpSize(160.dp, 56.dp)
 internal val MEDIUM_WIDGET_SIZE = DpSize(210.dp, 56.dp)
-internal val WIDE_WIDGET_SIZE = DpSize(280.dp, 56.dp)
+internal val WIDE_WIDGET_SIZE = DpSize(304.dp, 56.dp)
 internal val TALL_WIDGET_SIZE = DpSize(240.dp, 152.dp)
+internal val TALL_WIDE_WIDGET_SIZE = DpSize(304.dp, 152.dp)
 
 internal fun isTwoLineRowStatus(status: WidgetStatus): Boolean = status == WidgetStatus.NoApps || status == WidgetStatus.Failed
 
@@ -59,6 +60,7 @@ internal data class WidgetPalette(
     val onSecondaryButton: ColorProvider,
     val disabledOnSecondaryButton: ColorProvider,
     val innerCard: ColorProvider,
+    val innerCardButton: ColorProvider,
     val onInnerCard: ColorProvider,
     val innerCardSecondary: ColorProvider,
 )
@@ -107,6 +109,7 @@ private fun dynamicSystemPalette(@DrawableRes mark: Int, filtering: Boolean): Wi
         onSecondaryButton = if (filtering) colors.onSurface else colors.onSurfaceVariant,
         disabledOnSecondaryButton = colors.outline,
         innerCard = colors.surface,
+        innerCardButton = colors.surfaceVariant,
         onInnerCard = colors.onSurface,
         innerCardSecondary = colors.onSurfaceVariant,
     )
@@ -144,6 +147,7 @@ private fun dayNightBrandPalette(context: Context, @DrawableRes mark: Int, filte
             night = onSecondaryDark.copy(alpha = DISABLED_ALPHA),
         ),
         innerCard = DayNightColorProvider(day = light.surfaceContainerLowest, night = dark.surfaceContainerLowest),
+        innerCardButton = DayNightColorProvider(day = light.surfaceContainerHigh, night = dark.surfaceContainerHigh),
         onInnerCard = DayNightColorProvider(day = light.onSurface, night = dark.onSurface),
         innerCardSecondary = DayNightColorProvider(day = light.onSurfaceVariant, night = dark.onSurfaceVariant),
     )
@@ -164,6 +168,7 @@ private fun fixedPalette(context: Context, dark: Boolean, useDynamicColor: Boole
         onSecondaryButton = ColorProvider(onSecondary),
         disabledOnSecondaryButton = ColorProvider(onSecondary.copy(alpha = DISABLED_ALPHA)),
         innerCard = ColorProvider(scheme.surfaceContainerLowest),
+        innerCardButton = ColorProvider(scheme.surfaceContainerHigh),
         onInnerCard = ColorProvider(scheme.onSurface),
         innerCardSecondary = ColorProvider(scheme.onSurfaceVariant),
     )
@@ -277,6 +282,7 @@ internal fun listsUpdatedCaption(context: Context, snapshot: WidgetSnapshot, now
 @DrawableRes
 internal fun primaryActionIcon(action: WidgetPrimaryAction): Int = when (action) {
     WidgetPrimaryAction.Pause -> R.drawable.ic_widget_pause
+    WidgetPrimaryAction.OpenApp -> R.drawable.ic_widget_open_app
     else -> R.drawable.ic_widget_play
 }
 

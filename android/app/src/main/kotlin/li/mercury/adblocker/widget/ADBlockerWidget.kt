@@ -38,7 +38,7 @@ class ADBlockerWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
     override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(COMPACT_WIDGET_SIZE, MEDIUM_WIDGET_SIZE, WIDE_WIDGET_SIZE, TALL_WIDGET_SIZE),
+        setOf(COMPACT_WIDGET_SIZE, MEDIUM_WIDGET_SIZE, WIDE_WIDGET_SIZE, TALL_WIDGET_SIZE, TALL_WIDE_WIDGET_SIZE),
     )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {

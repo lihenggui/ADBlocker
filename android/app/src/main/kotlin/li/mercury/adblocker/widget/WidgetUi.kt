@@ -17,15 +17,10 @@
 package li.mercury.adblocker.widget
 
 import android.content.Context
-import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
@@ -43,19 +38,14 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.glance.semantics.contentDescription
-import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import li.mercury.adblocker.MainActivity
 import li.mercury.adblocker.R
-import li.mercury.adblocker.core.designsystem.component.renderStatusMarkBitmap
 import li.mercury.adblocker.core.ui.formatCount
 import java.time.Instant
-import kotlin.math.roundToInt
 
 @Composable
 internal fun WidgetContent(appWidgetId: Int, snapshot: WidgetSnapshot, now: Instant = Instant.now()) {
@@ -117,7 +107,7 @@ private fun CompactWidgetLayout(
     }
 
     Row(
-        modifier = GlanceModifier.fillMaxSize().padding(start = 10.dp, end = if (showActionButton) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(start = 16.dp, end = if (showActionButton) 8.dp else 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = GlanceModifier.defaultWeight()) {
@@ -139,8 +129,8 @@ private fun CompactWidgetLayout(
             }
         }
         if (showActionButton) {
-            Spacer(GlanceModifier.width(4.dp))
-            PrimaryCircleButton(context, snapshot, palette, primaryClick, visualSize = 40.dp)
+            Spacer(GlanceModifier.width(6.dp))
+            PrimaryActionButton(context, snapshot, palette, primaryClick)
         }
     }
 }
@@ -166,11 +156,11 @@ private fun MediumWidgetLayout(
     }
 
     Row(
-        modifier = GlanceModifier.fillMaxSize().padding(start = 10.dp, end = if (showActionButton) 4.dp else 10.dp, top = 4.dp, bottom = 4.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = if (showActionButton) 8.dp else 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WidgetMark(context, snapshot, palette, 36.dp)
-        Spacer(GlanceModifier.width(8.dp))
+        WidgetMark(context, snapshot, palette, 40.dp)
+        Spacer(GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = title,
@@ -194,8 +184,8 @@ private fun MediumWidgetLayout(
             }
         }
         if (showActionButton) {
-            Spacer(GlanceModifier.width(4.dp))
-            PrimaryCircleButton(context, snapshot, palette, primaryClick)
+            Spacer(GlanceModifier.width(6.dp))
+            PrimaryActionButton(context, snapshot, palette, primaryClick)
         }
     }
 }
@@ -212,12 +202,14 @@ private fun WideWidgetLayout(
     val fontScale = context.resources.configuration.fontScale
     val twoLineStatus = isTwoLineRowStatus(snapshot.status)
     val subtitle = if (twoLineStatus) null else wideSubtitle(context, snapshot, now)
+    val showControls = snapshot.status != WidgetStatus.Onboarding
+    val showPrimary = showControls && !twoLineStatus
     Row(
-        modifier = GlanceModifier.fillMaxSize().padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        modifier = GlanceModifier.fillMaxSize().padding(start = 12.dp, end = if (showControls) 8.dp else 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        WidgetMark(context, snapshot, palette, 36.dp)
-        Spacer(GlanceModifier.width(8.dp))
+        WidgetMark(context, snapshot, palette, 38.dp)
+        Spacer(GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(
                 text = statusTitle(context, snapshot.status),
@@ -232,26 +224,32 @@ private fun WideWidgetLayout(
                 Text(
                     text = subtitle,
                     maxLines = 1,
-                    style = TextStyle(color = palette.secondaryText, fontSize = cappedWidgetSp(12f, 14f, fontScale)),
+                    style = TextStyle(color = palette.secondaryText, fontSize = cappedWidgetSp(11f, 14f, fontScale)),
                 )
             }
         }
-        if (snapshot.status != WidgetStatus.Onboarding) {
+        if (showControls) {
             Spacer(GlanceModifier.width(4.dp))
             SecondaryIconButton(
+                context = context,
                 iconRes = R.drawable.ic_widget_refresh,
                 description = context.getString(R.string.widget_action_update),
                 palette = palette,
                 dimmed = snapshot.listsUpdating,
                 onClick = updateClick,
             )
+            Spacer(GlanceModifier.width(4.dp))
             SecondaryIconButton(
+                context = context,
                 iconRes = R.drawable.ic_widget_activity,
                 description = context.getString(R.string.nav_activity),
                 palette = palette,
                 onClick = openAppAction(context, MainActivity.DESTINATION_ACTIVITY),
             )
-            if (!twoLineStatus) PrimaryCircleButton(context, snapshot, palette, primaryClick)
+            if (showPrimary) {
+                Spacer(GlanceModifier.width(6.dp))
+                PrimaryActionButton(context, snapshot, palette, primaryClick)
+            }
         }
     }
 }
@@ -267,10 +265,14 @@ private fun TallWidgetLayout(
     wideHeader: Boolean,
     now: Instant,
 ) {
-    Column(modifier = GlanceModifier.fillMaxSize().padding(12.dp)) {
-        Row(modifier = GlanceModifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    // 8 dp side/bottom padding pairs concentrically with system_app_widget_inner_radius.
+    Column(modifier = GlanceModifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp)) {
+        Row(
+            modifier = GlanceModifier.fillMaxWidth().height(48.dp).padding(start = 6.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             WidgetMark(context, snapshot, palette, 40.dp)
-            Spacer(GlanceModifier.width(8.dp))
+            Spacer(GlanceModifier.width(12.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Text(
                     text = statusTitle(context, snapshot.status),
@@ -287,11 +289,11 @@ private fun TallWidgetLayout(
                 }
             }
             if (snapshot.status != WidgetStatus.Onboarding) {
-                Spacer(GlanceModifier.width(4.dp))
+                Spacer(GlanceModifier.width(6.dp))
                 if (wideHeader) {
                     PrimaryPillButton(context, snapshot, palette, primaryClick)
                 } else {
-                    PrimaryCircleButton(context, snapshot, palette, primaryClick)
+                    PrimaryActionButton(context, snapshot, palette, primaryClick)
                 }
             }
         }
@@ -330,19 +332,19 @@ private fun TallBottomCards(
                 .cornerRadius(R.dimen.widget_inner_radius)
                 .background(palette.innerCard)
                 .clickable(openOverview)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = context.getString(R.string.widget_blocked_today_label),
                 maxLines = 1,
-                style = TextStyle(color = palette.innerCardSecondary, fontSize = 11.sp),
+                style = TextStyle(color = palette.innerCardSecondary, fontSize = 12.sp),
             )
             Spacer(GlanceModifier.height(2.dp))
             Text(
                 text = countText,
                 maxLines = 1,
-                style = TextStyle(color = palette.onInnerCard, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                style = TextStyle(color = palette.onInnerCard, fontSize = 28.sp, fontWeight = FontWeight.Bold),
             )
         }
         Spacer(GlanceModifier.width(8.dp))
@@ -352,144 +354,39 @@ private fun TallBottomCards(
                 .fillMaxHeight()
                 .cornerRadius(R.dimen.widget_inner_radius)
                 .background(palette.innerCard)
-                .padding(4.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SecondaryIconButton(
+                    context = context,
                     iconRes = R.drawable.ic_widget_refresh,
                     description = context.getString(R.string.widget_action_update),
                     palette = palette,
+                    background = palette.innerCardButton,
                     dimmed = snapshot.listsUpdating,
                     onClick = updateClick,
                 )
+                Spacer(GlanceModifier.width(8.dp))
                 SecondaryIconButton(
+                    context = context,
                     iconRes = R.drawable.ic_widget_activity,
                     description = context.getString(R.string.nav_activity),
                     palette = palette,
+                    background = palette.innerCardButton,
                     onClick = openAppAction(context, MainActivity.DESTINATION_ACTIVITY),
                 )
             }
             val updatedCaption = listsUpdatedCaption(context, snapshot, now)
             if (updatedCaption != null) {
+                Spacer(GlanceModifier.height(4.dp))
                 Text(
                     text = updatedCaption,
                     maxLines = 1,
-                    style = TextStyle(color = palette.innerCardSecondary, fontSize = 10.sp),
+                    style = TextStyle(color = palette.innerCardSecondary, fontSize = 11.sp),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun WidgetMark(context: Context, snapshot: WidgetSnapshot, palette: WidgetPalette, size: Dp) {
-    val markRes = palette.markDrawable
-    val provider = if (markRes != null) {
-        ImageProvider(markRes)
-    } else {
-        val scheme = requireNotNull(palette.fixedScheme)
-        val px = (size.value * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(1)
-        ImageProvider(renderStatusMarkBitmap(snapshot.markState, scheme, px))
-    }
-    Image(
-        provider = provider,
-        contentDescription = null,
-        modifier = GlanceModifier.size(size),
-    )
-}
-
-@Composable
-private fun PrimaryCircleButton(
-    context: Context,
-    snapshot: WidgetSnapshot,
-    palette: WidgetPalette,
-    onClick: Action?,
-    visualSize: Dp = 42.dp,
-) {
-    val touchTarget = GlanceModifier
-        .size(48.dp)
-        .semantics { contentDescription = primaryActionLabel(context, snapshot.primaryAction) }
-    Box(
-        modifier = if (onClick == null) touchTarget else touchTarget.clickable(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = GlanceModifier.size(visualSize).cornerRadius(visualSize / 2).background(palette.primaryButton),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                provider = ImageProvider(primaryActionIcon(snapshot.primaryAction)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(palette.onPrimaryButton),
-                modifier = GlanceModifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PrimaryPillButton(
-    context: Context,
-    snapshot: WidgetSnapshot,
-    palette: WidgetPalette,
-    onClick: Action?,
-) {
-    val label = primaryActionLabel(context, snapshot.primaryAction)
-    val touchTarget = GlanceModifier
-        .height(48.dp)
-        .semantics { contentDescription = label }
-    Box(
-        modifier = if (onClick == null) touchTarget else touchTarget.clickable(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = GlanceModifier.height(40.dp).cornerRadius(20.dp).background(palette.primaryButton).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Image(
-                provider = ImageProvider(primaryActionIcon(snapshot.primaryAction)),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(palette.onPrimaryButton),
-                modifier = GlanceModifier.size(16.dp),
-            )
-            Spacer(GlanceModifier.width(5.dp))
-            Text(
-                text = label,
-                maxLines = 1,
-                style = TextStyle(color = palette.onPrimaryButton, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SecondaryIconButton(
-    @DrawableRes iconRes: Int,
-    description: String,
-    palette: WidgetPalette,
-    onClick: Action?,
-    dimmed: Boolean = false,
-) {
-    val fg = if (dimmed) palette.disabledOnSecondaryButton else palette.onSecondaryButton
-    val touchTarget = GlanceModifier
-        .size(48.dp)
-        .semantics { contentDescription = description }
-    Box(
-        modifier = if (onClick == null) touchTarget else touchTarget.clickable(onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = GlanceModifier.size(36.dp).cornerRadius(18.dp).background(palette.secondaryButton),
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                provider = ImageProvider(iconRes),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(fg),
-                modifier = GlanceModifier.size(18.dp),
-            )
         }
     }
 }

@@ -19,6 +19,7 @@ package li.mercury.adblocker.widget
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import li.mercury.adblocker.MainActivity
+import li.mercury.adblocker.R
 import li.mercury.adblocker.core.designsystem.component.MarkState
 import li.mercury.adblocker.core.designsystem.component.renderStatusMarkBitmap
 import li.mercury.adblocker.core.model.FilteringScope
@@ -125,5 +126,13 @@ class WidgetPresentationTest {
         assertEquals(13f, cappedWidgetSp(13f, maxDp = 16f, fontScale = 1.0f).value)
         assertEquals(8f, cappedWidgetSp(13f, maxDp = 16f, fontScale = 2.0f).value)
         assertEquals(13f, cappedWidgetSp(13f, maxDp = 16f, fontScale = 0.85f).value)
+    }
+
+    @Test
+    fun givenPrimaryActions_whenResolvingIcon_thenUsesDistinctIconsForPausePlayAndOpenApp() {
+        assertEquals(R.drawable.ic_widget_pause, primaryActionIcon(WidgetPrimaryAction.Pause))
+        assertEquals(R.drawable.ic_widget_play, primaryActionIcon(WidgetPrimaryAction.Resume))
+        assertEquals(R.drawable.ic_widget_play, primaryActionIcon(WidgetPrimaryAction.StartVpn))
+        assertEquals(R.drawable.ic_widget_open_app, primaryActionIcon(WidgetPrimaryAction.OpenApp))
     }
 }
