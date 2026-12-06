@@ -27,17 +27,15 @@
     <string name="tile_paused">Pausiert</string>
     <string name="tile_stopped">Inaktiv</string>
     <string name="widget_label">Werbeblocker</string>
-    <string name="widget_description">Filterstatus und heutige Blockierungen ansehen, Filterung pausieren oder fortsetzen, Listen aktualisieren und Aktivität öffnen.</string>
+    <string name="widget_description">Zeigt, ob gefiltert wird und was heute blockiert wurde, und pausiert die Filterung oder setzt sie fort.</string>
     <string name="widget_status_filtering">Aktiv</string>
     <string name="widget_status_starting">Wird gestartet…</string>
     <string name="widget_status_no_apps">Keine Apps gewählt</string>
     <string name="widget_status_failed">Start fehlgeschlagen</string>
     <string name="widget_blocked_today_label">Heute blockiert</string>
-    <string name="widget_blocked_today_inline">%1$s heute blockiert</string>
+    <string name="widget_blocked_today_inline">%1$s heute</string>
     <string name="widget_preview_blocked_sample">1.248 heute blockiert</string>
     <string name="widget_paused_until">Bis %1$s</string>
-    <string name="widget_tap_to_resume">Tippen zum Fortsetzen</string>
-    <string name="widget_tap_to_start">Tippen zum Starten</string>
     <string name="widget_open_app">App öffnen</string>
     <string name="widget_finish_setup">Tippen zum Abschließen</string>
     <string name="widget_scope_all">Alle Apps</string>
@@ -50,8 +48,13 @@
     <string name="widget_action_resume">Fortsetzen</string>
     <string name="widget_action_start">Starten</string>
     <string name="widget_action_open">Öffnen</string>
-    <string name="widget_action_update">Listen aktualisieren</string>
     <string name="widget_updating">Aktualisieren…</string>
-    <string name="widget_update_failed">Update fehlgeschlagen</string>
-    <string name="widget_updated_at">Aktualisiert %1$s</string>
+    <string name="widget_pausing">Wird pausiert…</string>
+    <string name="widget_resuming">Wird fortgesetzt…</string>
+    <string name="widget_pause_failed">Pausieren fehlgeschlagen</string>
+    <string name="widget_resume_failed">Fortsetzen fehlgeschlagen</string>
+    <string name="widget_choose_apps">Apps zum Filtern auswählen</string>
+    <string name="widget_action_choose">Auswählen</string>
+    <string name="widget_vpn_off">VPN getrennt</string>
+    <string name="widget_unavailable">Status nicht verfügbar</string>
 </resources>

@@ -17,27 +17,17 @@
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_initial_background"
+    android:background="@drawable/widget_background"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="14dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="16dp"
+    android:paddingEnd="16dp">
 
-    <FrameLayout
-        android:layout_width="38dp"
-        android:layout_height="38dp"
-        android:background="@drawable/widget_preview_circle">
-
-        <ImageView
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:layout_gravity="center"
-            android:importantForAccessibility="no"
-            android:src="@drawable/ic_tile"
-            android:tint="@color/widget_preview_on_tonal" />
-    </FrameLayout>
+    <ImageView
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/widget_mark_dynamic_paused" />
 
     <TextView
         android:layout_width="0dp"
@@ -45,9 +35,9 @@
         android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:text="@string/app_name"
-        android:textColor="@color/widget_preview_on_tonal"
-        android:textSize="15sp"
-        android:textStyle="bold" />
+        android:textColor="@color/widget_on_surface"
+        android:textSize="16sp" />
 </LinearLayout>

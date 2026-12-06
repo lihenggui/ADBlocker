@@ -17,6 +17,7 @@
 package li.mercury.adblocker.widget
 
 import androidx.datastore.preferences.core.mutablePreferencesOf
+import li.mercury.adblocker.core.data.repository.CachedOverview
 import li.mercury.adblocker.core.designsystem.component.MarkState
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.FilterMethod
@@ -58,15 +59,16 @@ class WidgetStateTest {
     }
 
     @Test
-    fun givenRootFiltering_whenBuildingSnapshot_thenShowsFilteringCountAndPauseAction() {
-        val updatedAt = Instant.parse("2026-06-01T10:00:00Z")
+    fun givenRootFiltering_whenBuildingSnapshot_thenShowsFilteringCountWeekAndPauseAction() {
+        val week = listOf(10L, 20L, 30L, 40L, 50L, 60L, 1248L)
         val snapshot = buildWidgetSnapshot(
             userData = UserData(onboardingDone = true, filterMethod = FilterMethod.Root),
-            daemon = status(paused = false, apps = 14, scope = FilteringScope.User, listsUpdated = updatedAt),
+            daemon = status(paused = false, apps = 14, scope = FilteringScope.User),
             vpn = VpnState.Off,
             engineAvailable = false,
             consentGiven = false,
             blockedToday = 1248,
+            week = week,
             snapshotDate = today,
             snapshotZone = ZoneOffset.UTC,
             capturedAt = now,
@@ -79,7 +81,21 @@ class WidgetStateTest {
         assertEquals(1248L, snapshot.blockedToday)
         assertEquals(14, snapshot.filteredApps)
         assertEquals(FilteringScope.User, snapshot.filteringScope)
-        assertEquals(updatedAt, snapshot.listsUpdatedAt)
+        assertEquals(week, snapshot.week)
+        assertEquals(true, snapshot.toggleChecked)
+
+        val partialWeek = buildWidgetSnapshot(
+            userData = UserData(onboardingDone = true, filterMethod = FilterMethod.Root),
+            daemon = status(paused = false),
+            vpn = VpnState.Off,
+            engineAvailable = false,
+            consentGiven = false,
+            blockedToday = 1,
+            week = listOf(1L, 2L),
+            snapshotDate = today,
+            listsUpdating = false,
+        )
+        assertNull(partialWeek.week)
     }
 
     @Test
@@ -197,8 +213,92 @@ class WidgetStateTest {
         assertEquals(WidgetStatus.Unavailable, staleStoppedRoot.status)
         assertEquals(WidgetPrimaryAction.OpenApp, staleStoppedRoot.primaryAction)
 
-        val nextDay = timed.effectiveAt(Instant.parse("2026-06-02T00:01:00Z"), ZoneOffset.UTC)
+        val nextDay = timed.copy(week = List(WEEK_DAYS) { 1L }).effectiveAt(Instant.parse("2026-06-02T00:01:00Z"), ZoneOffset.UTC)
         assertNull(nextDay.blockedToday)
+        assertNull(nextDay.week)
+    }
+
+    @Test
+    fun givenToggleTapped_whenEvaluatingNote_thenShowsItOnlyWhileCurrent() {
+        val filtering = WidgetSnapshot(
+            status = WidgetStatus.Filtering,
+            primaryAction = WidgetPrimaryAction.Pause,
+            method = FilterMethod.Vpn,
+        )
+        val pending = filtering.copy(note = WidgetActionNote(WidgetPrimaryAction.Pause, failed = false, atEpochSeconds = now.epochSecond))
+        assertEquals(pending.note, pending.effectiveAt(now.plusSeconds(PENDING_NOTE_SECONDS - 1), ZoneOffset.UTC).note)
+        assertEquals(false, pending.toggleChecked)
+        // A pause that never confirms, as when the process dies, is not shown forever.
+        assertNull(pending.effectiveAt(now.plusSeconds(PENDING_NOTE_SECONDS), ZoneOffset.UTC).note)
+
+        val failed = filtering.copy(note = WidgetActionNote(WidgetPrimaryAction.Pause, failed = true, atEpochSeconds = now.epochSecond))
+        assertEquals(failed.note, failed.effectiveAt(now.plusSeconds(FAILED_NOTE_SECONDS - 1), ZoneOffset.UTC).note)
+        assertEquals(true, failed.toggleChecked)
+        assertNull(failed.effectiveAt(now.plusSeconds(FAILED_NOTE_SECONDS), ZoneOffset.UTC).note)
+        assertNull(failed.effectiveAt(now.minusSeconds(1), ZoneOffset.UTC).note)
+
+        // Once the state has moved on, the note is no longer about it.
+        val paused = failed.copy(status = WidgetStatus.Paused, primaryAction = WidgetPrimaryAction.Resume)
+        assertNull(paused.effectiveAt(now, ZoneOffset.UTC).note)
+        assertEquals(false, paused.toggleChecked)
+
+        val resuming = paused.copy(note = WidgetActionNote(WidgetPrimaryAction.Resume, failed = false, atEpochSeconds = now.epochSecond))
+        assertEquals(true, resuming.toggleChecked)
+        val starting = WidgetSnapshot(
+            status = WidgetStatus.Stopped,
+            primaryAction = WidgetPrimaryAction.StartVpn,
+            note = WidgetActionNote(WidgetPrimaryAction.StartVpn, failed = false, atEpochSeconds = now.epochSecond),
+        )
+        assertEquals(true, starting.toggleChecked)
+    }
+
+    @Test
+    fun givenStoredStateFromDuringATap_whenTheTapIsNoLongerCarriedOut_thenItIsNotTakenForTheState() {
+        val pending = WidgetActionNote(WidgetPrimaryAction.Pause, failed = false, atEpochSeconds = now.epochSecond)
+        val failed = pending.copy(failed = true)
+        val shownDuringTap = WidgetSnapshot(status = WidgetStatus.Filtering, primaryAction = WidgetPrimaryAction.Pause, note = pending)
+
+        // Still being carried out by this process: what it showed is still the state.
+        assertEquals(false, showsStateBeforeTap(shownDuringTap, inFlight = pending))
+        // Done, failed, or lost with the process that carried it out: the state may be what the tap changed.
+        assertEquals(true, showsStateBeforeTap(shownDuringTap, inFlight = null))
+        assertEquals(true, showsStateBeforeTap(shownDuringTap, inFlight = failed))
+        assertEquals(false, showsStateBeforeTap(shownDuringTap.copy(note = failed), inFlight = null))
+        assertEquals(false, showsStateBeforeTap(shownDuringTap.copy(note = null), inFlight = null))
+    }
+
+    @Test
+    fun givenStatusOnlyRead_whenMergingWithWhatWasShown_thenKeepsTodaysCountsOfTheSameDayOnly() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        val shown = WidgetSnapshot(
+            method = FilterMethod.Root,
+            blockedToday = 42L,
+            week = listOf(1L, 2L, 3L, 4L, 5L, 6L, 42L),
+            snapshotDate = now.atZone(zone).toLocalDate().toString(),
+            snapshotZone = zone.id,
+        )
+        val statusOnly = CachedOverview(
+            method = FilterMethod.Root,
+            status = status(paused = false),
+            blockedToday = null,
+            localDate = null,
+            zoneId = null,
+            capturedAt = now.plusSeconds(60),
+        )
+
+        val merged = statusOnly.withCountsFrom(shown)
+        assertEquals(42L, merged.blockedToday)
+        assertEquals(shown.week, merged.week)
+        assertEquals(now.atZone(zone).toLocalDate(), merged.localDate)
+        assertEquals(zone, merged.zoneId)
+        assertEquals(statusOnly.status, merged.status)
+
+        // Counts from another day, another method or a read that has its own are not carried over.
+        val nextDay = statusOnly.copy(capturedAt = now.plusSeconds(86_400))
+        assertEquals(nextDay, nextDay.withCountsFrom(shown))
+        assertEquals(statusOnly, statusOnly.withCountsFrom(shown.copy(method = FilterMethod.Vpn)))
+        val counted = statusOnly.copy(blockedToday = 7L)
+        assertEquals(counted, counted.withCountsFrom(shown))
     }
 
     @Test
@@ -287,10 +387,11 @@ class WidgetStateTest {
             filteredApps = 9,
             filteringScope = FilteringScope.All,
             resumeAtEpochSeconds = now.plusSeconds(3600).epochSecond,
-            listsUpdatedEpochSeconds = now.minusSeconds(7200).epochSecond,
             listsUpdating = true,
             themeMode = ThemeMode.Light,
             useDynamicColor = false,
+            week = listOf(1L, 2L, 3L, 4L, 5L, 6L, 9876L),
+            note = WidgetActionNote(WidgetPrimaryAction.Resume, failed = true, atEpochSeconds = now.epochSecond),
         )
         val prefs = mutablePreferencesOf()
         prefs.writeWidgetSnapshot(original)
@@ -308,7 +409,6 @@ class WidgetStateTest {
         apps: Int? = 5,
         scope: FilteringScope = FilteringScope.Chosen,
         resumeAt: Instant? = null,
-        listsUpdated: Instant? = null,
     ) = DaemonStatus(
         running = running,
         pid = null,
@@ -321,7 +421,7 @@ class WidgetStateTest {
         paused = paused,
         resumeAt = resumeAt,
         ipv6 = null,
-        listsUpdated = listsUpdated,
+        listsUpdated = null,
         filteringScope = scope,
     )
 }

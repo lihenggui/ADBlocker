@@ -27,17 +27,15 @@
     <string name="tile_paused">已暂停</string>
     <string name="tile_stopped">未运行</string>
     <string name="widget_label">广告过滤</string>
-    <string name="widget_description">查看过滤状态与今日拦截数，一键暂停或恢复过滤、更新规则并打开活动记录。</string>
+    <string name="widget_description">查看是否正在过滤与今日拦截数，一键暂停或恢复过滤。</string>
     <string name="widget_status_filtering">过滤中</string>
     <string name="widget_status_starting">正在启动…</string>
     <string name="widget_status_no_apps">未选择应用</string>
     <string name="widget_status_failed">启动失败</string>
     <string name="widget_blocked_today_label">今日已拦截</string>
-    <string name="widget_blocked_today_inline">今日拦截 %1$s</string>
+    <string name="widget_blocked_today_inline">今日 %1$s</string>
     <string name="widget_preview_blocked_sample">今日拦截 1,248</string>
     <string name="widget_paused_until">至 %1$s</string>
-    <string name="widget_tap_to_resume">点击恢复</string>
-    <string name="widget_tap_to_start">点击开启</string>
     <string name="widget_open_app">打开应用</string>
     <string name="widget_finish_setup">轻触完成设置</string>
     <string name="widget_scope_all">全部应用</string>
@@ -49,8 +47,13 @@
     <string name="widget_action_resume">恢复</string>
     <string name="widget_action_start">开启</string>
     <string name="widget_action_open">打开</string>
-    <string name="widget_action_update">更新列表</string>
     <string name="widget_updating">正在更新…</string>
-    <string name="widget_update_failed">更新失败</string>
-    <string name="widget_updated_at">%1$s更新</string>
+    <string name="widget_pausing">正在暂停…</string>
+    <string name="widget_resuming">正在恢复…</string>
+    <string name="widget_pause_failed">暂停失败</string>
+    <string name="widget_resume_failed">恢复失败</string>
+    <string name="widget_choose_apps">选择要过滤的应用</string>
+    <string name="widget_action_choose">选择</string>
+    <string name="widget_vpn_off">VPN 已断开</string>
+    <string name="widget_unavailable">暂时读不到状态</string>
 </resources>

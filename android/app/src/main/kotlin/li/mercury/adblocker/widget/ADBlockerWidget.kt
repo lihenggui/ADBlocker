@@ -33,13 +33,11 @@ import kotlinx.coroutines.Job
 import java.time.Instant
 import java.time.ZoneId
 
-/** Responsive home screen widget adapting across compact, medium, wide, and tall sizes. */
+/** The home screen widget, in the layouts of [WidgetLayout]. */
 class ADBlockerWidget : GlanceAppWidget() {
     override val stateDefinition = PreferencesGlanceStateDefinition
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(COMPACT_WIDGET_SIZE, MEDIUM_WIDGET_SIZE, WIDE_WIDGET_SIZE, TALL_WIDGET_SIZE, TALL_WIDE_WIDGET_SIZE),
-    )
+    override val sizeMode: SizeMode = SizeMode.Responsive(WidgetLayout.sizes)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)

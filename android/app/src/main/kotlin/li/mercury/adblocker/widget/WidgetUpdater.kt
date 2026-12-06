@@ -20,6 +20,7 @@ import android.app.KeyguardManager
 import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
@@ -34,14 +35,12 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -53,11 +52,9 @@ import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.repository.CachedOverview
 import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
-import li.mercury.adblocker.core.data.repository.ListUpdateScheduler
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.OverviewRepository
 import li.mercury.adblocker.core.data.repository.UserDataRepository
-import li.mercury.adblocker.core.data.repository.WidgetListUpdateStatus
 import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.UserData
@@ -69,6 +66,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -90,7 +88,6 @@ class WidgetUpdater @Inject constructor(
     private val daemon: DaemonRepository,
     private val overview: OverviewRepository,
     private val lists: ListsRepository,
-    private val updateScheduler: ListUpdateScheduler,
     private val userData: UserDataRepository,
     private val vpn: VpnController,
     private val dataChanges: DataChanges,
@@ -106,10 +103,10 @@ class WidgetUpdater @Inject constructor(
     @Volatile
     private var vpnConsentNeeded: Boolean = false
 
-    @Volatile
-    private var widgetWorkStatus: WidgetListUpdateStatus = WidgetListUpdateStatus()
+    /** The tap being carried out, or the one that just failed; every render shows it while it is current. */
+    private val note = AtomicReference<WidgetActionNote?>(null)
 
-    @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+    @OptIn(FlowPreview::class)
     fun follow(scope: CoroutineScope) {
         val settingsChanges = userData.userData
             .map { listOf(it.onboardingDone, it.filterMethod, it.themeMode, it.useDynamicColor, it.rootSwitchPending, it.rootSwitchCancelling) }
@@ -130,18 +127,13 @@ class WidgetUpdater @Inject constructor(
             }
         }
         val listChanges = lists.updating.map { }
-        val workChanges = userData.userData
-            .map { it.method }
-            .distinctUntilChanged()
-            .flatMapLatest { method -> updateScheduler.observeWidgetUpdateState(method) }
-            .map { status -> widgetWorkStatus = status }
         val externalOverviewChanges = overview.externalUpdates.map {
             vpnConsentNeeded = false
             vpnStartFailed = false
         }
         scope.launch {
             // Observe externalUpdates (not overview.latest) so widget-driven reads never loop.
-            merge(dataChanges.changes, vpnChanges, listChanges, workChanges, settingsChanges, externalOverviewChanges)
+            merge(dataChanges.changes, vpnChanges, listChanges, settingsChanges, externalOverviewChanges)
                 .debounce(REFRESH_DEBOUNCE_MS)
                 .collect { refreshPassiveIfPlaced() }
         }
@@ -152,11 +144,12 @@ class WidgetUpdater @Inject constructor(
         appScope.launch { refreshPassiveIfPlaced() }
     }
 
-    /** Re-renders placed widgets (for theme, wallpaper, locale, or date changes) without I/O. */
+    /** Evaluates and renders placed widgets again, for a new locale, date, time or time zone, without root commands. */
     fun scheduleRerender(): Job = appScope.launch {
         val ids = placedIds()
         if (ids.isEmpty()) return@launch
-        rerenderNow()
+        // Glance composes again only for a changed state, which the forced render's epoch makes it.
+        refresh(ids, allowRootQuery = false, expectedMethod = null, forceRender = true)
     }
 
     /** Cancels pending expiry work when the last home screen widget is removed. */
@@ -170,9 +163,13 @@ class WidgetUpdater @Inject constructor(
         return appScope.launch { dispatchPrimaryAction(appWidgetId, expectedMethod, action) }
     }
 
-    internal fun scheduleUpdateLists(appWidgetId: Int, expectedMethod: FilterMethod): Job? {
+    /**
+     * Carries out a turn of the toggle to [checked], which the launcher has
+     * already shown. A turn that does not say to what is turned back.
+     */
+    internal fun scheduleToggle(appWidgetId: Int, expectedMethod: FilterMethod, checked: Boolean?): Job? {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
-        return appScope.launch { dispatchUpdateLists(appWidgetId, expectedMethod) }
+        return appScope.launch { dispatchToggle(appWidgetId, expectedMethod, checked) }
     }
 
     internal fun holdPendingResult(work: Job, pendingResult: BroadcastReceiver.PendingResult) {
@@ -191,72 +188,95 @@ class WidgetUpdater @Inject constructor(
         refresh(ids, allowRootQuery = false, expectedMethod = null, fromExpiryWorker = fromExpiryWorker)
     }
 
+    private suspend fun dispatchToggle(appWidgetId: Int, expectedMethod: FilterMethod, checked: Boolean?) {
+        val glanceId = resolvePlacedGlanceId(appWidgetId) ?: return
+        val currentClock = clock.get()
+        val effective = currentSnapshot(glanceId).effectiveAt(currentClock.instant(), currentClock.zone)
+        val action = checked?.let { toggleActionFor(effective, it) }
+        if (action == null || !dispatchPrimaryAction(appWidgetId, expectedMethod, action)) {
+            // The launcher turned the toggle; render the state again to turn it back.
+            renderAgain()
+        }
+    }
+
+    /** Returns whether the action was carried out or attempted, rather than refused. */
     private suspend fun dispatchPrimaryAction(
         appWidgetId: Int,
         expectedMethod: FilterMethod,
         action: WidgetPrimaryAction,
-    ) {
-        if (action == WidgetPrimaryAction.None || action == WidgetPrimaryAction.OpenApp) return
-        if (isDeviceLocked()) return
-        val glanceId = resolvePlacedGlanceId(appWidgetId) ?: return
-        if (!isSettledMethod(expectedMethod)) return
+    ): Boolean {
+        if (!isToggleAction(action)) return false
+        if (isDeviceLocked()) return false
+        val glanceId = resolvePlacedGlanceId(appWidgetId) ?: return false
+        if (!isSettledMethod(expectedMethod)) return false
         val currentClock = clock.get()
         val effective = currentSnapshot(glanceId).effectiveAt(currentClock.instant(), currentClock.zone)
-        if (effective.method != expectedMethod || effective.primaryAction != action) return
-        if (!actionInFlight.compareAndSet(false, true)) return
+        if (effective.method != expectedMethod || effective.primaryAction != action) return false
+        if (!actionInFlight.compareAndSet(false, true)) return false
         try {
-            executePrimaryAction(expectedMethod, action)
+            showNote(WidgetActionNote(action, failed = false, atEpochSeconds = currentClock.instant().epochSecond))
+            val done = executePrimaryAction(expectedMethod, action)
+            // A pause or resume that was refused because the state had already changed is not shown as failed:
+            // the note is only current while the state is still the one the tap meant to change.
+            note.set(if (done) null else WidgetActionNote(action, failed = true, atEpochSeconds = clock.get().instant().epochSecond))
         } finally {
-            actionInFlight.set(false)
-            val placed = placedIds()
-            if (placed.isNotEmpty()) {
-                refresh(placed, allowRootQuery = expectedMethod == FilterMethod.Root, expectedMethod = expectedMethod, forceRender = true)
-            }
-        }
-    }
-
-    private suspend fun dispatchUpdateLists(appWidgetId: Int, expectedMethod: FilterMethod) {
-        if (isDeviceLocked()) return
-        resolvePlacedGlanceId(appWidgetId) ?: return
-        if (!isSettledMethod(expectedMethod)) return
-        suspendRunCatching { updateScheduler.updateNowForMethod(expectedMethod) }
-            .onFailure { Timber.w("widget list update: %s", it.javaClass.simpleName) }
-        refreshPassiveIfPlaced()
-    }
-
-    private suspend fun executePrimaryAction(expectedMethod: FilterMethod, action: WidgetPrimaryAction) {
-        when (action) {
-            WidgetPrimaryAction.Pause -> {
-                suspendRunCatching { daemon.pauseForMethod(expectedMethod, minutes = null, allowMutation = { !isDeviceLocked() }) }
-                    .onFailure { Timber.w("widget pause: %s", it.javaClass.simpleName) }
-            }
-
-            WidgetPrimaryAction.Resume -> {
-                suspendRunCatching { daemon.resumeForMethod(expectedMethod, allowMutation = { !isDeviceLocked() }) }
-                    .onFailure { Timber.w("widget resume: %s", it.javaClass.simpleName) }
-            }
-
-            WidgetPrimaryAction.StartVpn -> {
-                if (expectedMethod != FilterMethod.Vpn || isDeviceLocked() || !isSettledMethod(FilterMethod.Vpn)) return
-                // Only call VpnService.prepare() after an explicit user tap, never during passive refreshes.
-                if (vpn.consentIntent() != null) {
-                    vpnConsentNeeded = true
-                    vpnStartFailed = false
-                    return
+            note.updateAndGet { if (it?.failed == false) null else it }
+            try {
+                val placed = placedIds()
+                if (placed.isNotEmpty()) {
+                    refresh(placed, allowRootQuery = expectedMethod == FilterMethod.Root, expectedMethod = expectedMethod, forceRender = true)
                 }
-                suspendRunCatching { vpn.start() }
-                    .onSuccess {
-                        vpnConsentNeeded = false
-                        vpnStartFailed = false
-                    }
-                    .onFailure {
-                        Timber.w("widget start vpn: %s", it.javaClass.simpleName)
-                        vpnStartFailed = true
-                    }
+            } finally {
+                // Held until the outcome is shown, so that a tap on another widget is not judged by the state before it.
+                actionInFlight.set(false)
             }
-
-            WidgetPrimaryAction.OpenApp, WidgetPrimaryAction.None -> Unit
         }
+        return true
+    }
+
+    /**
+     * Returns false when a pause or resume did not happen. Starting the VPN
+     * reports its own failure, as [WidgetStatus.Failed], and needing consent
+     * leaves the widget offering to open the app.
+     */
+    private suspend fun executePrimaryAction(expectedMethod: FilterMethod, action: WidgetPrimaryAction): Boolean = when (action) {
+        WidgetPrimaryAction.Pause -> {
+            suspendRunCatching { daemon.pauseForMethod(expectedMethod, minutes = null, allowMutation = { !isDeviceLocked() }) }
+                .onFailure { Timber.w("widget pause: %s", it.javaClass.simpleName) }
+                .getOrDefault(false)
+        }
+
+        WidgetPrimaryAction.Resume -> {
+            suspendRunCatching { daemon.resumeForMethod(expectedMethod, allowMutation = { !isDeviceLocked() }) }
+                .onFailure { Timber.w("widget resume: %s", it.javaClass.simpleName) }
+                .getOrDefault(false)
+        }
+
+        WidgetPrimaryAction.StartVpn -> {
+            startVpn(expectedMethod)
+            true
+        }
+
+        WidgetPrimaryAction.OpenApp, WidgetPrimaryAction.None -> true
+    }
+
+    private suspend fun startVpn(expectedMethod: FilterMethod) {
+        if (expectedMethod != FilterMethod.Vpn || isDeviceLocked() || !isSettledMethod(FilterMethod.Vpn)) return
+        // Only call VpnService.prepare() after an explicit user tap, never during passive refreshes.
+        if (vpn.consentIntent() != null) {
+            vpnConsentNeeded = true
+            vpnStartFailed = false
+            return
+        }
+        suspendRunCatching { vpn.start() }
+            .onSuccess {
+                vpnConsentNeeded = false
+                vpnStartFailed = false
+            }
+            .onFailure {
+                Timber.w("widget start vpn: %s", it.javaClass.simpleName)
+                vpnStartFailed = true
+            }
     }
 
     private suspend fun isSettledMethod(expectedMethod: FilterMethod): Boolean {
@@ -286,6 +306,38 @@ class WidgetUpdater @Inject constructor(
         getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId).toWidgetSnapshot()
     }.getOrDefault(WidgetSnapshot())
 
+    /** Shows [pending] on every placed widget at once, without reading the daemon. */
+    private suspend fun showNote(pending: WidgetActionNote) {
+        note.set(pending)
+        refreshMutex.withLock {
+            val ids = placedIds()
+            for (id in ids) {
+                writeState(id) { writeNote(pending) }
+            }
+            rerenderNow()
+            // Should the process end before the tap is carried out, the note still ends on time.
+            val shown = ids.firstOrNull()?.let { currentSnapshot(it) } ?: return@withLock
+            val currentClock = clock.get()
+            scheduleDurableExpiry(shown, currentClock.instant(), currentClock.zone, fromExpiryWorker = false)
+        }
+    }
+
+    /** Renders the placed widgets again as they are, which turns a toggle the launcher turned back. */
+    private suspend fun renderAgain() {
+        refreshMutex.withLock {
+            for (id in placedIds()) writeState(id) { bumpRenderEpoch() }
+            rerenderNow()
+        }
+    }
+
+    private suspend fun writeState(id: GlanceId, change: MutablePreferences.() -> Unit) {
+        suspendRunCatching {
+            updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { prefs ->
+                prefs.toMutablePreferences().apply(change)
+            }
+        }.onFailure { Timber.w("widget state write: %s", it.javaClass.simpleName) }
+    }
+
     private suspend fun rerenderNow() {
         renderMutex.withLock {
             suspendRunCatching { ADBlockerWidget().updateAll(context) }
@@ -310,17 +362,16 @@ class WidgetUpdater @Inject constructor(
             val previousById = ids.associateWith { currentSnapshot(it) }
             val fallbackPrevious = previousById.values.firstOrNull { it.capturedAtEpochSeconds != null }
                 ?: previousById.values.first()
-            val loaded = loadSnapshot(fallbackPrevious, previousById.values, allowRootQuery, expectedMethod)
+            val loaded = loadSnapshot(fallbackPrevious, allowRootQuery, expectedMethod)
             val snapshot = loaded.snapshot
             var anyChanged = false
             for (id in ids) {
                 if (!forceRender && previousById[id] == snapshot) continue
                 anyChanged = true
-                suspendRunCatching {
-                    updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { prefs ->
-                        prefs.toMutablePreferences().apply { writeWidgetSnapshot(snapshot) }
-                    }
-                }.onFailure { Timber.w("widget state write: %s", it.javaClass.simpleName) }
+                writeState(id) {
+                    writeWidgetSnapshot(snapshot)
+                    if (forceRender) bumpRenderEpoch()
+                }
             }
             if (forceRender || anyChanged) rerenderNow()
             // Schedule expiry using the same evaluation instant after state is written and rendered so
@@ -331,7 +382,6 @@ class WidgetUpdater @Inject constructor(
 
     private suspend fun loadSnapshot(
         previous: WidgetSnapshot,
-        allPrevious: Collection<WidgetSnapshot>,
         allowRootQuery: Boolean,
         expectedMethod: FilterMethod?,
     ): LoadedSnapshot {
@@ -344,54 +394,44 @@ class WidgetUpdater @Inject constructor(
         val engineAvailable = settings.method == FilterMethod.Vpn && vpn.engineAvailable()
         // Never invoke VpnService.prepare() passively; doing so can tear down another active VPN.
         val consentGiven = settings.method == FilterMethod.Vpn && vpnState != VpnState.Revoked && !vpnConsentNeeded
-        val workStatus = suspendRunCatching { updateScheduler.observeWidgetUpdateState(settings.method).first() }
-            .getOrDefault(widgetWorkStatus)
-        widgetWorkStatus = workStatus
-        val updating = lists.updating.value || workStatus.active
-        val updateFailed = !updating && workStatus.failed
-        val cached = readOverview(settings, vpnState, allowRootQuery, expectedMethod)
+        val updating = lists.updating.value
+        val cached = readOverview(settings, vpnState, allowRootQuery, expectedMethod)?.withCountsFrom(previous)
         // Sample evaluation time after readOverview so freshly captured snapshots are never ahead of now.
         val currentClock = clock.get()
         val now = currentClock.instant()
         val zone = currentClock.zone
-        val preservedUpdateEpoch = if (cached == null) {
-            allPrevious.asSequence()
-                .filter { it.method == settings.method }
-                .mapNotNull { it.listsUpdatedEpochSeconds }
-                .maxOrNull()
-        } else {
-            null
-        }
-        val recordedUpdateEpoch = maxEpoch(
-            maxEpoch(overview.listsUpdatedAt(settings.method)?.epochSecond, workStatus.updatedAtEpochSeconds),
-            preservedUpdateEpoch,
-        )
-        val raw = if (cached == null && settings.onboardingDone && settings.method == FilterMethod.Root && previous.method == FilterMethod.Root) {
+        val current = note.get()
+        // What the widget showed is carried over only when it is not the state before a tap that was carried out since.
+        val carried = settings.onboardingDone && settings.method == FilterMethod.Root && previous.method == FilterMethod.Root &&
+            !showsStateBeforeTap(previous, current)
+        val raw = if (cached == null && carried) {
             previous.copy(
-                listsUpdatedEpochSeconds = maxEpoch(previous.listsUpdatedEpochSeconds, recordedUpdateEpoch),
                 listsUpdating = updating,
-                listsUpdateFailed = updateFailed,
                 themeMode = settings.themeMode,
                 useDynamicColor = settings.useDynamicColor,
             )
         } else {
-            val built = buildWidgetSnapshot(
+            buildWidgetSnapshot(
                 userData = settings,
                 daemon = cached?.status,
                 vpn = vpnState,
                 engineAvailable = engineAvailable,
                 consentGiven = consentGiven,
                 blockedToday = cached?.blockedToday,
+                week = cached?.week,
                 snapshotDate = cached?.localDate,
                 snapshotZone = cached?.zoneId,
                 capturedAt = cached?.capturedAt,
                 listsUpdating = updating,
-                listsUpdateFailed = updateFailed,
                 vpnStartFailed = vpnStartFailed,
             )
-            built.copy(listsUpdatedEpochSeconds = maxEpoch(built.listsUpdatedEpochSeconds, recordedUpdateEpoch))
         }
-        return LoadedSnapshot(raw.effectiveAt(now, zone), now, zone)
+        // A tap being carried out is shown for as long as it takes, which a root command can make longer than the note lasts.
+        val shown = if (current?.failed == false) current.copy(atEpochSeconds = now.epochSecond) else current
+        val effective = raw.copy(note = shown).effectiveAt(now, zone)
+        // A failure the state has moved past is not shown again if the state comes back to what it was.
+        if (current?.failed == true && effective.note == null) note.compareAndSet(current, null)
+        return LoadedSnapshot(effective, now, zone)
     }
 
     private suspend fun readOverview(
@@ -421,7 +461,8 @@ class WidgetUpdater @Inject constructor(
 
     /**
      * Schedules one durable WorkManager wakeup for the earliest of timed pause
-     * expiry, Root freshness cutoff, or local midnight count rollover.
+     * expiry, Root freshness cutoff, local midnight count rollover, or the end
+     * of a note on a tap.
      */
     private fun scheduleDurableExpiry(
         snapshot: WidgetSnapshot,
@@ -430,6 +471,7 @@ class WidgetUpdater @Inject constructor(
         fromExpiryWorker: Boolean,
     ) {
         val pauseAt = snapshot.activeResumeAt(evaluatedAt)
+        val noteEndsAt = snapshot.note?.endsAt
         val staleAt = if (snapshot.method == FilterMethod.Root && snapshot.status in ROOT_EXPIRING_STATUSES) {
             snapshot.capturedAtEpochSeconds?.let { Instant.ofEpochSecond(it + ROOT_SNAPSHOT_FRESHNESS_SECONDS) }
         } else {
@@ -440,7 +482,7 @@ class WidgetUpdater @Inject constructor(
         } else {
             null
         }
-        val nextAt = listOfNotNull(pauseAt, staleAt, midnightAt).minOrNull()
+        val nextAt = listOfNotNull(pauseAt, staleAt, midnightAt, noteEndsAt).minOrNull()
         if (nextAt == null) {
             // The running expiry worker is already finishing with no follow-up work needed.
             if (!fromExpiryWorker) cancelScheduledExpiry()
@@ -454,12 +496,6 @@ class WidgetUpdater @Inject constructor(
         runCatching {
             WorkManager.getInstance(context).enqueueUniqueWork(EXPIRY_WORK_NAME, policy, request)
         }.onFailure { Timber.w("Unable to schedule widget expiry work") }
-    }
-
-    private fun maxEpoch(a: Long?, b: Long?): Long? = when {
-        a == null -> b
-        b == null -> a
-        else -> maxOf(a, b)
     }
 
     private companion object {

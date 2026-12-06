@@ -15,6 +15,4 @@
 -->
 <resources>
     <dimen name="widget_corner_radius">@android:dimen/system_app_widget_background_radius</dimen>
-    <!-- Concentric with 12 dp internal M3 padding inside Android's 28 dp widget background radius. -->
-    <dimen name="widget_inner_radius">16dp</dimen>
 </resources>

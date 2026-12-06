@@ -17,205 +17,77 @@
 package li.mercury.adblocker.widget
 
 import android.content.Context
-import android.os.Build
-import androidx.annotation.DrawableRes
-import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.action.Action
-import androidx.glance.color.DynamicThemeColorProviders
-import androidx.glance.unit.ColorProvider
+import li.mercury.adblocker.MainActivity
 import li.mercury.adblocker.R
-import li.mercury.adblocker.core.designsystem.component.MarkState
-import li.mercury.adblocker.core.designsystem.theme.adBlockerColorScheme
-import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
-import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.ui.formatClockTime
 import li.mercury.adblocker.core.ui.formatCount
-import li.mercury.adblocker.core.ui.relativeTime
 import java.time.Instant
-import androidx.glance.color.ColorProvider as DayNightColorProvider
+import java.util.Locale
 
-// Verified minimum sizes: every control keeps a 48 dp touch target with symmetric 14 dp outer margins.
-internal val COMPACT_WIDGET_SIZE = DpSize(160.dp, 56.dp)
-internal val MEDIUM_WIDGET_SIZE = DpSize(210.dp, 56.dp)
-internal val WIDE_WIDGET_SIZE = DpSize(304.dp, 56.dp)
-internal val TALL_WIDGET_SIZE = DpSize(240.dp, 152.dp)
-internal val TALL_WIDE_WIDGET_SIZE = DpSize(304.dp, 152.dp)
+/** The widget's layouts, from the smallest size each needs. */
+internal enum class WidgetLayout(val minSize: DpSize) {
+    /** The mark alone, which is the toggle. */
+    Mark(DpSize(48.dp, 48.dp)),
 
-internal fun isTwoLineRowStatus(status: WidgetStatus): Boolean = status == WidgetStatus.NoApps || status == WidgetStatus.Failed
+    /** The status and the small toggle. */
+    CompactRow(DpSize(120.dp, 48.dp)),
 
-internal data class WidgetPalette(
-    val fixedScheme: ColorScheme?,
-    @DrawableRes val markDrawable: Int?,
-    val cardBackground: ColorProvider,
-    val onCard: ColorProvider,
-    val secondaryText: ColorProvider,
-    val primaryButton: ColorProvider,
-    val onPrimaryButton: ColorProvider,
-    val secondaryButton: ColorProvider,
-    val onSecondaryButton: ColorProvider,
-    val disabledOnSecondaryButton: ColorProvider,
-    val innerCard: ColorProvider,
-    val innerCardButton: ColorProvider,
-    val onInnerCard: ColorProvider,
-    val innerCardSecondary: ColorProvider,
-)
+    /** The mark, the status and today's count, Activity and the toggle: as placed. */
+    Row(DpSize(250.dp, 48.dp)),
 
-/**
- * Resolves widget colors using only public Glance APIs. System-following themes
- * use [DynamicThemeColorProviders] (API 31+ Material You) or day/night
- * [DayNightColorProvider] pairs with vector mark drawables so the launcher
- * updates colors automatically even while the app process is cold. Fixed Light
- * and Dark themes resolve [adBlockerColorScheme] directly.
- */
-internal fun resolvePalette(context: Context, snapshot: WidgetSnapshot): WidgetPalette {
-    val filtering = snapshot.status == WidgetStatus.Filtering
-    val dynamicCapable = snapshot.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    return when {
-        snapshot.themeMode == ThemeMode.System && dynamicCapable -> {
-            dynamicSystemPalette(mark = systemDynamicMark(snapshot.markState), filtering = filtering)
-        }
+    /** The mark and the toggle above today's count, which need 160 dp in height to fit at the usual font size. */
+    Square(DpSize(120.dp, 160.dp)),
 
-        snapshot.themeMode == ThemeMode.System -> {
-            dayNightBrandPalette(context = context, mark = systemBrandMark(snapshot.markState), filtering = filtering)
-        }
+    /** [Row] above today's count and the last seven days. */
+    Panel(DpSize(250.dp, 160.dp)),
+    ;
 
-        else -> {
-            fixedPalette(
-                context = context,
-                dark = snapshot.themeMode == ThemeMode.Dark,
-                useDynamicColor = dynamicCapable,
-                filtering = filtering,
-            )
+    companion object {
+        /**
+         * The sizes the widget is laid out for: each layout's least, and
+         * [Row] again with the height its larger controls need.
+         */
+        val sizes: Set<DpSize> = entries.map { it.minSize }.toSet() + DpSize(Row.minSize.width, ROOMY_ROW_HEIGHT)
+
+        fun forSize(size: DpSize): WidgetLayout {
+            val tall = size.height >= Square.minSize.height
+            val wide = size.width >= Row.minSize.width
+            return when {
+                tall && wide -> Panel
+                tall && size.width >= Square.minSize.width -> Square
+                wide -> Row
+                size.width >= CompactRow.minSize.width -> CompactRow
+                else -> Mark
+            }
         }
     }
 }
 
-private fun dynamicSystemPalette(@DrawableRes mark: Int, filtering: Boolean): WidgetPalette {
-    val colors = DynamicThemeColorProviders
-    return WidgetPalette(
-        fixedScheme = null,
-        markDrawable = mark,
-        cardBackground = if (filtering) colors.primaryContainer else colors.widgetBackground,
-        onCard = if (filtering) colors.onPrimaryContainer else colors.onSurface,
-        secondaryText = colors.onSurfaceVariant,
-        primaryButton = colors.primary,
-        onPrimaryButton = colors.onPrimary,
-        secondaryButton = if (filtering) colors.surface else colors.surfaceVariant,
-        onSecondaryButton = if (filtering) colors.onSurface else colors.onSurfaceVariant,
-        disabledOnSecondaryButton = colors.outline,
-        innerCard = colors.surface,
-        innerCardButton = colors.surfaceVariant,
-        onInnerCard = colors.onSurface,
-        innerCardSecondary = colors.onSurfaceVariant,
-    )
-}
+/** A row lower than this, as a phone's home screen in landscape gives, has the small toggle and mark. */
+internal val ROOMY_ROW_HEIGHT = 72.dp
 
-private fun dayNightBrandPalette(context: Context, @DrawableRes mark: Int, filtering: Boolean): WidgetPalette {
-    val light = adBlockerColorScheme(context, darkTheme = false, useDynamicColor = false)
-    val dark = adBlockerColorScheme(context, darkTheme = true, useDynamicColor = false)
-    val onSecondaryLight = if (filtering) light.onSurface else light.onSurfaceVariant
-    val onSecondaryDark = if (filtering) dark.onSurface else dark.onSurfaceVariant
-    return WidgetPalette(
-        fixedScheme = null,
-        markDrawable = mark,
-        cardBackground = DayNightColorProvider(
-            day = if (filtering) light.primaryContainer else light.surfaceContainer,
-            night = if (filtering) dark.primaryContainer else dark.surfaceContainer,
-        ),
-        onCard = DayNightColorProvider(
-            day = if (filtering) light.onPrimaryContainer else light.onSurface,
-            night = if (filtering) dark.onPrimaryContainer else dark.onSurface,
-        ),
-        secondaryText = DayNightColorProvider(
-            day = if (filtering) light.onPrimaryContainer.copy(alpha = 0.76f) else light.onSurfaceVariant,
-            night = if (filtering) dark.onPrimaryContainer.copy(alpha = 0.76f) else dark.onSurfaceVariant,
-        ),
-        primaryButton = DayNightColorProvider(day = light.primary, night = dark.primary),
-        onPrimaryButton = DayNightColorProvider(day = light.onPrimary, night = dark.onPrimary),
-        secondaryButton = DayNightColorProvider(
-            day = if (filtering) light.surfaceContainerLowest else light.surfaceContainerHigh,
-            night = if (filtering) dark.surfaceContainerLowest else dark.surfaceContainerHigh,
-        ),
-        onSecondaryButton = DayNightColorProvider(day = onSecondaryLight, night = onSecondaryDark),
-        disabledOnSecondaryButton = DayNightColorProvider(
-            day = onSecondaryLight.copy(alpha = DISABLED_ALPHA),
-            night = onSecondaryDark.copy(alpha = DISABLED_ALPHA),
-        ),
-        innerCard = DayNightColorProvider(day = light.surfaceContainerLowest, night = dark.surfaceContainerLowest),
-        innerCardButton = DayNightColorProvider(day = light.surfaceContainerHigh, night = dark.surfaceContainerHigh),
-        onInnerCard = DayNightColorProvider(day = light.onSurface, night = dark.onSurface),
-        innerCardSecondary = DayNightColorProvider(day = light.onSurfaceVariant, night = dark.onSurfaceVariant),
-    )
-}
+/** The size of today's count where it is large: smaller for a count too long to fit at [sizeSp]. */
+internal fun bigCountSp(text: String, sizeSp: Float): Float = if (text.length <= BIG_COUNT_CHARS) sizeSp else sizeSp * BIG_COUNT_CHARS / text.length
 
-private fun fixedPalette(context: Context, dark: Boolean, useDynamicColor: Boolean, filtering: Boolean): WidgetPalette {
-    val scheme = adBlockerColorScheme(context, darkTheme = dark, useDynamicColor = useDynamicColor)
-    val onSecondary = if (filtering) scheme.onSurface else scheme.onSurfaceVariant
-    return WidgetPalette(
-        fixedScheme = scheme,
-        markDrawable = null,
-        cardBackground = ColorProvider(if (filtering) scheme.primaryContainer else scheme.surfaceContainer),
-        onCard = ColorProvider(if (filtering) scheme.onPrimaryContainer else scheme.onSurface),
-        secondaryText = ColorProvider(if (filtering) scheme.onPrimaryContainer.copy(alpha = 0.76f) else scheme.onSurfaceVariant),
-        primaryButton = ColorProvider(scheme.primary),
-        onPrimaryButton = ColorProvider(scheme.onPrimary),
-        secondaryButton = ColorProvider(if (filtering) scheme.surfaceContainerLowest else scheme.surfaceContainerHigh),
-        onSecondaryButton = ColorProvider(onSecondary),
-        disabledOnSecondaryButton = ColorProvider(onSecondary.copy(alpha = DISABLED_ALPHA)),
-        innerCard = ColorProvider(scheme.surfaceContainerLowest),
-        innerCardButton = ColorProvider(scheme.surfaceContainerHigh),
-        onInnerCard = ColorProvider(scheme.onSurface),
-        innerCardSecondary = ColorProvider(scheme.onSurfaceVariant),
-    )
-}
+private const val BIG_COUNT_CHARS = 5
 
-@DrawableRes
-private fun systemDynamicMark(state: MarkState): Int = when (state) {
-    MarkState.Filtering -> R.drawable.ic_widget_mark_filtering
-    MarkState.Paused -> R.drawable.ic_widget_mark_paused
-    MarkState.Stopped -> R.drawable.ic_widget_mark_stopped
-}
+/** A line of text under the status, and how to show it. */
+internal data class WidgetLine(val text: String, val isError: Boolean = false, val inProgress: Boolean = false)
 
-@DrawableRes
-private fun systemBrandMark(state: MarkState): Int = when (state) {
-    MarkState.Filtering -> R.drawable.ic_widget_mark_brand_filtering
-    MarkState.Paused -> R.drawable.ic_widget_mark_brand_paused
-    MarkState.Stopped -> R.drawable.ic_widget_mark_stopped
-}
+/** What sits at the end of the status: the toggle, or what to do instead. */
+internal sealed interface WidgetTrailing {
+    data object Toggle : WidgetTrailing
 
-internal fun primaryClickAction(context: Context, appWidgetId: Int, snapshot: WidgetSnapshot): Action? = when (snapshot.primaryAction) {
-    WidgetPrimaryAction.None -> null
+    data object Progress : WidgetTrailing
 
-    WidgetPrimaryAction.OpenApp -> openAppAction(context)
+    data class Button(val label: String, val destination: String, val filled: Boolean) : WidgetTrailing
 
-    WidgetPrimaryAction.Pause -> widgetBroadcastAction(
-        context = context,
-        appWidgetId = appWidgetId,
-        actionName = if (snapshot.method == FilterMethod.Root) ACTION_PAUSE_ROOT else ACTION_PAUSE_VPN,
-    )
-
-    WidgetPrimaryAction.Resume -> widgetBroadcastAction(
-        context = context,
-        appWidgetId = appWidgetId,
-        actionName = if (snapshot.method == FilterMethod.Root) ACTION_RESUME_ROOT else ACTION_RESUME_VPN,
-    )
-
-    WidgetPrimaryAction.StartVpn -> widgetBroadcastAction(context, appWidgetId, ACTION_START_VPN)
-}
-
-internal fun updateListsClickAction(context: Context, appWidgetId: Int, snapshot: WidgetSnapshot): Action? = if (snapshot.listsUpdating) {
-    null
-} else {
-    widgetBroadcastAction(
-        context = context,
-        appWidgetId = appWidgetId,
-        actionName = if (snapshot.method == FilterMethod.Root) ACTION_UPDATE_ROOT else ACTION_UPDATE_VPN,
-    )
+    data object Nothing : WidgetTrailing
 }
 
 internal fun statusTitle(context: Context, status: WidgetStatus): String = when (status) {
@@ -228,79 +100,129 @@ internal fun statusTitle(context: Context, status: WidgetStatus): String = when 
     WidgetStatus.Failed -> context.getString(R.string.widget_status_failed)
 }
 
-internal fun compactSubtitle(context: Context, snapshot: WidgetSnapshot, now: Instant): String? = when (snapshot.status) {
-    WidgetStatus.Onboarding -> context.getString(R.string.widget_finish_setup)
+/**
+ * The line under the status in [layout]: what a tap on the toggle is doing
+ * or failed to do, then what the lists are doing, then the state's own
+ * detail. Where today's count is shown in large, the line names what is
+ * filtered instead; where a button opens the app, it does not say so too.
+ */
+internal fun statusLine(context: Context, snapshot: WidgetSnapshot, now: Instant, layout: WidgetLayout): WidgetLine? {
+    snapshot.note?.let { return noteLine(context, it) }
+    val active = snapshot.status == WidgetStatus.Filtering || snapshot.status == WidgetStatus.Paused
+    if (active && snapshot.listsUpdating) return WidgetLine(context.getString(R.string.widget_updating), inProgress = true)
+    val countShown = (layout == WidgetLayout.Square || layout == WidgetLayout.Panel) && showsCount(snapshot)
+    val opensApp = if (layout == WidgetLayout.Row || layout == WidgetLayout.Panel) null else context.getString(R.string.widget_open_app)
+    val text = when (snapshot.status) {
+        WidgetStatus.Filtering -> if (countShown) scopeText(context, snapshot) else blockedToday(context, snapshot)
 
-    WidgetStatus.Filtering -> context.getString(R.string.widget_blocked_today_label)
+        WidgetStatus.Paused -> snapshot.activeResumeAt(now)?.let {
+            context.getString(R.string.widget_paused_until, formatClockTime(context, it))
+        } ?: if (countShown) null else blockedToday(context, snapshot)
 
-    WidgetStatus.Paused -> snapshot.activeResumeAt(now)?.let {
-        context.getString(R.string.widget_paused_until, formatClockTime(context, it))
-    } ?: context.getString(R.string.widget_tap_to_resume)
+        WidgetStatus.NoApps -> context.getString(R.string.widget_choose_apps)
 
-    WidgetStatus.NoApps, WidgetStatus.Failed, WidgetStatus.Unavailable -> context.getString(R.string.widget_open_app)
+        WidgetStatus.Starting -> null
 
-    WidgetStatus.Starting -> null
+        WidgetStatus.Stopped -> if (snapshot.primaryAction == WidgetPrimaryAction.StartVpn) context.getString(R.string.widget_vpn_off) else opensApp
 
-    WidgetStatus.Stopped -> if (snapshot.primaryAction == WidgetPrimaryAction.StartVpn) {
-        context.getString(R.string.widget_tap_to_start)
-    } else {
-        context.getString(R.string.widget_open_app)
+        WidgetStatus.Failed -> opensApp
+
+        WidgetStatus.Onboarding -> context.getString(R.string.widget_finish_setup)
+
+        WidgetStatus.Unavailable -> context.getString(R.string.widget_unavailable)
     }
-}
-
-internal fun wideSubtitle(context: Context, snapshot: WidgetSnapshot, now: Instant): String? = when (snapshot.status) {
-    WidgetStatus.Filtering -> snapshot.blockedToday?.let {
-        val locale = context.resources.configuration.locales[0]
-        context.getString(R.string.widget_blocked_today_inline, formatCount(it, locale))
-    }
-
-    else -> compactSubtitle(context, snapshot, now)
-}
-
-internal fun tallHeaderSubtitle(context: Context, snapshot: WidgetSnapshot, now: Instant): String? = when (snapshot.status) {
-    WidgetStatus.Filtering -> when (snapshot.filteringScope) {
-        FilteringScope.All -> context.getString(R.string.widget_scope_all)
-
-        FilteringScope.User -> context.getString(R.string.widget_scope_user)
-
-        FilteringScope.Chosen -> snapshot.filteredApps?.takeIf { it > 0 }?.let { count ->
-            context.resources.getQuantityString(R.plurals.widget_filtered_apps, count, count)
-        }
-    }
-
-    else -> compactSubtitle(context, snapshot, now)
-}
-
-internal fun listsUpdatedCaption(context: Context, snapshot: WidgetSnapshot, now: Instant): String? {
-    if (snapshot.listsUpdating) return context.getString(R.string.widget_updating)
-    if (snapshot.listsUpdateFailed) return context.getString(R.string.widget_update_failed)
-    val updated = snapshot.listsUpdatedAt ?: return null
-    val locale = context.resources.configuration.locales[0]
-    return context.getString(R.string.widget_updated_at, relativeTime(updated, now, locale))
-}
-
-@DrawableRes
-internal fun primaryActionIcon(action: WidgetPrimaryAction): Int = when (action) {
-    WidgetPrimaryAction.Pause -> R.drawable.ic_widget_pause
-    WidgetPrimaryAction.OpenApp -> R.drawable.ic_widget_open_app
-    else -> R.drawable.ic_widget_play
-}
-
-internal fun primaryActionLabel(context: Context, action: WidgetPrimaryAction): String = when (action) {
-    WidgetPrimaryAction.Pause -> context.getString(R.string.widget_action_pause)
-    WidgetPrimaryAction.Resume -> context.getString(R.string.widget_action_resume)
-    WidgetPrimaryAction.StartVpn -> context.getString(R.string.widget_action_start)
-    WidgetPrimaryAction.OpenApp -> context.getString(R.string.widget_action_open)
-    WidgetPrimaryAction.None -> context.getString(R.string.widget_status_starting)
+    return text?.let { WidgetLine(it) }
 }
 
 /**
- * Caps text size in fixed-height one-row widgets so large system font scales
- * (up to 200%) keep status titles readable without clipping out of the 56 dp row.
+ * The 2×2 widget's line under today's count: news of a tap or of the lists
+ * if there is any, or else the count's label. Without the count, the status line.
+ */
+internal fun squareLine(context: Context, snapshot: WidgetSnapshot, now: Instant): WidgetLine? {
+    val line = statusLine(context, snapshot, now, WidgetLayout.Square)
+    if (!showsCount(snapshot)) return line
+    val news = snapshot.note != null || line?.isError == true || line?.inProgress == true
+    return if (news) line else WidgetLine(context.getString(R.string.widget_blocked_today_label))
+}
+
+/** What the 1×1 widget's toggle is to TalkBack, with no text beside it: a tap's progress or failure, or the status. */
+internal fun markToggleDescription(context: Context, snapshot: WidgetSnapshot): String = snapshot.note?.let { noteLine(context, it).text } ?: statusTitle(context, snapshot.status)
+
+private fun noteLine(context: Context, note: WidgetActionNote): WidgetLine = when {
+    note.failed -> WidgetLine(
+        context.getString(if (note.action == WidgetPrimaryAction.Pause) R.string.widget_pause_failed else R.string.widget_resume_failed),
+        isError = true,
+    )
+
+    else -> WidgetLine(
+        context.getString(
+            when (note.action) {
+                WidgetPrimaryAction.Pause -> R.string.widget_pausing
+                WidgetPrimaryAction.Resume -> R.string.widget_resuming
+                else -> R.string.widget_status_starting
+            },
+        ),
+    )
+}
+
+private fun blockedToday(context: Context, snapshot: WidgetSnapshot): String? = snapshot.blockedToday?.let {
+    context.getString(R.string.widget_blocked_today_inline, formatCount(it, locale(context)))
+}
+
+private fun scopeText(context: Context, snapshot: WidgetSnapshot): String? = when (snapshot.filteringScope) {
+    FilteringScope.All -> context.getString(R.string.widget_scope_all)
+
+    FilteringScope.User -> context.getString(R.string.widget_scope_user)
+
+    FilteringScope.Chosen -> snapshot.filteredApps?.takeIf { it > 0 }?.let { count ->
+        context.resources.getQuantityString(R.plurals.widget_filtered_apps, count, count)
+    }
+}
+
+internal fun trailing(context: Context, snapshot: WidgetSnapshot): WidgetTrailing = when {
+    isToggleAction(snapshot.primaryAction) -> WidgetTrailing.Toggle
+
+    snapshot.status == WidgetStatus.Starting -> WidgetTrailing.Progress
+
+    snapshot.status == WidgetStatus.NoApps -> WidgetTrailing.Button(
+        label = context.getString(R.string.widget_action_choose),
+        destination = MainActivity.DESTINATION_APPS,
+        filled = false,
+    )
+
+    snapshot.status == WidgetStatus.Onboarding -> WidgetTrailing.Button(
+        label = context.getString(R.string.widget_action_start),
+        destination = MainActivity.DESTINATION_OVERVIEW,
+        filled = true,
+    )
+
+    snapshot.primaryAction == WidgetPrimaryAction.OpenApp -> WidgetTrailing.Button(
+        label = context.getString(R.string.widget_action_open),
+        destination = MainActivity.DESTINATION_OVERVIEW,
+        filled = false,
+    )
+
+    else -> WidgetTrailing.Nothing
+}
+
+/** Where a tap on the widget outside its buttons goes. */
+internal fun cardDestination(snapshot: WidgetSnapshot): String = if (snapshot.status == WidgetStatus.NoApps) {
+    MainActivity.DESTINATION_APPS
+} else {
+    MainActivity.DESTINATION_OVERVIEW
+}
+
+/** Whether today's count, and with room the last seven days, is shown large. */
+internal fun showsCount(snapshot: WidgetSnapshot): Boolean = snapshot.blockedToday != null &&
+    (snapshot.status == WidgetStatus.Filtering || snapshot.status == WidgetStatus.Paused)
+
+internal fun locale(context: Context): Locale = context.resources.configuration.locales[0]
+
+/**
+ * Caps text size so that large font scales (up to 200%) keep the text in the
+ * 48 dp rows the launcher may give the widget, rather than clipping it.
  */
 internal fun cappedWidgetSp(baseSp: Float, maxDp: Float, fontScale: Float): TextUnit {
     val scale = fontScale.coerceAtLeast(1f)
     return minOf(baseSp, maxDp / scale).sp
 }
-
-private const val DISABLED_ALPHA = 0.55f

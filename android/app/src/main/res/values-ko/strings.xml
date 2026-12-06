@@ -27,17 +27,15 @@
     <string name="tile_paused">일시중지됨</string>
     <string name="tile_stopped">실행 중 아님</string>
     <string name="widget_label">광고 필터링</string>
-    <string name="widget_description">필터링 상태와 오늘 차단 수를 확인하고 일시중지·재개, 목록 업데이트, 활동을 엽니다.</string>
+    <string name="widget_description">필터링 상태와 오늘 차단한 수를 확인하고 필터링을 일시중지하거나 재개합니다.</string>
     <string name="widget_status_filtering">필터링 중</string>
     <string name="widget_status_starting">시작 중…</string>
     <string name="widget_status_no_apps">선택된 앱 없음</string>
     <string name="widget_status_failed">시작할 수 없음</string>
     <string name="widget_blocked_today_label">오늘 차단됨</string>
-    <string name="widget_blocked_today_inline">오늘 %1$s건 차단</string>
+    <string name="widget_blocked_today_inline">오늘 %1$s</string>
     <string name="widget_preview_blocked_sample">오늘 1,248건 차단</string>
     <string name="widget_paused_until">%1$s까지</string>
-    <string name="widget_tap_to_resume">탭하여 재개</string>
-    <string name="widget_tap_to_start">탭하여 시작</string>
     <string name="widget_open_app">앱 열기</string>
     <string name="widget_finish_setup">탭하여 설정 완료</string>
     <string name="widget_scope_all">모든 앱</string>
@@ -49,8 +47,13 @@
     <string name="widget_action_resume">재개</string>
     <string name="widget_action_start">시작</string>
     <string name="widget_action_open">열기</string>
-    <string name="widget_action_update">목록 업데이트</string>
     <string name="widget_updating">업데이트 중…</string>
-    <string name="widget_update_failed">업데이트 실패</string>
-    <string name="widget_updated_at">%1$s 업데이트됨</string>
+    <string name="widget_pausing">일시중지하는 중…</string>
+    <string name="widget_resuming">재개하는 중…</string>
+    <string name="widget_pause_failed">일시중지하지 못함</string>
+    <string name="widget_resume_failed">재개하지 못함</string>
+    <string name="widget_choose_apps">필터링할 앱 선택</string>
+    <string name="widget_action_choose">선택</string>
+    <string name="widget_vpn_off">VPN 연결 해제됨</string>
+    <string name="widget_unavailable">상태를 확인할 수 없음</string>
 </resources>

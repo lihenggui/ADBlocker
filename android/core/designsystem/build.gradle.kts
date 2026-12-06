@@ -28,7 +28,6 @@ dependencies {
     api(libs.androidx.compose.material3)
     api(libs.androidx.compose.runtime)
     api(libs.androidx.compose.ui)
-    implementation(libs.androidx.core.ktx)
 
     testImplementation(libs.kotlin.test.junit)
 }

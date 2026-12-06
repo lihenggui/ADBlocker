@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import java.time.ZoneOffset
 
-/** Renders the real Glance RemoteViews across responsive sizes and protection states. */
+/** Renders the real Glance RemoteViews in each layout, and the row in each state. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -71,23 +71,26 @@ class WidgetScreenshotTests {
     }
 
     @Test
-    fun givenWideWidget_whenRenderedAcrossStatesInLight_thenMatchesGolden() {
+    fun givenRowWidget_whenRenderedAcrossStatesInLight_thenMatchesGolden() {
         captureStates(dark = false, name = "Widget_States_Light")
     }
 
     @Test
-    fun givenWideWidget_whenRenderedAcrossStatesInDark_thenMatchesGolden() {
+    fun givenRowWidget_whenRenderedAcrossStatesInDark_thenMatchesGolden() {
         captureStates(dark = true, name = "Widget_States_Dark")
     }
 
     private fun captureSizes(dark: Boolean, name: String) {
         val snapshot = filteringSnapshot(dark)
         val rendered = listOf(
-            DpSize(164.dp, 68.dp),
-            DpSize(228.dp, 68.dp),
-            DpSize(328.dp, 68.dp),
-            DpSize(268.dp, 164.dp),
-            DpSize(328.dp, 164.dp),
+            DpSize(76.dp, 76.dp),
+            DpSize(164.dp, 76.dp),
+            DpSize(340.dp, 76.dp),
+            // A row in a phone's landscape home screen, with the small controls.
+            DpSize(340.dp, 51.dp),
+            // The tall layouts at the least size they are chosen for.
+            DpSize(120.dp, 160.dp),
+            DpSize(340.dp, 160.dp),
         ).map { size -> size to composeWidget(size, snapshot) }
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, darkMode = dark) {
             WidgetGallery(rendered)
@@ -95,62 +98,22 @@ class WidgetScreenshotTests {
     }
 
     private fun captureStates(dark: Boolean, name: String) {
-        val theme = if (dark) ThemeMode.Dark else ThemeMode.Light
         val now = clockRule.now
+        val filtering = filteringSnapshot(dark)
+        val paused = filtering.copy(status = WidgetStatus.Paused, primaryAction = WidgetPrimaryAction.Resume)
+        val other = WidgetSnapshot(themeMode = filtering.themeMode, useDynamicColor = false)
+        // An indeterminate progress indicator is captured at whatever frame it reached: Updating and Starting are left out.
         val snapshots = listOf(
-            WidgetSnapshot(
-                status = WidgetStatus.Paused,
-                primaryAction = WidgetPrimaryAction.Resume,
-                method = FilterMethod.Vpn,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
-            WidgetSnapshot(
-                status = WidgetStatus.Paused,
-                primaryAction = WidgetPrimaryAction.Resume,
-                method = FilterMethod.Vpn,
-                resumeAtEpochSeconds = now.plusSeconds(3_600).epochSecond,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
-            WidgetSnapshot(
-                status = WidgetStatus.NoApps,
-                primaryAction = WidgetPrimaryAction.OpenApp,
-                method = FilterMethod.Vpn,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
-            WidgetSnapshot(
-                status = WidgetStatus.Stopped,
-                primaryAction = WidgetPrimaryAction.StartVpn,
-                method = FilterMethod.Vpn,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
-            WidgetSnapshot(
-                status = WidgetStatus.Failed,
-                primaryAction = WidgetPrimaryAction.OpenApp,
-                method = FilterMethod.Vpn,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
-            WidgetSnapshot(
-                status = WidgetStatus.Unavailable,
-                primaryAction = WidgetPrimaryAction.OpenApp,
-                method = FilterMethod.Root,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
-            WidgetSnapshot(
-                status = WidgetStatus.Onboarding,
-                primaryAction = WidgetPrimaryAction.OpenApp,
-                method = FilterMethod.Vpn,
-                themeMode = theme,
-                useDynamicColor = false,
-            ),
+            filtering.copy(note = WidgetActionNote(WidgetPrimaryAction.Pause, failed = false, atEpochSeconds = now.epochSecond)),
+            filtering.copy(note = WidgetActionNote(WidgetPrimaryAction.Pause, failed = true, atEpochSeconds = now.epochSecond)),
+            paused.copy(resumeAtEpochSeconds = now.plusSeconds(3_600).epochSecond),
+            other.copy(status = WidgetStatus.Stopped, primaryAction = WidgetPrimaryAction.StartVpn, method = FilterMethod.Vpn),
+            other.copy(status = WidgetStatus.Failed, primaryAction = WidgetPrimaryAction.OpenApp, method = FilterMethod.Vpn),
+            other.copy(status = WidgetStatus.NoApps, primaryAction = WidgetPrimaryAction.OpenApp, method = FilterMethod.Root),
+            other.copy(status = WidgetStatus.Onboarding, primaryAction = WidgetPrimaryAction.OpenApp),
         )
-        val widePreviewSize = DpSize(328.dp, 68.dp)
-        val rendered = snapshots.map { snapshot -> widePreviewSize to composeWidget(widePreviewSize, snapshot) }
+        val rowSize = DpSize(340.dp, 72.dp)
+        val rendered = snapshots.map { snapshot -> rowSize to composeWidget(rowSize, snapshot) }
         composeTestRule.captureForDevice("phone", DefaultTestDevices.PHONE.spec, name, darkMode = dark) {
             WidgetGallery(rendered)
         }
@@ -163,12 +126,12 @@ class WidgetScreenshotTests {
             primaryAction = WidgetPrimaryAction.Pause,
             method = FilterMethod.Vpn,
             blockedToday = 1_248L,
+            week = listOf(1_820L, 2_410L, 1_390L, 2_960L, 2_150L, 1_710L, 1_248L),
             snapshotDate = now.atZone(ZoneOffset.UTC).toLocalDate().toString(),
             snapshotZone = ZoneOffset.UTC.id,
             capturedAtEpochSeconds = now.epochSecond,
             filteredApps = 12,
             filteringScope = FilteringScope.Chosen,
-            listsUpdatedEpochSeconds = now.minusSeconds(7_200).epochSecond,
             themeMode = if (dark) ThemeMode.Dark else ThemeMode.Light,
             useDynamicColor = false,
         )

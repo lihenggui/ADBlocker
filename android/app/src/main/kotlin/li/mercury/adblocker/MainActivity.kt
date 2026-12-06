@@ -39,6 +39,7 @@ import li.mercury.adblocker.core.designsystem.motion.rememberScreenTransitions
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.feature.activity.api.navigation.ActivityNavKey
+import li.mercury.adblocker.feature.apps.api.navigation.AppsNavKey
 import li.mercury.adblocker.feature.onboarding.impl.OnboardingScreen
 import li.mercury.adblocker.feature.overview.api.navigation.OverviewNavKey
 import li.mercury.adblocker.ui.ADBlockerApp
@@ -134,6 +135,7 @@ class MainActivity : ComponentActivity() {
     private fun destinationFor(key: String?): NavKey? = when (key) {
         DESTINATION_OVERVIEW -> OverviewNavKey
         DESTINATION_ACTIVITY -> ActivityNavKey
+        DESTINATION_APPS -> AppsNavKey
         else -> null
     }
 
@@ -141,6 +143,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_DESTINATION = "li.mercury.adblocker.extra.DESTINATION"
         const val DESTINATION_OVERVIEW = "overview"
         const val DESTINATION_ACTIVITY = "activity"
+        const val DESTINATION_APPS = "apps"
 
         private const val STATE_DESTINATION = "requested_destination"
 

@@ -55,6 +55,8 @@ data class CachedOverview(
     val status: DaemonStatus,
     /** Today's total blocked count when read from stats; null when only status was read. */
     val blockedToday: Long?,
+    /** The last seven days' totals, oldest first, today last, with [blockedToday]. */
+    val week: List<Long>? = null,
     val localDate: LocalDate?,
     val zoneId: ZoneId?,
     val capturedAt: Instant,
@@ -140,6 +142,7 @@ internal class AbdOverviewRepository(
             method = method,
             status = status,
             blockedToday = previous?.blockedToday,
+            week = previous?.week,
             localDate = previous?.localDate,
             zoneId = previous?.zoneId,
             capturedAt = now,
@@ -174,6 +177,7 @@ internal class AbdOverviewRepository(
             method = method,
             status = snapshot.status,
             blockedToday = snapshot.stats.today.total,
+            week = snapshot.stats.week.map { it.blocked.total },
             localDate = now.atZone(zone).toLocalDate(),
             zoneId = zone,
             capturedAt = now,

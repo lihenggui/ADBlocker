@@ -19,41 +19,27 @@
     android:viewportWidth="280"
     android:viewportHeight="64">
     <path
-        android:fillColor="@color/widget_preview_container"
-        android:pathData="M24,4 H256 A20,20 0 0,1 276,24 V40 A20,20 0 0,1 256,60 H24 A20,20 0 0,1 4,40 V24 A20,20 0 0,1 24,4 Z" />
-    <!-- Status mark disc -->
+        android:fillColor="@color/widget_brand_background"
+        android:pathData="M24,0 H256 A24,24 0 0,1 280,24 V40 A24,24 0 0,1 256,64 H24 A24,24 0 0,1 0,40 V24 A24,24 0 0,1 24,0 Z" />
     <path
-        android:fillColor="@color/widget_preview_primary"
-        android:pathData="M34,14 A18,18 0 1,0 34,50 A18,18 0 1,0 34,14 Z" />
+        android:fillColor="@color/widget_brand_primary"
+        android:pathData="M16,32 A20,20 0 1,0 56,32 A20,20 0 1,0 16,32 Z" />
     <path
-        android:fillColor="@color/widget_preview_on_primary"
-        android:pathData="M25,29 H43 A3,3 0 0,1 43,35 H25 A3,3 0 0,1 25,29 Z" />
-    <!-- Status title & subtitle skeleton bars -->
+        android:fillColor="@color/widget_brand_on_primary"
+        android:pathData="M25,30 H47 A3,3 0 0,1 47,36 H25 A3,3 0 0,1 25,30 Z" />
     <path
-        android:fillColor="@color/widget_preview_on_container"
-        android:pathData="M66,22 H130 A4,4 0 0,1 130,30 H66 A4,4 0 0,1 66,22 Z" />
+        android:fillColor="@color/widget_brand_on_surface"
+        android:pathData="M68,22 H132 A4,4 0 0,1 132,30 H68 A4,4 0 0,1 68,22 Z" />
     <path
-        android:fillAlpha="0.65"
-        android:fillColor="@color/widget_preview_on_container"
-        android:pathData="M66,36 H118 A3,3 0 0,1 118,42 H66 A3,3 0 0,1 66,36 Z" />
-    <!-- Refresh & activity secondary circles -->
+        android:fillColor="@color/widget_brand_on_surface_variant"
+        android:pathData="M68,36 H120 A3,3 0 0,1 120,42 H68 A3,3 0 0,1 68,36 Z" />
     <path
-        android:fillColor="@color/widget_preview_tonal"
-        android:pathData="M168,16 A16,16 0 1,0 168,48 A16,16 0 1,0 168,16 Z" />
+        android:fillColor="@color/widget_brand_on_surface_variant"
+        android:pathData="M188,24 H200 A2,2 0 0,1 200,28 H188 A2,2 0 0,1 188,24 Z M188,30 H202 A2,2 0 0,1 202,34 H188 A2,2 0 0,1 188,30 Z M188,36 H196 A2,2 0 0,1 196,40 H188 A2,2 0 0,1 188,36 Z" />
     <path
-        android:fillColor="@color/widget_preview_on_tonal"
-        android:pathData="M168,26 A6,6 0 1,0 168,38 A6,6 0 1,0 168,26 Z" />
+        android:fillColor="@color/widget_brand_primary"
+        android:pathData="M228,4 H252 A16,16 0 0,1 268,20 V44 A16,16 0 0,1 252,60 H228 A16,16 0 0,1 212,44 V20 A16,16 0 0,1 228,4 Z" />
     <path
-        android:fillColor="@color/widget_preview_tonal"
-        android:pathData="M206,16 A16,16 0 1,0 206,48 A16,16 0 1,0 206,16 Z" />
-    <path
-        android:fillColor="@color/widget_preview_on_tonal"
-        android:pathData="M200,32 H212 A2,2 0 0,1 212,36 H200 A2,2 0 0,1 200,32 Z" />
-    <!-- Primary pause squircle -->
-    <path
-        android:fillColor="@color/widget_preview_primary"
-        android:pathData="M240,12 H256 A12,12 0 0,1 268,24 V40 A12,12 0 0,1 256,52 H240 A12,12 0 0,1 228,40 V24 A12,12 0 0,1 240,12 Z" />
-    <path
-        android:fillColor="@color/widget_preview_on_primary"
-        android:pathData="M242,25 H246 V39 H242 Z M250,25 H254 V39 H250 Z" />
+        android:fillColor="@color/widget_brand_on_primary"
+        android:pathData="M233,25 H237 V39 H233 Z M243,25 H247 V39 H243 Z" />
 </vector>

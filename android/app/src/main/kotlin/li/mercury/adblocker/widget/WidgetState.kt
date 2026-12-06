@@ -22,6 +22,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import li.mercury.adblocker.core.data.repository.CachedOverview
 import li.mercury.adblocker.core.designsystem.component.MarkState
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.FilterMethod
@@ -56,6 +57,61 @@ internal enum class WidgetPrimaryAction {
     None,
 }
 
+/** Whether the widget's toggle carries out [action]: on is filtering, off is paused or stopped. */
+internal fun isToggleAction(action: WidgetPrimaryAction): Boolean = action == WidgetPrimaryAction.Pause ||
+    action == WidgetPrimaryAction.Resume ||
+    action == WidgetPrimaryAction.StartVpn
+
+/**
+ * What turning the toggle to [checked] asks of [snapshot]'s state: off pauses
+ * filtering, on resumes or starts it. Null when the state offers no such
+ * change, as when it changed after the widget was rendered.
+ */
+internal fun toggleActionFor(snapshot: WidgetSnapshot, checked: Boolean): WidgetPrimaryAction? = snapshot.primaryAction.takeIf {
+    isToggleAction(it) && checked == (it != WidgetPrimaryAction.Pause)
+}
+
+/**
+ * A tap on the toggle that is being carried out, or that has just failed.
+ * The launcher turns the toggle as soon as it is tapped; while the action
+ * runs, the widget keeps it turned and says so, and after a failure it turns
+ * back and says that.
+ */
+internal data class WidgetActionNote(
+    val action: WidgetPrimaryAction,
+    val failed: Boolean,
+    val atEpochSeconds: Long,
+) {
+    val endsAt: Instant
+        get() = Instant.ofEpochSecond(atEpochSeconds + if (failed) FAILED_NOTE_SECONDS else PENDING_NOTE_SECONDS)
+}
+
+/** How long a pending action is shown if nothing confirms or refutes it, as when the process dies. */
+internal const val PENDING_NOTE_SECONDS = 15L
+
+/** How long the widget says that an action failed. */
+internal const val FAILED_NOTE_SECONDS = 60L
+
+/**
+ * Whether [shown] was rendered while a tap was being carried out that no
+ * longer is, [inFlight] being the one this process is carrying out: the state
+ * it shows may be the one the tap changed, as when the process ended before
+ * the outcome was read.
+ */
+internal fun showsStateBeforeTap(shown: WidgetSnapshot, inFlight: WidgetActionNote?): Boolean = shown.note?.failed == false && inFlight?.failed != false
+
+/**
+ * The overview with today's counts from [previous] where only the status was
+ * read since, as Quick Settings reads it, as long as they are of the same day.
+ */
+internal fun CachedOverview.withCountsFrom(previous: WidgetSnapshot): CachedOverview {
+    if (blockedToday != null || previous.method != method || previous.blockedToday == null) return this
+    val date = previous.snapshotDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return this
+    val zone = previous.snapshotZone?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: return this
+    if (capturedAt.atZone(zone).toLocalDate() != date) return this
+    return copy(blockedToday = previous.blockedToday, week = previous.week, localDate = date, zoneId = zone)
+}
+
 /** Maximum age of an unverified persisted Root status before falling back to Unavailable. */
 internal const val ROOT_SNAPSHOT_FRESHNESS_SECONDS = 3_600L
 
@@ -76,17 +132,18 @@ internal data class WidgetSnapshot(
     val primaryAction: WidgetPrimaryAction = WidgetPrimaryAction.OpenApp,
     val method: FilterMethod = FilterMethod.Root,
     val blockedToday: Long? = null,
+    /** Blocked in each of the last seven days, oldest first, today last; of the same day as [blockedToday]. */
+    val week: List<Long>? = null,
     val snapshotDate: String? = null,
     val snapshotZone: String? = null,
     val capturedAtEpochSeconds: Long? = null,
     val filteredApps: Int? = null,
     val filteringScope: FilteringScope = FilteringScope.Chosen,
     val resumeAtEpochSeconds: Long? = null,
-    val listsUpdatedEpochSeconds: Long? = null,
     val listsUpdating: Boolean = false,
-    val listsUpdateFailed: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.System,
     val useDynamicColor: Boolean = true,
+    val note: WidgetActionNote? = null,
 ) {
     val markState: MarkState
         get() = when (status) {
@@ -99,41 +156,51 @@ internal data class WidgetSnapshot(
         ?.let(Instant::ofEpochSecond)
         ?.takeIf { it.isAfter(now) }
 
-    val listsUpdatedAt: Instant?
-        get() = listsUpdatedEpochSeconds?.let(Instant::ofEpochSecond)
+    /** Whether the toggle is on: filtering, or about to be. */
+    val toggleChecked: Boolean
+        get() = when {
+            note != null && !note.failed -> note.action != WidgetPrimaryAction.Pause
+            else -> primaryAction == WidgetPrimaryAction.Pause
+        }
 
     /**
      * Adjusts persisted data against the current clock, date, and time zone so
      * counts from another day/zone are dropped, expired timed pauses do not stay
-     * stuck on "Paused", and stale or future-dated Root states degrade to Unavailable.
+     * stuck on "Paused", stale or future-dated Root states degrade to Unavailable,
+     * and a note on a tap is dropped once it is old or the state has moved on.
      */
     fun effectiveAt(now: Instant, zone: ZoneId): WidgetSnapshot {
         val today = now.atZone(zone).toLocalDate().toString()
         val sameDayAndZone = snapshotDate == today && snapshotZone == zone.id
-        val freshCount = if (sameDayAndZone) blockedToday else null
-        if (isStaleRootSnapshot(now)) {
-            return copy(
+        val counted = if (sameDayAndZone) this else copy(blockedToday = null, week = null)
+        val state = when {
+            isStaleRootSnapshot(now) -> counted.copy(
                 status = WidgetStatus.Unavailable,
                 primaryAction = WidgetPrimaryAction.OpenApp,
-                blockedToday = freshCount,
                 resumeAtEpochSeconds = null,
             )
+
+            isExpiredPause(now) -> {
+                val activeStatus = if (hasRoutedApps(filteredApps)) WidgetStatus.Filtering else WidgetStatus.NoApps
+                counted.copy(
+                    status = activeStatus,
+                    primaryAction = if (activeStatus == WidgetStatus.Filtering) WidgetPrimaryAction.Pause else WidgetPrimaryAction.OpenApp,
+                    resumeAtEpochSeconds = null,
+                )
+            }
+
+            else -> counted
         }
-        val expiredPause = status == WidgetStatus.Paused &&
-            resumeAtEpochSeconds != null &&
-            !Instant.ofEpochSecond(resumeAtEpochSeconds).isAfter(now)
-        if (!expiredPause) {
-            return if (freshCount == blockedToday) this else copy(blockedToday = freshCount)
-        }
-        val activeStatus = if (hasRoutedApps(filteredApps)) WidgetStatus.Filtering else WidgetStatus.NoApps
-        val activeAction = if (activeStatus == WidgetStatus.Filtering) WidgetPrimaryAction.Pause else WidgetPrimaryAction.OpenApp
-        return copy(
-            status = activeStatus,
-            primaryAction = activeAction,
-            blockedToday = freshCount,
-            resumeAtEpochSeconds = null,
-        )
+        val note = state.note ?: return state
+        val current = note.action == state.primaryAction &&
+            note.atEpochSeconds <= now.epochSecond &&
+            now.isBefore(note.endsAt)
+        return if (current) state else state.copy(note = null)
     }
+
+    private fun isExpiredPause(now: Instant): Boolean = status == WidgetStatus.Paused &&
+        resumeAtEpochSeconds != null &&
+        !Instant.ofEpochSecond(resumeAtEpochSeconds).isAfter(now)
 
     private fun isStaleRootSnapshot(now: Instant): Boolean {
         if (method != FilterMethod.Root) return false
@@ -151,11 +218,11 @@ internal fun buildWidgetSnapshot(
     engineAvailable: Boolean,
     consentGiven: Boolean,
     blockedToday: Long?,
+    week: List<Long>? = null,
     snapshotDate: LocalDate?,
     snapshotZone: ZoneId? = null,
     capturedAt: Instant? = null,
     listsUpdating: Boolean,
-    listsUpdateFailed: Boolean = false,
     vpnStartFailed: Boolean = false,
 ): WidgetSnapshot {
     if (!userData.onboardingDone) {
@@ -182,15 +249,14 @@ internal fun buildWidgetSnapshot(
         primaryAction = action,
         method = userData.method,
         blockedToday = blockedToday,
+        week = week?.takeIf { it.size == WEEK_DAYS },
         snapshotDate = snapshotDate?.toString(),
         snapshotZone = snapshotZone?.id,
         capturedAtEpochSeconds = capturedAt?.epochSecond,
         filteredApps = appsCount,
         filteringScope = scope,
         resumeAtEpochSeconds = if (status == WidgetStatus.Paused) daemon?.resumeAt?.epochSecond else null,
-        listsUpdatedEpochSeconds = daemon?.listsUpdated?.epochSecond,
         listsUpdating = listsUpdating,
-        listsUpdateFailed = listsUpdateFailed && !listsUpdating,
         themeMode = userData.themeMode,
         useDynamicColor = userData.useDynamicColor,
     )
@@ -250,22 +316,34 @@ private fun resolveStatusAndAction(
 
 private fun hasRoutedApps(appsCount: Int?): Boolean = appsCount != null && appsCount > 0
 
+internal const val WEEK_DAYS = 7
+
 internal object WidgetPrefKeys {
     val STATUS = stringPreferencesKey("widget_status")
     val ACTION = stringPreferencesKey("widget_action")
     val METHOD = stringPreferencesKey("widget_method")
     val BLOCKED_TODAY = longPreferencesKey("widget_blocked_today")
+    val WEEK = stringPreferencesKey("widget_week")
     val SNAPSHOT_DATE = stringPreferencesKey("widget_snapshot_date")
     val SNAPSHOT_ZONE = stringPreferencesKey("widget_snapshot_zone")
     val CAPTURED_AT = longPreferencesKey("widget_captured_at")
     val FILTERED_APPS = intPreferencesKey("widget_filtered_apps")
     val SCOPE = stringPreferencesKey("widget_scope")
     val RESUME_AT = longPreferencesKey("widget_resume_at")
-    val LISTS_UPDATED = longPreferencesKey("widget_lists_updated")
     val LISTS_UPDATING = booleanPreferencesKey("widget_lists_updating")
-    val LISTS_UPDATE_FAILED = booleanPreferencesKey("widget_lists_update_failed")
     val THEME_MODE = stringPreferencesKey("widget_theme_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("widget_dynamic_color")
+    val NOTE_ACTION = stringPreferencesKey("widget_note_action")
+    val NOTE_FAILED = booleanPreferencesKey("widget_note_failed")
+    val NOTE_AT = longPreferencesKey("widget_note_at")
+
+    /**
+     * Counts forced renders. Glance renders again only when the state
+     * changes, and after a tap the launcher has turned the toggle itself:
+     * when the widget refuses the tap, the same state must be rendered again
+     * to turn it back.
+     */
+    val RENDER_EPOCH = longPreferencesKey("widget_render_epoch")
 }
 
 internal fun Preferences.toWidgetSnapshot(): WidgetSnapshot = WidgetSnapshot(
@@ -273,35 +351,52 @@ internal fun Preferences.toWidgetSnapshot(): WidgetSnapshot = WidgetSnapshot(
     primaryAction = this[WidgetPrefKeys.ACTION].enumOrDefault(WidgetPrimaryAction.OpenApp),
     method = this[WidgetPrefKeys.METHOD].enumOrDefault(FilterMethod.Root),
     blockedToday = this[WidgetPrefKeys.BLOCKED_TODAY],
+    week = this[WidgetPrefKeys.WEEK]?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeIf { it.size == WEEK_DAYS },
     snapshotDate = this[WidgetPrefKeys.SNAPSHOT_DATE],
     snapshotZone = this[WidgetPrefKeys.SNAPSHOT_ZONE],
     capturedAtEpochSeconds = this[WidgetPrefKeys.CAPTURED_AT],
     filteredApps = this[WidgetPrefKeys.FILTERED_APPS],
     filteringScope = this[WidgetPrefKeys.SCOPE].enumOrDefault(FilteringScope.Chosen),
     resumeAtEpochSeconds = this[WidgetPrefKeys.RESUME_AT],
-    listsUpdatedEpochSeconds = this[WidgetPrefKeys.LISTS_UPDATED],
     listsUpdating = this[WidgetPrefKeys.LISTS_UPDATING] ?: false,
-    listsUpdateFailed = this[WidgetPrefKeys.LISTS_UPDATE_FAILED] ?: false,
     themeMode = this[WidgetPrefKeys.THEME_MODE].enumOrDefault(ThemeMode.System),
     useDynamicColor = this[WidgetPrefKeys.DYNAMIC_COLOR] ?: true,
+    note = readNote(),
 )
+
+private fun Preferences.readNote(): WidgetActionNote? {
+    val action = this[WidgetPrefKeys.NOTE_ACTION]?.let { name -> WidgetPrimaryAction.entries.firstOrNull { it.name == name } }
+    val at = this[WidgetPrefKeys.NOTE_AT]
+    if (action == null || at == null) return null
+    return WidgetActionNote(action, failed = this[WidgetPrefKeys.NOTE_FAILED] ?: false, atEpochSeconds = at)
+}
 
 internal fun MutablePreferences.writeWidgetSnapshot(snapshot: WidgetSnapshot) {
     this[WidgetPrefKeys.STATUS] = snapshot.status.name
     this[WidgetPrefKeys.ACTION] = snapshot.primaryAction.name
     this[WidgetPrefKeys.METHOD] = snapshot.method.name
     setOrRemove(WidgetPrefKeys.BLOCKED_TODAY, snapshot.blockedToday)
+    setOrRemove(WidgetPrefKeys.WEEK, snapshot.week?.joinToString(","))
     setOrRemove(WidgetPrefKeys.SNAPSHOT_DATE, snapshot.snapshotDate)
     setOrRemove(WidgetPrefKeys.SNAPSHOT_ZONE, snapshot.snapshotZone)
     setOrRemove(WidgetPrefKeys.CAPTURED_AT, snapshot.capturedAtEpochSeconds)
     setOrRemove(WidgetPrefKeys.FILTERED_APPS, snapshot.filteredApps)
     this[WidgetPrefKeys.SCOPE] = snapshot.filteringScope.name
     setOrRemove(WidgetPrefKeys.RESUME_AT, snapshot.resumeAtEpochSeconds)
-    setOrRemove(WidgetPrefKeys.LISTS_UPDATED, snapshot.listsUpdatedEpochSeconds)
     this[WidgetPrefKeys.LISTS_UPDATING] = snapshot.listsUpdating
-    this[WidgetPrefKeys.LISTS_UPDATE_FAILED] = snapshot.listsUpdateFailed
     this[WidgetPrefKeys.THEME_MODE] = snapshot.themeMode.name
     this[WidgetPrefKeys.DYNAMIC_COLOR] = snapshot.useDynamicColor
+    writeNote(snapshot.note)
+}
+
+internal fun MutablePreferences.writeNote(note: WidgetActionNote?) {
+    setOrRemove(WidgetPrefKeys.NOTE_ACTION, note?.action?.name)
+    setOrRemove(WidgetPrefKeys.NOTE_FAILED, note?.failed)
+    setOrRemove(WidgetPrefKeys.NOTE_AT, note?.atEpochSeconds)
+}
+
+internal fun MutablePreferences.bumpRenderEpoch() {
+    this[WidgetPrefKeys.RENDER_EPOCH] = (this[WidgetPrefKeys.RENDER_EPOCH] ?: 0L) + 1
 }
 
 private fun <T> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
