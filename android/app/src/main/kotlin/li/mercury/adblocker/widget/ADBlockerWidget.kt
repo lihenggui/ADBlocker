@@ -30,7 +30,6 @@ import androidx.glance.currentState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Job
-import li.mercury.adblocker.core.model.FilterMethod
 import java.time.Instant
 import java.time.ZoneId
 
@@ -53,19 +52,17 @@ class ADBlockerWidget : GlanceAppWidget() {
     }
 }
 
+/**
+ * Exported AppWidget provider handling system widget lifecycle and passive
+ * configuration re-renders only. Interactive widget actions are routed to the
+ * non-exported [WidgetActionReceiver].
+ */
 class ADBlockerWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = ADBlockerWidget()
 
     override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action
-        if (action in CONFIG_RERENDER_ACTIONS) {
+        if (intent.action in CONFIG_RERENDER_ACTIONS) {
             holdBroadcast(context, widgetUpdater(context).scheduleRerender())
-            return
-        }
-        if (action in WIDGET_ACTIONS) {
-            val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-            val job = dispatchWidgetAction(context, action, appWidgetId)
-            if (job != null) holdBroadcast(context, job)
             return
         }
         super.onReceive(context, intent)
@@ -86,28 +83,11 @@ class ADBlockerWidgetReceiver : GlanceAppWidgetReceiver() {
         widgetUpdater(context).schedulePassiveRefresh()
     }
 
-    private fun dispatchWidgetAction(context: Context, action: String?, appWidgetId: Int): Job? {
-        val updater = widgetUpdater(context)
-        return when (action) {
-            ACTION_PAUSE_ROOT -> updater.schedulePrimaryAction(appWidgetId, FilterMethod.Root, WidgetPrimaryAction.Pause)
-            ACTION_PAUSE_VPN -> updater.schedulePrimaryAction(appWidgetId, FilterMethod.Vpn, WidgetPrimaryAction.Pause)
-            ACTION_RESUME_ROOT -> updater.schedulePrimaryAction(appWidgetId, FilterMethod.Root, WidgetPrimaryAction.Resume)
-            ACTION_RESUME_VPN -> updater.schedulePrimaryAction(appWidgetId, FilterMethod.Vpn, WidgetPrimaryAction.Resume)
-            ACTION_START_VPN -> updater.schedulePrimaryAction(appWidgetId, FilterMethod.Vpn, WidgetPrimaryAction.StartVpn)
-            ACTION_UPDATE_ROOT -> updater.scheduleUpdateLists(appWidgetId, FilterMethod.Root)
-            ACTION_UPDATE_VPN -> updater.scheduleUpdateLists(appWidgetId, FilterMethod.Vpn)
-            else -> null
-        }
-    }
-
-    // Safe to call goAsync() here because custom widget actions return before super.onReceive().
+    // Safe to call goAsync() here because config rerender returns before super.onReceive().
     private fun holdBroadcast(context: Context, work: Job) {
         val pendingResult = goAsync() ?: return
         widgetUpdater(context).holdPendingResult(work, pendingResult)
     }
-
-    private fun widgetUpdater(context: Context): WidgetUpdater = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
-        .widgetUpdater()
 
     private companion object {
         val CONFIG_RERENDER_ACTIONS = setOf(
@@ -116,14 +96,8 @@ class ADBlockerWidgetReceiver : GlanceAppWidgetReceiver() {
             Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIME_CHANGED,
         )
-        val WIDGET_ACTIONS = setOf(
-            ACTION_PAUSE_ROOT,
-            ACTION_PAUSE_VPN,
-            ACTION_RESUME_ROOT,
-            ACTION_RESUME_VPN,
-            ACTION_START_VPN,
-            ACTION_UPDATE_ROOT,
-            ACTION_UPDATE_VPN,
-        )
     }
 }
+
+internal fun widgetUpdater(context: Context): WidgetUpdater = EntryPointAccessors.fromApplication(context.applicationContext, WidgetEntryPoint::class.java)
+    .widgetUpdater()

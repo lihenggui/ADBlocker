@@ -112,7 +112,7 @@ class WidgetPresentationTest {
         val updateRoot = widgetActionIntent(context, 7, ACTION_UPDATE_ROOT)
         val otherWidget = widgetActionIntent(context, 8, ACTION_PAUSE_ROOT)
 
-        assertEquals(ADBlockerWidgetReceiver::class.java.name, pauseRoot.component?.className)
+        assertEquals(WidgetActionReceiver::class.java.name, pauseRoot.component?.className)
         assertNotEquals(pauseRoot.action, pauseVpn.action)
         assertNotEquals(pauseRoot.action, updateRoot.action)
         assertNotEquals(pauseRoot.data, pauseVpn.data)

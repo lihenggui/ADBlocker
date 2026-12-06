@@ -70,10 +70,11 @@
                 android:value="true" />
         </service>
 
-        <!-- Not exported: system_server delivers app widget and system broadcasts directly. -->
+        <!-- Exported per Android AppWidget contract for launcher discovery and system updates.
+             Interactive button broadcasts go only to the non-exported WidgetActionReceiver. -->
         <receiver
             android:name=".widget.ADBlockerWidgetReceiver"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -86,6 +87,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/adblocker_widget_info" />
         </receiver>
+
+        <!-- Private receiver invoked solely by PendingIntents created by this app's widget. -->
+        <receiver
+            android:name=".widget.WidgetActionReceiver"
+            android:exported="false" />
 
         <!-- Only the system sends this broadcast. -->
         <receiver

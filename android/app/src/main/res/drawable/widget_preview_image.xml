@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+     Copyright (C) 2026 Mercury Li
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License version 3 as
+     published by the Free Software Foundation.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="64dp"
+    android:viewportWidth="280"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="@color/widget_preview_container"
+        android:pathData="M24,4 H256 A20,20 0 0,1 276,24 V40 A20,20 0 0,1 256,60 H24 A20,20 0 0,1 4,40 V24 A20,20 0 0,1 24,4 Z" />
+    <!-- Status mark disc -->
+    <path
+        android:fillColor="@color/widget_preview_primary"
+        android:pathData="M34,14 A18,18 0 1,0 34,50 A18,18 0 1,0 34,14 Z" />
+    <path
+        android:fillColor="@color/widget_preview_on_primary"
+        android:pathData="M25,29 H43 A3,3 0 0,1 43,35 H25 A3,3 0 0,1 25,29 Z" />
+    <!-- Status title & subtitle skeleton bars -->
+    <path
+        android:fillColor="@color/widget_preview_on_container"
+        android:pathData="M66,22 H130 A4,4 0 0,1 130,30 H66 A4,4 0 0,1 66,22 Z" />
+    <path
+        android:fillAlpha="0.65"
+        android:fillColor="@color/widget_preview_on_container"
+        android:pathData="M66,36 H118 A3,3 0 0,1 118,42 H66 A3,3 0 0,1 66,36 Z" />
+    <!-- Refresh & activity secondary circles -->
+    <path
+        android:fillColor="@color/widget_preview_tonal"
+        android:pathData="M168,16 A16,16 0 1,0 168,48 A16,16 0 1,0 168,16 Z" />
+    <path
+        android:fillColor="@color/widget_preview_on_tonal"
+        android:pathData="M168,26 A6,6 0 1,0 168,38 A6,6 0 1,0 168,26 Z" />
+    <path
+        android:fillColor="@color/widget_preview_tonal"
+        android:pathData="M206,16 A16,16 0 1,0 206,48 A16,16 0 1,0 206,16 Z" />
+    <path
+        android:fillColor="@color/widget_preview_on_tonal"
+        android:pathData="M200,32 H212 A2,2 0 0,1 212,36 H200 A2,2 0 0,1 200,32 Z" />
+    <!-- Primary pause circle -->
+    <path
+        android:fillColor="@color/widget_preview_primary"
+        android:pathData="M248,12 A20,20 0 1,0 248,52 A20,20 0 1,0 248,12 Z" />
+    <path
+        android:fillColor="@color/widget_preview_on_primary"
+        android:pathData="M242,25 H246 V39 H242 Z M250,25 H254 V39 H250 Z" />
+</vector>

@@ -109,7 +109,7 @@ class UpdateListsWorkerTest {
     }
 
     @Test
-    fun widgetMethodUpdatePersistsTimestampOnlyWhenItActuallyRan() = runTest {
+    fun givenWidgetMethodUpdate_whenFinishedOrSkipped_thenPersistsTimestampOnlyWhenRun() = runTest {
         val completedAt = Instant.parse("2026-06-01T12:00:00Z")
         val ran = object : ListsRepository by unexpected() {
             override fun updateForMethod(expectedMethod: FilterMethod) = flowOf(UpdateEvent.Finished(1, 0, 0))
