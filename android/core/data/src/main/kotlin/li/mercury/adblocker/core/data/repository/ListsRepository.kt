@@ -46,7 +46,6 @@ import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.fixedAbdClient
-import li.mercury.adblocker.core.data.transport.EngineTransport
 import li.mercury.adblocker.core.data.transport.RootTransport
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilterMethod
@@ -54,10 +53,7 @@ import li.mercury.adblocker.core.model.ListUpdateOutcome
 import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.UpdateEvent
 import java.io.IOException
-import java.time.Clock
-import java.time.Instant
 import javax.inject.Inject
-import javax.inject.Provider
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
 
@@ -120,12 +116,6 @@ interface ListsRepository {
 
     /** Refreshes the root module's lists, including after cancelling a root handoff. */
     fun updateRoot(): Flow<UpdateEvent>
-
-    /** Refreshes lists bound strictly to [expectedMethod], skipping if the active method changed. */
-    fun updateForMethod(expectedMethod: FilterMethod): Flow<UpdateEvent> = when (expectedMethod) {
-        FilterMethod.Root -> updateRoot()
-        FilterMethod.Vpn -> update()
-    }
 }
 
 private val IdleUpdateStatus: StateFlow<ListUpdateStatus> = MutableStateFlow(ListUpdateStatus()).asStateFlow()
@@ -142,23 +132,17 @@ internal class AbdListsRepository(
     private val context: Context? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
-    private val engine: AbdClient = abd,
-    private val overview: OverviewRepository? = null,
-    private val clock: Provider<Clock>? = null,
 ) : ListsRepository {
     @Inject
     constructor(
         @ApplicationContext context: Context,
         abd: AbdClient,
         root: RootTransport,
-        engine: EngineTransport,
         changes: DataChanges,
         userData: UserDataRepository,
-        overview: OverviewRepository,
-        clock: Provider<Clock>,
         @Dispatcher(IO) ioDispatcher: CoroutineDispatcher,
         @ApplicationScope appScope: CoroutineScope,
-    ) : this(abd, root.fixedAbdClient(), changes, userData, context, ioDispatcher, appScope, engine.fixedAbdClient(), overview, clock)
+    ) : this(abd, root.fixedAbdClient(), changes, userData, context, ioDispatcher, appScope)
 
     private val lock = Mutex()
     private val startLock = Any()
@@ -255,27 +239,15 @@ internal class AbdListsRepository(
 
     override fun updateRoot(): Flow<UpdateEvent> = update(root, rootOnly = true)
 
-    override fun updateForMethod(expectedMethod: FilterMethod): Flow<UpdateEvent> {
-        val client = when (expectedMethod) {
-            FilterMethod.Root -> root
-            FilterMethod.Vpn -> engine
-        }
-        return update(client, rootOnly = expectedMethod == FilterMethod.Root, expectedMethod = expectedMethod)
-    }
-
     private fun update(
         client: AbdClient,
         rootOnly: Boolean,
         url: String? = null,
         presetGeneration: Long? = null,
-        expectedMethod: FilterMethod? = null,
         onCleanSuccess: (suspend () -> Unit)? = null,
     ): Flow<UpdateEvent> = flow {
         lock.withLock {
             val settings = userData.userData.first()
-            if (expectedMethod != null && (!settings.onboardingDone || settings.method != expectedMethod || settings.rootSwitchPending || settings.rootSwitchCancelling)) {
-                return@withLock
-            }
             if ((rootOnly || settings.method == FilterMethod.Root) && settings.hasPendingLists) {
                 throw AbdException.CommandFailed("Subscription setup is pending")
             }
@@ -314,9 +286,6 @@ internal class AbdListsRepository(
                 completedCleanly = true
                 val clean = finished
                 if (clean != null && !clean.hasFailures) {
-                    val method = expectedMethod ?: if (rootOnly) FilterMethod.Root else settings.method
-                    val updatedAt = clock?.get()?.instant() ?: Instant.now()
-                    overview?.recordListsUpdated(method, updatedAt)
                     suspendRunCatching("cancel pending list update") { onCleanSuccess?.invoke() }
                 }
             } finally {

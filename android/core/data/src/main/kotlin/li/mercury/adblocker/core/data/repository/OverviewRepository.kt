@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
@@ -78,12 +77,6 @@ interface OverviewRepository {
 
     /** Updates cached daemon status from an already-authorized status read without fabricating counts. */
     fun recordAuthorizedStatus(method: FilterMethod, status: DaemonStatus) {}
-
-    /** Updates cached list-update timestamp after a clean list update without extra daemon I/O. */
-    fun recordListsUpdated(method: FilterMethod, updatedAt: Instant) {}
-
-    /** Most recent clean list-update timestamp recorded in this process for [method], if any. */
-    fun listsUpdatedAt(method: FilterMethod): Instant? = null
 }
 
 @Singleton
@@ -118,8 +111,6 @@ internal class AbdOverviewRepository(
     private val _latest = MutableStateFlow<CachedOverview?>(null)
     override val latest: StateFlow<CachedOverview?> = _latest.asStateFlow()
 
-    private val listsUpdatedByMethod = MutableStateFlow<Map<FilterMethod, Instant>>(emptyMap())
-
     private val _externalUpdates = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val externalUpdates: Flow<Unit> = _externalUpdates.asSharedFlow()
 
@@ -149,17 +140,6 @@ internal class AbdOverviewRepository(
         )
         _externalUpdates.tryEmit(Unit)
     }
-
-    override fun recordListsUpdated(method: FilterMethod, updatedAt: Instant) {
-        listsUpdatedByMethod.update { it + (method to updatedAt) }
-        val previous = _latest.value?.takeIf { it.method == method }
-        if (previous != null) {
-            _latest.value = previous.copy(status = previous.status.copy(listsUpdated = updatedAt))
-        }
-        _externalUpdates.tryEmit(Unit)
-    }
-
-    override fun listsUpdatedAt(method: FilterMethod): Instant? = listsUpdatedByMethod.value[method]
 
     private suspend fun readAndCache(
         client: AbdClient,

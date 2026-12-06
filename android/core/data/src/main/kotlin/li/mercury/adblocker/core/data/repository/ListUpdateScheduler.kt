@@ -16,26 +16,12 @@
 
 package li.mercury.adblocker.core.data.repository
 
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
-import li.mercury.adblocker.core.model.FilterMethod
-
-/** Status of the most recent widget-initiated list update work for one filtering method. */
-data class WidgetListUpdateStatus(
-    val active: Boolean = false,
-    val failed: Boolean = false,
-    val updatedAtEpochSeconds: Long? = null,
-)
-
 /**
  * The background list update, which sync:work carries out with WorkManager.
  * Features ask for an update through this, as Now in Android's SyncManager,
  * without depending on sync:work.
  */
 interface ListUpdateScheduler {
-    /** Live status of the widget-initiated list update work for [method]. */
-    fun observeWidgetUpdateState(method: FilterMethod): Flow<WidgetListUpdateStatus> = flowOf(WidgetListUpdateStatus())
-
     /**
      * Updates the lists once, as soon as there is a network the settings
      * allow: unmetered only when updates are set to Wi-Fi only.
@@ -50,16 +36,6 @@ interface ListUpdateScheduler {
 
     /** Refreshes the active method's lists after a configuration restore, even if an update is already running. */
     suspend fun updateAfterRestore() = updateSoon()
-
-    /**
-     * Enqueues a durable, user-initiated one-time update bound to [expectedMethod]
-     * on any connected network. Duplicate requests while work is queued or running
-     * for the same method are coalesced by WorkManager.
-     */
-    suspend fun updateNowForMethod(expectedMethod: FilterMethod): Boolean {
-        updateSoon()
-        return true
-    }
 
     /** Cancels a pending one-time background update once an in-process update has succeeded. */
     suspend fun cancelPendingUpdate() = Unit
