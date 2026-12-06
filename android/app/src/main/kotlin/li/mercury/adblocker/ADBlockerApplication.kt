@@ -18,9 +18,9 @@ package li.mercury.adblocker
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.os.StrictMode
 import androidx.hilt.work.HiltWorkerFactory
-import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -31,14 +31,16 @@ import li.mercury.adblocker.core.common.di.ApplicationScope
 import li.mercury.adblocker.core.common.logging.ReleaseTree
 import li.mercury.adblocker.core.data.root.RootShell
 import li.mercury.adblocker.sync.work.UpdateScheduler
+import li.mercury.adblocker.widget.WidgetUpdater
 import timber.log.Timber
 import javax.inject.Inject
+import androidx.work.Configuration as WorkConfiguration
 
 @HiltAndroidApp
 class ADBlockerApplication :
     Application(),
     SingletonImageLoader.Factory,
-    Configuration.Provider {
+    WorkConfiguration.Provider {
     @Inject
     lateinit var releaseTree: ReleaseTree
 
@@ -56,11 +58,19 @@ class ADBlockerApplication :
     lateinit var updateScheduler: UpdateScheduler
 
     @Inject
+    lateinit var widgetUpdater: WidgetUpdater
+
+    @Inject
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
-    override val workManagerConfiguration: Configuration
-        get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
+    override val workManagerConfiguration: WorkConfiguration
+        get() = WorkConfiguration.Builder().setWorkerFactory(workerFactory).build()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        widgetUpdater.scheduleRerender()
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -74,6 +84,7 @@ class ADBlockerApplication :
         logCrashes()
         profileVerifierLogger()
         updateScheduler.follow(applicationScope)
+        widgetUpdater.follow(applicationScope)
     }
 
     /**

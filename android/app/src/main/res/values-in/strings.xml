@@ -26,4 +26,31 @@
     <string name="tile_filtering">Aktif</string>
     <string name="tile_paused">Dijeda</string>
     <string name="tile_stopped">Tidak berjalan</string>
+    <string name="widget_label">Pemblokiran iklan</string>
+    <string name="widget_description">Lihat status penyaringan dan blokir hari ini, jeda atau lanjutkan, perbarui daftar, dan buka Aktivitas.</string>
+    <string name="widget_status_filtering">Menyaring</string>
+    <string name="widget_status_starting">Memulai…</string>
+    <string name="widget_status_no_apps">Belum ada aplikasi</string>
+    <string name="widget_status_failed">Gagal memulai</string>
+    <string name="widget_blocked_today_label">Diblokir hari ini</string>
+    <string name="widget_blocked_today_inline">%1$s diblokir hari ini</string>
+    <string name="widget_preview_blocked_sample">1.248 diblokir hari ini</string>
+    <string name="widget_paused_until">Hingga %1$s</string>
+    <string name="widget_tap_to_resume">Ketuk untuk lanjutkan</string>
+    <string name="widget_tap_to_start">Ketuk untuk mulai</string>
+    <string name="widget_open_app">Buka aplikasi</string>
+    <string name="widget_finish_setup">Ketuk untuk selesaikan</string>
+    <string name="widget_scope_all">Semua aplikasi</string>
+    <string name="widget_scope_user">Aplikasi pengguna</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="other">%1$d aplikasi</item>
+    </plurals>
+    <string name="widget_action_pause">Jeda</string>
+    <string name="widget_action_resume">Lanjutkan</string>
+    <string name="widget_action_start">Mulai</string>
+    <string name="widget_action_open">Buka</string>
+    <string name="widget_action_update">Perbarui daftar</string>
+    <string name="widget_updating">Memperbarui…</string>
+    <string name="widget_update_failed">Gagal memperbarui</string>
+    <string name="widget_updated_at">Diperbarui %1$s</string>
 </resources>

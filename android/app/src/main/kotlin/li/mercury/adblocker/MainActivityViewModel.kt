@@ -63,6 +63,7 @@ class MainActivityViewModel @Inject constructor(
             moduleUpdater.updateIfOutdated()
             autoStart.whenOpened()
             if (pendingSetup.applyIfReady()) scheduler.updateSoon()
+            scheduler.downloadMissing()
         }
     }
 }

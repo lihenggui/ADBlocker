@@ -30,6 +30,7 @@ import androidx.work.await
 import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -37,6 +38,8 @@ import kotlinx.coroutines.launch
 import li.mercury.adblocker.core.data.repository.ListUpdateScheduler
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.UserDataRepository
+import li.mercury.adblocker.core.data.repository.WidgetListUpdateStatus
+import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.UpdateInterval
 import java.time.Duration
 import javax.inject.Inject
@@ -63,7 +66,6 @@ class UpdateScheduler @Inject constructor(
                     schedule(if (onboarded) settings.first else UpdateInterval.Never, settings.second)
                 }
         }
-        scope.launch { downloadMissing() }
     }
 
     private val missingLists = MissingListsCheck(
@@ -75,7 +77,20 @@ class UpdateScheduler @Inject constructor(
     )
 
     /** Asks for an update if a list that is on was never downloaded, once for each installed version. */
-    suspend fun downloadMissing() = missingLists.run()
+    override suspend fun downloadMissing() = missingLists.run()
+
+    override fun observeWidgetUpdateState(method: FilterMethod): Flow<WidgetListUpdateStatus> = workManager.getWorkInfosForUniqueWorkFlow(widgetWorkName(method))
+        .map { infos ->
+            val active = infos.any { !it.state.isFinished }
+            val failed = !active && infos.any { it.state == WorkInfo.State.FAILED }
+            val updatedAt = infos
+                .asSequence()
+                .filter { it.state == WorkInfo.State.SUCCEEDED }
+                .mapNotNull { info -> info.outputData.getLong(UPDATED_AT_EPOCH_SECONDS, -1L).takeIf { it > 0L } }
+                .maxOrNull()
+            WidgetListUpdateStatus(active = active, failed = failed, updatedAtEpochSeconds = updatedAt)
+        }
+        .distinctUntilChanged()
 
     private suspend fun schedule(interval: UpdateInterval, wifiOnly: Boolean) {
         val manager = workManager
@@ -123,6 +138,21 @@ class UpdateScheduler @Inject constructor(
         workManager.enqueueUniqueWork(ONCE, ExistingWorkPolicy.APPEND_OR_REPLACE, request).await()
     }
 
+    override suspend fun updateNowForMethod(expectedMethod: FilterMethod): Boolean {
+        val settings = userData.userData.first()
+        if (!settings.onboardingDone || settings.method != expectedMethod || settings.rootSwitchPending || settings.rootSwitchCancelling) {
+            return false
+        }
+        val request = oneTimeUpdate(wifiOnly = false, expectedMethod = expectedMethod)
+        workManager.enqueueUniqueWork(widgetWorkName(expectedMethod), ExistingWorkPolicy.KEEP, request).await()
+        return true
+    }
+
+    private fun widgetWorkName(method: FilterMethod): String = when (method) {
+        FilterMethod.Root -> WIDGET_ONCE_ROOT
+        FilterMethod.Vpn -> WIDGET_ONCE_VPN
+    }
+
     companion object {
         /** How long [downloadMissing] waits for the lists: well under the limit of a broadcast receiver. */
         val MISSING_LISTS_READ_TIMEOUT = 8.seconds
@@ -130,6 +160,8 @@ class UpdateScheduler @Inject constructor(
         private const val PERIODIC = "update-lists"
         private const val ONCE = "update-lists-once"
         private const val ROOT_ONCE = "update-root-lists-once"
+        private const val WIDGET_ONCE_ROOT = "update-lists-widget-root"
+        private const val WIDGET_ONCE_VPN = "update-lists-widget-vpn"
     }
 }
 
@@ -140,10 +172,16 @@ internal fun WorkInfo.matchesPeriodicUpdate(period: Duration, constraints: Const
     periodicityInfo == WorkInfo.PeriodicityInfo(period.toMillis(), period.toMillis()) &&
     initialDelayMillis == period.toMillis() && this.constraints == constraints
 
-internal fun oneTimeUpdate(wifiOnly: Boolean, rootOnly: Boolean = false) = OneTimeWorkRequestBuilder<UpdateListsWorker>()
+internal fun oneTimeUpdate(wifiOnly: Boolean, rootOnly: Boolean = false, expectedMethod: FilterMethod? = null) = OneTimeWorkRequestBuilder<UpdateListsWorker>()
     .setConstraints(constraints(wifiOnly, batteryNotLow = false))
     .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, UPDATE_BACKOFF)
-    .apply { if (rootOnly) setInputData(workDataOf(ROOT_UPDATE to true)) }
+    .apply {
+        val pairs = buildList {
+            if (rootOnly) add(ROOT_UPDATE to true)
+            if (expectedMethod != null) add(EXPECTED_METHOD to expectedMethod.name)
+        }
+        if (pairs.isNotEmpty()) setInputData(workDataOf(*pairs.toTypedArray()))
+    }
     .build()
 
 private fun constraints(wifiOnly: Boolean, batteryNotLow: Boolean) = Constraints.Builder()

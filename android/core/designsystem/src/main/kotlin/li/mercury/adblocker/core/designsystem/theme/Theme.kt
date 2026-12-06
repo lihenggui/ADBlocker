@@ -16,8 +16,10 @@
 
 package li.mercury.adblocker.core.designsystem.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -25,6 +27,22 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+
+/** Resolves the active Material 3 color scheme for both the app and its home screen widget. */
+fun adBlockerColorScheme(
+    context: Context,
+    darkTheme: Boolean,
+    useDynamicColor: Boolean = true,
+): ColorScheme {
+    // Wallpaper colors came with Android 12; before, the app's own.
+    val dynamic = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    return when {
+        dynamic && darkTheme -> dynamicDarkColorScheme(context)
+        dynamic -> dynamicLightColorScheme(context)
+        darkTheme -> BrandDarkColorScheme
+        else -> BrandLightColorScheme
+    }
+}
 
 /**
  * Material 3 Expressive theme.
@@ -48,16 +66,8 @@ fun ADBlockerTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    // Wallpaper colors came with Android 12; before, the app's own.
-    val dynamic = useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = when {
-        dynamic && darkTheme -> dynamicDarkColorScheme(context)
-        dynamic -> dynamicLightColorScheme(context)
-        darkTheme -> BrandDarkColorScheme
-        else -> BrandLightColorScheme
-    }
     MaterialExpressiveTheme(
-        colorScheme = colorScheme,
+        colorScheme = adBlockerColorScheme(context, darkTheme, useDynamicColor),
         motionScheme = MotionScheme.expressive(),
         typography = ExpressiveTypography,
         content = content,

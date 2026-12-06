@@ -16,9 +16,17 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.withLock
 import li.mercury.adblocker.core.data.AbdClient
+import li.mercury.adblocker.core.data.AbdWriteLock
+import li.mercury.adblocker.core.data.fixedAbdClient
+import li.mercury.adblocker.core.data.transport.AbdTransport
+import li.mercury.adblocker.core.data.transport.EngineTransport
+import li.mercury.adblocker.core.data.transport.RootTransport
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DnsConfig
+import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ProxyPasswordUpdate
@@ -34,6 +42,20 @@ interface DaemonRepository {
     suspend fun pause(minutes: Int?)
 
     suspend fun resume()
+
+    /** Pauses filtering only if [expected] is still the active, settled method and currently running unpaused. */
+    suspend fun pauseForMethod(expected: FilterMethod, minutes: Int?, allowMutation: () -> Boolean = { true }): Boolean {
+        if (!allowMutation()) return false
+        pause(minutes)
+        return true
+    }
+
+    /** Resumes filtering only if [expected] is still the active, settled method and currently paused. */
+    suspend fun resumeForMethod(expected: FilterMethod, allowMutation: () -> Boolean = { true }): Boolean {
+        if (!allowMutation()) return false
+        resume()
+        return true
+    }
 
     /** Off, no app is decrypted: every one is filtered by domain only. */
     suspend fun setUrlFiltering(on: Boolean)
@@ -72,11 +94,41 @@ interface DaemonRepository {
     suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate = ProxyPasswordUpdate.Keep) {}
 }
 
-internal class AbdDaemonRepository @Inject constructor(
+internal class AbdDaemonRepository(
     private val abd: AbdClient,
+    private val transportOf: (FilterMethod) -> AbdTransport,
+    private val userData: UserDataRepository,
+    private val writes: AbdWriteLock,
     private val changes: DataChanges,
+    private val overview: OverviewRepository? = null,
 ) : DaemonRepository {
-    override suspend fun status(): DaemonStatus = abd.status()
+    @Inject
+    constructor(
+        abd: AbdClient,
+        root: RootTransport,
+        engine: EngineTransport,
+        userData: UserDataRepository,
+        writes: AbdWriteLock,
+        changes: DataChanges,
+        overview: OverviewRepository,
+    ) : this(
+        abd = abd,
+        transportOf = { method ->
+            when (method) {
+                FilterMethod.Root -> root
+                FilterMethod.Vpn -> engine
+            }
+        },
+        userData = userData,
+        writes = writes,
+        changes = changes,
+        overview = overview,
+    )
+
+    override suspend fun status(): DaemonStatus {
+        val method = userData.userData.first().method
+        return transportOf(method).fixedAbdClient().status().also { overview?.recordAuthorizedStatus(method, it) }
+    }
 
     override suspend fun setFilteringScope(scope: FilteringScope) = changes.changing { abd.setFilteringScope(scope) }
 
@@ -109,4 +161,28 @@ internal class AbdDaemonRepository @Inject constructor(
     override suspend fun pause(minutes: Int?) = changes.changing { abd.pause(minutes) }
 
     override suspend fun resume() = changes.changing { abd.resume() }
+
+    override suspend fun pauseForMethod(expected: FilterMethod, minutes: Int?, allowMutation: () -> Boolean): Boolean = runForMethod(expected, expectedPaused = false, allowMutation = allowMutation) { it.pause(minutes) }
+
+    override suspend fun resumeForMethod(expected: FilterMethod, allowMutation: () -> Boolean): Boolean = runForMethod(expected, expectedPaused = true, allowMutation = allowMutation) { it.resume() }
+
+    private suspend fun runForMethod(
+        expected: FilterMethod,
+        expectedPaused: Boolean,
+        allowMutation: () -> Boolean,
+        change: suspend (AbdClient) -> Unit,
+    ): Boolean = writes.mutex.withLock {
+        if (!allowMutation()) return@withLock false
+        val settings = userData.userData.first()
+        if (!settings.onboardingDone || settings.method != expected || settings.rootSwitchPending || settings.rootSwitchCancelling) {
+            return@withLock false
+        }
+        val client = transportOf(expected).fixedAbdClient()
+        val live = client.status()
+        overview?.recordAuthorizedStatus(expected, live)
+        // Recheck lock state right before mutating in case the device locked during status I/O.
+        if (!allowMutation() || !live.running || live.paused != expectedPaused) return@withLock false
+        changes.changing { change(client) }
+        true
+    }
 }

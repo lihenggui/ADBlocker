@@ -17,4 +17,22 @@
     <!-- The surface colors of the theme in core:designsystem. -->
     <color name="splash_background">#F5FBF5</color>
     <color name="splash_icon_background">#0B3D55</color>
+    <color name="widget_preview_container">#A8F2C4</color>
+    <color name="widget_preview_on_container">#005232</color>
+    <color name="widget_preview_primary">#1F6B45</color>
+    <color name="widget_preview_on_primary">#FFFFFF</color>
+    <color name="widget_preview_tonal">#FFFFFF</color>
+    <color name="widget_preview_on_tonal">#171D1A</color>
+    <color name="widget_surface_container_high">#E4EAE4</color>
+    <color name="widget_on_surface_variant">#404943</color>
+    <color name="widget_error_container">#FFDAD6</color>
+    <color name="widget_on_error_container">#93000A</color>
+    <!-- Brand-only system-following mark tokens (never overridden by v31 dynamic wallpaper colors). -->
+    <color name="widget_brand_container">#A8F2C4</color>
+    <color name="widget_brand_on_container">#005232</color>
+    <color name="widget_brand_primary">#1F6B45</color>
+    <color name="widget_brand_on_primary">#FFFFFF</color>
+    <color name="widget_brand_tonal">#FFFFFF</color>
+    <color name="widget_brand_surface_container_high">#E4EAE4</color>
+    <color name="widget_brand_on_surface_variant">#404943</color>
 </resources>

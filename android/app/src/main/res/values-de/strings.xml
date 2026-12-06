@@ -26,4 +26,32 @@
     <string name="tile_filtering">An</string>
     <string name="tile_paused">Pausiert</string>
     <string name="tile_stopped">Inaktiv</string>
+    <string name="widget_label">Werbeblocker</string>
+    <string name="widget_description">Filterstatus und heutige Blockierungen ansehen, Filterung pausieren oder fortsetzen, Listen aktualisieren und Aktivität öffnen.</string>
+    <string name="widget_status_filtering">Aktiv</string>
+    <string name="widget_status_starting">Wird gestartet…</string>
+    <string name="widget_status_no_apps">Keine Apps gewählt</string>
+    <string name="widget_status_failed">Start fehlgeschlagen</string>
+    <string name="widget_blocked_today_label">Heute blockiert</string>
+    <string name="widget_blocked_today_inline">%1$s heute blockiert</string>
+    <string name="widget_preview_blocked_sample">1.248 heute blockiert</string>
+    <string name="widget_paused_until">Bis %1$s</string>
+    <string name="widget_tap_to_resume">Tippen zum Fortsetzen</string>
+    <string name="widget_tap_to_start">Tippen zum Starten</string>
+    <string name="widget_open_app">App öffnen</string>
+    <string name="widget_finish_setup">Tippen zum Abschließen</string>
+    <string name="widget_scope_all">Alle Apps</string>
+    <string name="widget_scope_user">Nutzer-Apps</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d App</item>
+        <item quantity="other">%1$d Apps</item>
+    </plurals>
+    <string name="widget_action_pause">Pausieren</string>
+    <string name="widget_action_resume">Fortsetzen</string>
+    <string name="widget_action_start">Starten</string>
+    <string name="widget_action_open">Öffnen</string>
+    <string name="widget_action_update">Listen aktualisieren</string>
+    <string name="widget_updating">Aktualisieren…</string>
+    <string name="widget_update_failed">Update fehlgeschlagen</string>
+    <string name="widget_updated_at">Aktualisiert %1$s</string>
 </resources>

@@ -29,6 +29,7 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -109,10 +110,18 @@ fun ADBlockerApp(
     /** The list pane was widened to half the window, as last left. */
     listPaneWide: Boolean = false,
     onListPaneWide: (Boolean) -> Unit = {},
+    requestedDestination: NavKey? = null,
+    onHandleDestination: () -> Unit = {},
 ) {
     val topLevelKeys = remember { TOP_LEVEL_DESTINATIONS.map { it.key }.toSet() }
     val navigationState = rememberNavigationState(startKey = OverviewNavKey, topLevelKeys = topLevelKeys)
     val navigator = remember(navigationState) { Navigator(navigationState) }
+    LaunchedEffect(requestedDestination, navigator) {
+        if (requestedDestination != null) {
+            navigator.navigate(requestedDestination)
+            onHandleDestination()
+        }
+    }
     ADBlockerShell(
         navigationState = navigationState,
         navigator = navigator,

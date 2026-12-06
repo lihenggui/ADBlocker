@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+     Copyright (C) 2026 Mercury Li
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License version 3 as
+     published by the Free Software Foundation.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="@color/widget_brand_surface_container_high" android:pathData="M54,4 A50,50 0 1,0 54,104 A50,50 0 1,0 54,4 Z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.76" android:scaleY="0.76">
+        <path android:fillColor="@color/widget_brand_on_surface_variant" android:pathData="M40,34 A6,6 0 1,0 40,46 A6,6 0 1,0 40,34 Z M68,34 A6,6 0 1,0 68,46 A6,6 0 1,0 68,34 Z" />
+        <path android:fillColor="@color/widget_brand_on_surface_variant" android:pathData="M28.5,66 H33.5 A3,3 0 0,1 36.5,69 V93 A3,3 0 0,1 33.5,96 H28.5 A3,3 0 0,1 25.5,93 V69 A3,3 0 0,1 28.5,66 Z" />
+        <group android:pivotX="31" android:pivotY="65.5" android:rotation="-62">
+            <clip-path android:pathData="M31.5,59 H88.5 A6.5,6.5 0 0,1 88.5,72 H31.5 A6.5,6.5 0 0,1 31.5,59 Z" />
+            <path android:fillColor="@color/widget_brand_tonal" android:pathData="M31.5,59 H88.5 A6.5,6.5 0 0,1 88.5,72 H31.5 A6.5,6.5 0 0,1 31.5,59 Z" />
+            <path android:fillColor="@color/widget_brand_on_surface_variant" android:pathData="M42,59 L49.5,59 L53.8,72 L46.3,72 Z M58,59 L65.5,59 L69.8,72 L62.3,72 Z M74,59 L81.5,59 L85.8,72 L78.3,72 Z" />
+        </group>
+        <path android:fillColor="@color/widget_brand_tonal" android:pathData="M31,57 A8.5,8.5 0 1,0 31,74 A8.5,8.5 0 1,0 31,57 Z" />
+        <path android:fillColor="@color/widget_brand_on_surface_variant" android:pathData="M31,62.5 A3,3 0 1,0 31,68.5 A3,3 0 1,0 31,62.5 Z" />
+    </group>
+</vector>

@@ -23,8 +23,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.repository.ListsRepository
+import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.testing.unexpected
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -104,5 +106,22 @@ class UpdateListsWorkerTest {
         for (e in listOf(AbdException.CommandFailed("download failed"), AbdException.TimedOut())) {
             assertIs<Result.Retry>(updateLists(failing(e)), e.javaClass.simpleName)
         }
+    }
+
+    @Test
+    fun givenWidgetMethodUpdate_whenFinishedOrSkipped_thenPersistsTimestampOnlyWhenRun() = runTest {
+        val completedAt = Instant.parse("2026-06-01T12:00:00Z")
+        val ran = object : ListsRepository by unexpected() {
+            override fun updateForMethod(expectedMethod: FilterMethod) = flowOf(UpdateEvent.Finished(1, 0, 0))
+        }
+        val skipped = object : ListsRepository by unexpected() {
+            override fun updateForMethod(expectedMethod: FilterMethod) = flowOf<UpdateEvent>()
+        }
+
+        val ranResult = assertIs<Result.Success>(updateLists(ran, expectedMethod = FilterMethod.Root, now = { completedAt }))
+        assertEquals(completedAt.epochSecond, ranResult.outputData.getLong(UPDATED_AT_EPOCH_SECONDS, -1L))
+
+        val skippedResult = assertIs<Result.Success>(updateLists(skipped, expectedMethod = FilterMethod.Root, now = { completedAt }))
+        assertEquals(-1L, skippedResult.outputData.getLong(UPDATED_AT_EPOCH_SECONDS, -1L))
     }
 }

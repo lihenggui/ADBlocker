@@ -57,11 +57,11 @@ private inline fun <T> ThreadLocal<LocaleFormatter<T>>.forLocale(locale: Locale,
 }
 
 /** A count with the locale's grouping, in tabular figures where it is shown. */
+fun formatCount(n: Long, locale: Locale = Locale.getDefault()): String = countFormat.forLocale(locale) { NumberFormat.getIntegerInstance(locale) }.format(n)
+
+/** A count with the locale's grouping, in tabular figures where it is shown. */
 @Composable
-fun formatCount(n: Long): String {
-    val locale = LocalConfiguration.current.locales[0]
-    return countFormat.forLocale(locale) { NumberFormat.getIntegerInstance(locale) }.format(n)
-}
+fun formatCount(n: Long): String = formatCount(n, LocalConfiguration.current.locales[0])
 
 @Composable
 fun formatCount(n: Int): String = formatCount(n.toLong())

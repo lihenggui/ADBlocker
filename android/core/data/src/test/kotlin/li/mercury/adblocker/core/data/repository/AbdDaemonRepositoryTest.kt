@@ -18,19 +18,24 @@ package li.mercury.adblocker.core.data.repository
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
+import li.mercury.adblocker.core.data.AbdWriteLock
 import li.mercury.adblocker.core.data.fixedAbdClient
 import li.mercury.adblocker.core.data.transport.AbdTransport
+import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.testing.unexpected
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -47,8 +52,18 @@ class AbdDaemonRepositoryTest {
             return runCommand(args)
         }
     }
+    private val settings = MutableStateFlow(UserData(onboardingDone = true, filterMethod = FilterMethod.Root))
+    private val userData = object : UserDataRepository by unexpected() {
+        override val userData = settings
+    }
     private val changes = DataChanges()
-    private val repository = AbdDaemonRepository(transport.fixedAbdClient(), changes)
+    private val repository = AbdDaemonRepository(
+        abd = transport.fixedAbdClient(),
+        transportOf = { transport },
+        userData = userData,
+        writes = AbdWriteLock(),
+        changes = changes,
+    )
 
     @Test
     fun givenDaemonStatus_whenRead_thenTheActiveCountIsReturnedWithoutSignallingAChange() = runTest {
@@ -122,5 +137,28 @@ class AbdDaemonRepositoryTest {
         change.join()
         runCurrent()
         assertEquals(1, notifications)
+    }
+
+    @Test
+    fun givenMismatchedMethodOrPendingSwitch_whenPausingForMethod_thenRejectsWithoutRunningCommand() = runTest {
+        settings.value = UserData(onboardingDone = true, filterMethod = FilterMethod.Root)
+        assertFalse(repository.pauseForMethod(FilterMethod.Vpn, minutes = null))
+        assertTrue(commands.isEmpty())
+
+        settings.value = UserData(onboardingDone = true, filterMethod = FilterMethod.Vpn, rootSwitchPending = true)
+        assertFalse(repository.resumeForMethod(FilterMethod.Vpn))
+        assertTrue(commands.isEmpty())
+
+        settings.value = UserData(onboardingDone = true, filterMethod = FilterMethod.Vpn)
+        assertFalse(repository.pauseForMethod(FilterMethod.Vpn, minutes = null, allowMutation = { false }))
+        assertTrue(commands.isEmpty())
+
+        // Live daemon is unpaused, so resume is rejected without sending `resume`.
+        assertFalse(repository.resumeForMethod(FilterMethod.Vpn))
+        assertEquals(listOf(listOf("status", "--json")), commands)
+
+        commands.clear()
+        assertTrue(repository.pauseForMethod(FilterMethod.Vpn, minutes = null))
+        assertEquals(listOf(listOf("status", "--json"), listOf("pause")), commands)
     }
 }
