@@ -166,7 +166,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.hilt.lifecycle.viewModelCompose)
     implementation(libs.androidx.hilt.work)
     implementation(libs.androidx.lifecycle.runtimeCompose)

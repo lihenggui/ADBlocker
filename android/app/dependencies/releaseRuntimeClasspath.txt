@@ -85,7 +85,6 @@ androidx.fragment:fragment:1.5.1
 androidx.glance:glance-appwidget-external-protobuf:1.2.0
 androidx.glance:glance-appwidget-proto:1.2.0
 androidx.glance:glance-appwidget:1.2.0
-androidx.glance:glance-material3:1.2.0
 androidx.glance:glance:1.2.0
 androidx.graphics:graphics-path:1.1.0
 androidx.graphics:graphics-shapes-android:1.0.1
