@@ -26,4 +26,35 @@
     <string name="tile_filtering">Açık</string>
     <string name="tile_paused">Duraklatıldı</string>
     <string name="tile_stopped">Çalışmıyor</string>
+    <string name="widget_label">Reklam engelleme</string>
+    <string name="widget_description">Filtrelemenin açık olup olmadığını ve bugün engellenenleri görün, filtrelemeyi duraklatın veya devam ettirin.</string>
+    <string name="widget_status_filtering">Filtreleniyor</string>
+    <string name="widget_status_starting">Başlatılıyor…</string>
+    <string name="widget_status_no_apps">Uygulama seçilmedi</string>
+    <string name="widget_status_failed">Başlatılamadı</string>
+    <string name="widget_blocked_today_label">Bugün engellenen</string>
+    <string name="widget_blocked_today_inline">Bugün %1$s</string>
+    <string name="widget_preview_blocked_sample">Bugün 1.248 engellendi</string>
+    <string name="widget_paused_until">%1$s saatine kadar</string>
+    <string name="widget_open_app">Uygulamayı aç</string>
+    <string name="widget_finish_setup">Kurulumu tamamlayın</string>
+    <string name="widget_scope_all">Tüm uygulamalar</string>
+    <string name="widget_scope_user">Kullanıcı uygulamaları</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d uygulama</item>
+        <item quantity="other">%1$d uygulama</item>
+    </plurals>
+    <string name="widget_action_pause">Duraklat</string>
+    <string name="widget_action_resume">Devam et</string>
+    <string name="widget_action_start">Başlat</string>
+    <string name="widget_action_open">Aç</string>
+    <string name="widget_updating">Güncelleniyor…</string>
+    <string name="widget_pausing">Duraklatılıyor…</string>
+    <string name="widget_resuming">Devam ettiriliyor…</string>
+    <string name="widget_pause_failed">Duraklatılamadı</string>
+    <string name="widget_resume_failed">Devam ettirilemedi</string>
+    <string name="widget_choose_apps">Filtrelenecek uygulamaları seçin</string>
+    <string name="widget_action_choose">Seç</string>
+    <string name="widget_vpn_off">VPN bağlı değil</string>
+    <string name="widget_unavailable">Durum alınamıyor</string>
 </resources>

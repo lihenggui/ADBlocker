@@ -78,6 +78,8 @@ class MainActivityViewModelTest {
             override suspend fun updateSoon() {
                 updates++
             }
+
+            override suspend fun downloadMissing() = Unit
         }
         val setup = PendingSetup(settings, module, apps, unexpected(), unexpected(), unexpected())
         val viewModel = MainActivityViewModel(settings, setup, scheduler, AutoStart(settings, module), ModuleUpdater(settings, module))

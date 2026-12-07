@@ -134,7 +134,10 @@ the new `.apk.zip` directly in your root manager.
   Android's "Always-on VPN" setting.
 
 A **Quick Settings** tile pauses or resumes filtering (and starts the VPN in
-VPN mode) after unlocking the device.
+VPN mode) after unlocking the device. A resizable **home screen widget** shows
+filtering status and today's blocked count, and at its largest the last seven
+days. Its switch pauses or resumes filtering (and starts the VPN in VPN mode),
+and a button opens **Activity**.
 
 ## Filtering capabilities
 

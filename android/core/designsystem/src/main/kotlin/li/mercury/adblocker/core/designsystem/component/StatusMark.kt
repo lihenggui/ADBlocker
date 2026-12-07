@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
@@ -37,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -49,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.RoundedPolygon
 
 /** What the status mark shows. */
 enum class MarkState {
@@ -99,10 +96,10 @@ fun StatusMark(
         progress.snapTo(0f)
         progress.animateTo(1f, motion.slowSpatialSpec())
     }
-    val morph = remember(from, to) { Morph(shapeOf(from), shapeOf(to)) }
+    val morph = remember(from, to) { Morph(StatusMarkGeometry.shape(from), StatusMarkGeometry.shape(to)) }
 
     val armAngle = animateFloatAsState(
-        targetValue = if (armDown) ARM_DOWN else ARM_UP,
+        targetValue = if (armDown) StatusMarkGeometry.ARM_DOWN else StatusMarkGeometry.ARM_UP,
         animationSpec = if (armDown) motion.fastSpatialSpec() else motion.defaultSpatialSpec(),
         label = "arm",
     )
@@ -197,30 +194,14 @@ object MarkDefaults {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun shapeOf(state: MarkState): RoundedPolygon = when (state) {
-    MarkState.Filtering -> MaterialShapes.Sunny
-    MarkState.Paused -> MaterialShapes.Circle
-    MarkState.Stopped -> MaterialShapes.Square
-}
-
-/** The barrier is drawn on the launcher icon's 108-unit grid; the arm turns about its hub. */
-private const val GRID = 108f
-private const val ARM_DOWN = 0f
-private const val ARM_UP = -62f
-private val HUB = Offset(31f, 65.5f)
-
 private class BarrierPaths {
     val bar = Path().apply {
-        addRoundRect(RoundRect(25f, 59f, 95f, 72f, CornerRadius(6.5f)))
+        addRoundRect(RoundRect(StatusMarkGeometry.bar, CornerRadius(StatusMarkGeometry.BAR_CORNER)))
     }
-    val stripes = Array(3) { index ->
-        val x = 42f + index * 16f
+    val stripes = StatusMarkGeometry.stripes.map { corners ->
         Path().apply {
-            moveTo(x, 59f)
-            lineTo(x + 7.5f, 59f)
-            lineTo(x + 11.8f, 72f)
-            lineTo(x + 4.3f, 72f)
+            moveTo(corners[0].x, corners[0].y)
+            for (corner in corners.drop(1)) lineTo(corner.x, corner.y)
             close()
         }
     }
@@ -232,21 +213,21 @@ private class BarrierPaths {
  * and the hub.
  */
 private fun DrawScope.drawBarrier(paths: BarrierPaths, armAngle: Float, eye: Color, arm: Color, stripe: Color, bolt: Color, post: Color) {
-    val k = size.minDimension * 0.76f / GRID
-    val inset = (size.minDimension - GRID * k) / 2f
+    val geometry = StatusMarkGeometry
+    val k = size.minDimension * geometry.BARRIER_SCALE / geometry.GRID
+    val inset = (size.minDimension - geometry.GRID * k) / 2f
     translate(inset, inset) {
         scale(k, k, pivot = Offset.Zero) {
-            drawCircle(eye, radius = 6f, center = Offset(40f, 40f))
-            drawCircle(eye, radius = 6f, center = Offset(68f, 40f))
-            drawRoundRect(post, topLeft = Offset(25.5f, 66f), size = Size(11f, 30f), cornerRadius = CornerRadius(3f))
-            rotate(armAngle, pivot = HUB) {
+            for (center in geometry.eyes) drawCircle(eye, radius = geometry.EYE_RADIUS, center = center)
+            drawRoundRect(post, topLeft = geometry.post.topLeft, size = geometry.post.size, cornerRadius = CornerRadius(geometry.POST_CORNER))
+            rotate(armAngle, pivot = geometry.hub) {
                 drawPath(paths.bar, arm)
                 clipPath(paths.bar) {
                     for (path in paths.stripes) drawPath(path, stripe)
                 }
             }
-            drawCircle(arm, radius = 8.5f, center = HUB)
-            drawCircle(bolt, radius = 3f, center = HUB)
+            drawCircle(arm, radius = geometry.HUB_RADIUS, center = geometry.hub)
+            drawCircle(bolt, radius = geometry.BOLT_RADIUS, center = geometry.hub)
         }
     }
 }

@@ -63,7 +63,6 @@ class UpdateScheduler @Inject constructor(
                     schedule(if (onboarded) settings.first else UpdateInterval.Never, settings.second)
                 }
         }
-        scope.launch { downloadMissing() }
     }
 
     private val missingLists = MissingListsCheck(
@@ -75,7 +74,7 @@ class UpdateScheduler @Inject constructor(
     )
 
     /** Asks for an update if a list that is on was never downloaded, once for each installed version. */
-    suspend fun downloadMissing() = missingLists.run()
+    override suspend fun downloadMissing() = missingLists.run()
 
     private suspend fun schedule(interval: UpdateInterval, wifiOnly: Boolean) {
         val manager = workManager

@@ -26,4 +26,36 @@
     <string name="tile_filtering">Activé</string>
     <string name="tile_paused">En pause</string>
     <string name="tile_stopped">Arrêté</string>
+    <string name="widget_label">Blocage des pubs</string>
+    <string name="widget_description">Voir si le filtrage est actif et ce qu\'il a bloqué aujourd\'hui, et le mettre en pause ou le reprendre.</string>
+    <string name="widget_status_filtering">Filtrage actif</string>
+    <string name="widget_status_starting">Démarrage…</string>
+    <string name="widget_status_no_apps">Aucune application</string>
+    <string name="widget_status_failed">Échec du démarrage</string>
+    <string name="widget_blocked_today_label">Bloqués aujourd’hui</string>
+    <string name="widget_blocked_today_inline">%1$s aujourd\'hui</string>
+    <string name="widget_preview_blocked_sample">1 248 bloqués aujourd’hui</string>
+    <string name="widget_paused_until">Jusqu’à %1$s</string>
+    <string name="widget_open_app">Ouvrir l’application</string>
+    <string name="widget_finish_setup">Appuyer pour terminer</string>
+    <string name="widget_scope_all">Toutes les applications</string>
+    <string name="widget_scope_user">Applications utilisateur</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d application</item>
+        <item quantity="many">%1$d applications</item>
+        <item quantity="other">%1$d applications</item>
+    </plurals>
+    <string name="widget_action_pause">Pause</string>
+    <string name="widget_action_resume">Reprendre</string>
+    <string name="widget_action_start">Démarrer</string>
+    <string name="widget_action_open">Ouvrir</string>
+    <string name="widget_updating">Mise à jour…</string>
+    <string name="widget_pausing">Mise en pause…</string>
+    <string name="widget_resuming">Reprise…</string>
+    <string name="widget_pause_failed">Échec de la mise en pause</string>
+    <string name="widget_resume_failed">Échec de la reprise</string>
+    <string name="widget_choose_apps">Choisir les applications à filtrer</string>
+    <string name="widget_action_choose">Choisir</string>
+    <string name="widget_vpn_off">VPN déconnecté</string>
+    <string name="widget_unavailable">État indisponible</string>
 </resources>

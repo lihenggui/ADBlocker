@@ -26,4 +26,36 @@
     <string name="tile_filtering">Activo</string>
     <string name="tile_paused">En pausa</string>
     <string name="tile_stopped">Inactivo</string>
+    <string name="widget_label">Bloqueo de anuncios</string>
+    <string name="widget_description">Comprueba si el filtrado está activo y cuánto bloqueó hoy, y paúsalo o reanúdalo.</string>
+    <string name="widget_status_filtering">Filtrando</string>
+    <string name="widget_status_starting">Iniciando…</string>
+    <string name="widget_status_no_apps">Sin aplicaciones</string>
+    <string name="widget_status_failed">No se pudo iniciar</string>
+    <string name="widget_blocked_today_label">Bloqueado hoy</string>
+    <string name="widget_blocked_today_inline">%1$s hoy</string>
+    <string name="widget_preview_blocked_sample">1.248 bloqueado hoy</string>
+    <string name="widget_paused_until">Hasta las %1$s</string>
+    <string name="widget_open_app">Abrir aplicación</string>
+    <string name="widget_finish_setup">Toca para terminar</string>
+    <string name="widget_scope_all">Todas las aplicaciones</string>
+    <string name="widget_scope_user">Aplicaciones de usuario</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d aplicación</item>
+        <item quantity="many">%1$d aplicaciones</item>
+        <item quantity="other">%1$d aplicaciones</item>
+    </plurals>
+    <string name="widget_action_pause">Pausar</string>
+    <string name="widget_action_resume">Reanudar</string>
+    <string name="widget_action_start">Iniciar</string>
+    <string name="widget_action_open">Abrir</string>
+    <string name="widget_updating">Actualizando…</string>
+    <string name="widget_pausing">Pausando…</string>
+    <string name="widget_resuming">Reanudando…</string>
+    <string name="widget_pause_failed">No se pudo pausar</string>
+    <string name="widget_resume_failed">No se pudo reanudar</string>
+    <string name="widget_choose_apps">Elige qué aplicaciones filtrar</string>
+    <string name="widget_action_choose">Elegir</string>
+    <string name="widget_vpn_off">VPN desconectada</string>
+    <string name="widget_unavailable">Estado no disponible</string>
 </resources>

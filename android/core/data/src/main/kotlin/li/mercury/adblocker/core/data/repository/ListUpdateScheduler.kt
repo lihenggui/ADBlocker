@@ -28,6 +28,9 @@ interface ListUpdateScheduler {
      */
     suspend fun updateSoon()
 
+    /** Checks once per installed version whether any newly added default list awaits its first download. */
+    suspend fun downloadMissing() = Unit
+
     /** Refreshes the root module's lists after a handoff publishes or restores them. */
     suspend fun updateRootSoon()
 

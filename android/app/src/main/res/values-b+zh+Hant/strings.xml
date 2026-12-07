@@ -26,4 +26,34 @@
     <string name="tile_filtering">已開啟</string>
     <string name="tile_paused">已暫停</string>
     <string name="tile_stopped">未執行</string>
+    <string name="widget_label">廣告過濾</string>
+    <string name="widget_description">查看是否正在過濾與今日封鎖數，一鍵暫停或繼續過濾。</string>
+    <string name="widget_status_filtering">過濾中</string>
+    <string name="widget_status_starting">啟動中…</string>
+    <string name="widget_status_no_apps">未選擇應用程式</string>
+    <string name="widget_status_failed">啟動失敗</string>
+    <string name="widget_blocked_today_label">今日已封鎖</string>
+    <string name="widget_blocked_today_inline">今日 %1$s</string>
+    <string name="widget_preview_blocked_sample">今日封鎖 1,248</string>
+    <string name="widget_paused_until">至 %1$s</string>
+    <string name="widget_open_app">開啟應用程式</string>
+    <string name="widget_finish_setup">輕觸完成設定</string>
+    <string name="widget_scope_all">所有應用程式</string>
+    <string name="widget_scope_user">使用者應用程式</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="other">%1$d 個應用程式</item>
+    </plurals>
+    <string name="widget_action_pause">暫停</string>
+    <string name="widget_action_resume">繼續</string>
+    <string name="widget_action_start">啟動</string>
+    <string name="widget_action_open">開啟</string>
+    <string name="widget_updating">更新中…</string>
+    <string name="widget_pausing">正在暫停…</string>
+    <string name="widget_resuming">正在繼續…</string>
+    <string name="widget_pause_failed">暫停失敗</string>
+    <string name="widget_resume_failed">繼續失敗</string>
+    <string name="widget_choose_apps">選擇要過濾的應用程式</string>
+    <string name="widget_action_choose">選擇</string>
+    <string name="widget_vpn_off">VPN 已中斷連線</string>
+    <string name="widget_unavailable">暫時無法讀取狀態</string>
 </resources>

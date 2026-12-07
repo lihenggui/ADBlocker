@@ -26,4 +26,34 @@
     <string name="tile_filtering">オン</string>
     <string name="tile_paused">一時停止中</string>
     <string name="tile_stopped">停止中</string>
+    <string name="widget_label">広告フィルタリング</string>
+    <string name="widget_description">フィルタリングの状態と本日のブロック数を確認し、一時停止・再開できます。</string>
+    <string name="widget_status_filtering">フィルタリング中</string>
+    <string name="widget_status_starting">起動中…</string>
+    <string name="widget_status_no_apps">アプリ未選択</string>
+    <string name="widget_status_failed">開始できませんでした</string>
+    <string name="widget_blocked_today_label">本日のブロック</string>
+    <string name="widget_blocked_today_inline">今日 %1$s</string>
+    <string name="widget_preview_blocked_sample">本日 1,248 件ブロック</string>
+    <string name="widget_paused_until">%1$s まで</string>
+    <string name="widget_open_app">アプリを開く</string>
+    <string name="widget_finish_setup">タップして設定を完了</string>
+    <string name="widget_scope_all">すべてのアプリ</string>
+    <string name="widget_scope_user">ユーザーアプリ</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="other">アプリ %1$d 個</item>
+    </plurals>
+    <string name="widget_action_pause">一時停止</string>
+    <string name="widget_action_resume">再開</string>
+    <string name="widget_action_start">開始</string>
+    <string name="widget_action_open">開く</string>
+    <string name="widget_updating">更新中…</string>
+    <string name="widget_pausing">一時停止しています…</string>
+    <string name="widget_resuming">再開しています…</string>
+    <string name="widget_pause_failed">一時停止できませんでした</string>
+    <string name="widget_resume_failed">再開できませんでした</string>
+    <string name="widget_choose_apps">フィルタリングするアプリを選択</string>
+    <string name="widget_action_choose">選択</string>
+    <string name="widget_vpn_off">VPN 未接続</string>
+    <string name="widget_unavailable">状態を取得できません</string>
 </resources>

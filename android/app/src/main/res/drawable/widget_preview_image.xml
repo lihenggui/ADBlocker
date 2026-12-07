@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?><!--
+     Copyright (C) 2026 Mercury Li
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License version 3 as
+     published by the Free Software Foundation.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program. If not, see <https://www.gnu.org/licenses/>.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="64dp"
+    android:viewportWidth="280"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="@color/widget_brand_background"
+        android:pathData="M24,0 H256 A24,24 0 0,1 280,24 V40 A24,24 0 0,1 256,64 H24 A24,24 0 0,1 0,40 V24 A24,24 0 0,1 24,0 Z" />
+    <path
+        android:fillColor="@color/widget_brand_primary"
+        android:pathData="M16,32 A20,20 0 1,0 56,32 A20,20 0 1,0 16,32 Z" />
+    <path
+        android:fillColor="@color/widget_brand_on_primary"
+        android:pathData="M25,30 H47 A3,3 0 0,1 47,36 H25 A3,3 0 0,1 25,30 Z" />
+    <path
+        android:fillColor="@color/widget_brand_on_surface"
+        android:pathData="M68,22 H132 A4,4 0 0,1 132,30 H68 A4,4 0 0,1 68,22 Z" />
+    <path
+        android:fillColor="@color/widget_brand_on_surface_variant"
+        android:pathData="M68,36 H120 A3,3 0 0,1 120,42 H68 A3,3 0 0,1 68,36 Z" />
+    <path
+        android:fillColor="@color/widget_brand_on_surface_variant"
+        android:pathData="M188,24 H200 A2,2 0 0,1 200,28 H188 A2,2 0 0,1 188,24 Z M188,30 H202 A2,2 0 0,1 202,34 H188 A2,2 0 0,1 188,30 Z M188,36 H196 A2,2 0 0,1 196,40 H188 A2,2 0 0,1 188,36 Z" />
+    <path
+        android:fillColor="@color/widget_brand_primary"
+        android:pathData="M228,4 H252 A16,16 0 0,1 268,20 V44 A16,16 0 0,1 252,60 H228 A16,16 0 0,1 212,44 V20 A16,16 0 0,1 228,4 Z" />
+    <path
+        android:fillColor="@color/widget_brand_on_primary"
+        android:pathData="M233,25 H237 V39 H233 Z M243,25 H247 V39 H243 Z" />
+</vector>

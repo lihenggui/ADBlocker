@@ -26,4 +26,37 @@
     <string name="tile_filtering">Включено</string>
     <string name="tile_paused">На паузе</string>
     <string name="tile_stopped">Не запущено</string>
+    <string name="widget_label">Блокировка рекламы</string>
+    <string name="widget_description">Показывает, работает ли фильтрация и сколько заблокировано сегодня, и ставит её на паузу или возобновляет.</string>
+    <string name="widget_status_filtering">Фильтрация</string>
+    <string name="widget_status_starting">Запуск…</string>
+    <string name="widget_status_no_apps">Приложения не выбраны</string>
+    <string name="widget_status_failed">Не удалось запустить</string>
+    <string name="widget_blocked_today_label">Заблокировано сегодня</string>
+    <string name="widget_blocked_today_inline">%1$s сегодня</string>
+    <string name="widget_preview_blocked_sample">Сегодня: 1 248</string>
+    <string name="widget_paused_until">До %1$s</string>
+    <string name="widget_open_app">Открыть приложение</string>
+    <string name="widget_finish_setup">Завершить настройку</string>
+    <string name="widget_scope_all">Все приложения</string>
+    <string name="widget_scope_user">Пользовательские приложения</string>
+    <plurals name="widget_filtered_apps">
+        <item quantity="one">%1$d приложение</item>
+        <item quantity="few">%1$d приложения</item>
+        <item quantity="many">%1$d приложений</item>
+        <item quantity="other">%1$d приложения</item>
+    </plurals>
+    <string name="widget_action_pause">Пауза</string>
+    <string name="widget_action_resume">Возобновить</string>
+    <string name="widget_action_start">Запустить</string>
+    <string name="widget_action_open">Открыть</string>
+    <string name="widget_updating">Обновление…</string>
+    <string name="widget_pausing">Приостановка…</string>
+    <string name="widget_resuming">Возобновление…</string>
+    <string name="widget_pause_failed">Не удалось приостановить</string>
+    <string name="widget_resume_failed">Не удалось возобновить</string>
+    <string name="widget_choose_apps">Выберите приложения для фильтрации</string>
+    <string name="widget_action_choose">Выбрать</string>
+    <string name="widget_vpn_off">VPN отключена</string>
+    <string name="widget_unavailable">Статус недоступен</string>
 </resources>
