@@ -57,12 +57,10 @@ pub(crate) async fn refresh(
     only: Option<&str>,
     report: &mut dyn FnMut(ListKind, Update),
 ) -> Result<(Tally, Tally)> {
-    let config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()?
-    .with_root_certificates(roots)
-    .with_no_client_auth();
+    let config = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     let tls = TlsConnector::from(Arc::new(config));
     let fetch = |url: String, saved: Option<Validator>, redirects| {
         let tls = tls.clone();

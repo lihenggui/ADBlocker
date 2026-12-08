@@ -42,6 +42,16 @@ const MAX_CERTIFICATE_CHECKS: usize = 1024;
 /// whether anything older than TLS 1.3 is.
 type ClientKey = (Vec<Vec<u8>>, bool);
 
+/// The cryptography of every TLS configuration the engine makes: that of
+/// *ring*, which the engine also uses on its own.
+#[expect(
+    deprecated,
+    reason = "rustls deprecates its ring provider because ring has no post-quantum key exchange"
+)]
+pub fn crypto_provider() -> Arc<CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 pub struct Tls {
     provider: Arc<CryptoProvider>,
     /// What servers are verified against.
@@ -106,7 +116,7 @@ impl Tls {
 
     fn with_authority(ca: Arc<Authority>, roots: RootCertStore) -> Self {
         Self {
-            provider: Arc::new(rustls::crypto::ring::default_provider()),
+            provider: crypto_provider(),
             roots: Arc::new(roots),
             ca,
             clients: Mutex::default(),
