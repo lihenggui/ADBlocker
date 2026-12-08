@@ -131,7 +131,7 @@ impl Default for Setup {
 }
 
 fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    crate::tls::crypto_provider()
 }
 
 #[allow(

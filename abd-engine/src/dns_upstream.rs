@@ -88,12 +88,11 @@ where
 }
 
 fn build_connector(roots: Arc<RootCertStore>, alpn: &[&[u8]]) -> Option<TlsConnector> {
-    let mut config =
-        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .ok()?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+    let mut config = ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+        .with_safe_default_protocol_versions()
+        .ok()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     config.resumption = Resumption::in_memory_sessions(128);
     config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
     Some(TlsConnector::from(Arc::new(config)))
@@ -275,14 +274,13 @@ mod tests {
         let key = PrivateKeyDer::try_from(certified.signing_key.serialize_der()).unwrap();
         let mut roots = RootCertStore::empty();
         roots.add(cert.clone()).unwrap();
-        let mut server_cfg = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_no_client_auth()
-        .with_single_cert(vec![cert], key)
-        .unwrap();
+        let mut server_cfg =
+            rustls::ServerConfig::builder_with_provider(crate::tls::crypto_provider())
+                .with_safe_default_protocol_versions()
+                .unwrap()
+                .with_no_client_auth()
+                .with_single_cert(vec![cert], key)
+                .unwrap();
         server_cfg.alpn_protocols = vec![b"dot".to_vec(), b"h2".to_vec(), b"http/1.1".to_vec()];
         (TlsAcceptor::from(Arc::new(server_cfg)), Arc::new(roots))
     }

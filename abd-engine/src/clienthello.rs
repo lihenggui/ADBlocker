@@ -244,9 +244,7 @@ mod tests {
     }
 
     fn client_hello(host: &str, alpn: &[&str], ech: Option<rustls::client::EchMode>) -> Vec<u8> {
-        let builder = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ));
+        let builder = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider());
         let mut config = match ech {
             Some(mode) => builder.with_ech(mode),
             None => builder.with_safe_default_protocol_versions(),

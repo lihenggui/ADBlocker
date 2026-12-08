@@ -258,7 +258,7 @@ async fn rig_with_banner(
 
 /// What a client sends first to the server named `host`.
 fn hello(host: &str) -> Vec<u8> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = abd_engine::tls::crypto_provider();
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .unwrap()
