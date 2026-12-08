@@ -139,6 +139,10 @@ pub(super) async fn serve<'a>(
     .await
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a plan is matched as soon as it is made; boxing would allocate for every forwarded request"
+)]
 enum RequestPlan<'a> {
     Forward(RequestDecision<'a>, RewritePlan),
     Respond(Response<Body>),
