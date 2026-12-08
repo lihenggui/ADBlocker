@@ -24,7 +24,7 @@ hyper-util = { version = "0.1.21", features = ["tokio"] }
 idna = "1.1.0"
 libc = "0.2.191"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 regex = "1.13.2"
 regex-automata = "0.4.19"
 ring = "0.17.14"
