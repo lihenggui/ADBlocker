@@ -1,0 +1,1 @@
+Adds a resizable home screen widget that shows whether filtering is on and how much it blocked today, with pause, resume and list updates, shows at the top of Settings when the root module needs an update or a restart, updates serde_json for two security advisories along with other dependencies, and updates the bundled Public Suffix List.
