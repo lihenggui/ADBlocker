@@ -130,6 +130,7 @@ uwu.ai
 framer.ai
 *.airoapp.ai
 kiloapps.ai
+*.litng.ai
 relumesite.ai
 al
 com.al
@@ -745,7 +746,9 @@ sryze.cc
 loc.cc
 cd
 gov.cd
+bot.cd
 cc.cd
+l.cd
 cf
 cg
 ch
@@ -1623,6 +1626,7 @@ myasustor.com
 *.atlassian-isolated-3p.com
 *.shared.atlassian-isolated-3p.com
 balena-devices.com
+bigscoots-staging.com
 boutir.com
 bplaced.com
 cafjs.com
@@ -1667,6 +1671,7 @@ deployagent.com
 *.digitaloceanspaces.com
 discordsays.com
 discordsez.com
+bbroot.com
 drayddns.com
 dreamhosters.com
 durumis.com
@@ -1855,6 +1860,7 @@ hosted-by-files.com
 firebaseapp.com
 fldrv.com
 framercanvas.com
+framersandbox.com
 freebox-os.com
 freeboxos.com
 freemyip.com
@@ -1876,7 +1882,6 @@ withyoutube.com
 grayjayleagues.com
 hatenablog.com
 hatenadiary.com
-hercules-app.com
 hercules-dev.com
 herokuapp.com
 *.compute.herokuapp.com
@@ -1903,6 +1908,7 @@ eu1-plenit.com
 la1-plenit.com
 us1-plenit.com
 webadorsite.com
+kgdrop.com
 on-forge.com
 on-vapor.com
 lpusercontent.com
@@ -2117,6 +2123,7 @@ townnews-staging.com
 pro.typeform.com
 hk.com
 it.com
+preview.vekrunapp.com
 visordeploy.com
 deus-canvas.com
 vivenushop.com
@@ -2140,6 +2147,7 @@ js.wpenginepowered.com
 myxclade.com
 api.myxclade.com
 xtooldevice.com
+html2site.com
 yolasite.com
 coop
 cr
@@ -5448,6 +5456,7 @@ eliv-cdn.kr
 eliv-dns.kr
 mmv.kr
 vki.kr
+c-om.kr
 zzo.kr
 kw
 com.kw
@@ -5578,7 +5587,6 @@ edgestack.me
 opencloud.me
 mybox.me
 filegear.me
-xwx.me
 seprox.hooc.me
 filegear-sg.me
 lohmus.me
@@ -5600,6 +5608,7 @@ dscloud.me
 i234.me
 myds.me
 synology.me
+xwx.me
 site.transip.me
 nohost.me
 mg
@@ -8341,6 +8350,7 @@ srv.us
 gh.srv.us
 gl.srv.us
 servername.us
+c-om.us
 uy
 com.uy
 edu.uy
@@ -8715,8 +8725,10 @@ edgecompute.app
 on-fleek.app
 flutterflow.app
 sprites.app
+foundable.app
 e2b.app
 framer.app
+frmr.app
 gadget.app
 fastedge.app
 github.app
@@ -8766,6 +8778,7 @@ sliplane.app
 *.snowflake.app
 *.privatelink.snowflake.app
 streamlit.app
+mysoftr.app
 softr.app
 spawnbase.app
 staticrun.app
@@ -8775,6 +8788,10 @@ typedream.app
 vercel.app
 wal.app
 wasmer.app
+editor-canvas.weweb.app
+editor-canvas-dev.weweb.app
+production.weweb.app
+staging.weweb.app
 windsurf.app
 base44.app
 zeabur.app
@@ -9145,6 +9162,7 @@ emergent.cloud
 eu.encoway.cloud
 *.statics.cloud
 *.host.cloud
+*.hercules.cloud
 ravendb.cloud
 hstgr.cloud
 hostney.cloud
@@ -9329,6 +9347,7 @@ workers.dev
 codepen.dev
 deno.dev
 deno-staging.dev
+digicompute.dev
 draftbit.dev
 lp.dev
 api.lp.dev
@@ -9930,11 +9949,14 @@ ginta.page
 heyflow.page
 linkyhost.page
 mymagic.page
+nanou.page
 prvcy.page
 omgs.page
+cans.page
 rocky.page
 solidres.page
 statichost.page
+suddn.page
 vibekit.page
 pdns.page
 plesk.page
@@ -10189,6 +10211,7 @@ runable.site
 scw.site
 ams.scw.site
 waw.scw.site
+skyscribe.site
 sol.site
 srht.site
 novecore.site
