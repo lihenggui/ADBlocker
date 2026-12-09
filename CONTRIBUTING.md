@@ -237,8 +237,12 @@ for such a log.
 (`v0.2.0`) and increases `versionCode`. The same commit adds
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, the
 changes in a few sentences, which app stores such as F-Droid show for the
-version. Before it, `cargo update -p psl && scripts/update-psl.sh` brings
-the Public Suffix List up to date; commit that on its own. The rest of `fastlane/metadata/` describes the app there; its
+version. Before the release commit, run `cargo update -p psl && scripts/update-psl.sh`
+to update the Public Suffix List and commit it on its own. Run the Baseline
+Profile workflow on `main` and merge any update it pushes to
+`update-baseline-profile` through a pull request.
+
+The rest of `fastlane/metadata/` describes the app there; its
 screenshots are copies of the `*_phone.png` screenshot tests.
 
 Generate a release keystore and keep a private backup. Android uses the
