@@ -18,9 +18,11 @@ archive, where root managers look for them.
   Settings tile (`tile/`), the responsive Glance home screen widget (`widget/`),
   and the receiver of the boot broadcast (`boot/`).
 - `benchmarks/`: the startup Baseline Profile and cold-start Macrobenchmarks.
-  Generate the release profile with `./gradlew :app:generateReleaseBaselineProfile`
-  on an API 33+ test device. Run `./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest`
-  on a physical device to compare startup with and without precompilation.
+  The Baseline Profile workflow regenerates the release profile on an Android 15
+  emulator. To generate it locally, run `./gradlew :app:generateReleaseBaselineProfile`
+  on an API 33+ test device set to English. Run
+  `./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest` on a physical
+  device to compare startup with and without precompilation.
 - `hook/`: the LSPosed module (libxposed API 102, `META-INF/xposed/`, no
   fixed scope), loaded only into the apps the user enables it for in
   LSPosed. It lets their own certificate checks accept a chain that ends

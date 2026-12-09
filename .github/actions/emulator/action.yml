@@ -1,0 +1,41 @@
+# Copyright (C) 2026 Mercury Li
+# SPDX-License-Identifier: GPL-3.0-only
+
+name: Boot a KVM emulator
+description: Boots the pinned Android 15 Google APIs image for device checks and profile generation.
+
+runs:
+  using: composite
+  steps:
+    - name: Boot the emulator
+      shell: bash
+      run: |
+        sudo chown "$(id -u)" /dev/kvm
+        sudo chmod u+rw /dev/kvm
+        export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+        printf '%s\n' "$ANDROID_HOME/platform-tools" "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+        image='system-images;android-35;google_apis;x86_64'
+        # avdmanager and the emulator each choose a default place for
+        # AVDs, and on a runner they differ: name the same one to both.
+        export ANDROID_AVD_HOME="$HOME/.android/avd"
+        mkdir -p "$ANDROID_AVD_HOME" out
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator "$image"
+        "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
+          --name adblocker-ci --package "$image" <<< no
+        # Profiles and device checks use the same verified image.
+        sysdir=$(scripts/check/http3/stock-image.sh "$RUNNER_TEMP/stock-image")
+        nohup emulator -avd adblocker-ci -sysdir "$sysdir" -port 5554 -no-window -no-audio \
+          -no-snapshot -no-boot-anim -gpu swiftshader_indirect \
+          -feature -Uwb,-VulkanVirtualQueue > out/emulator.log 2>&1 &
+        timeout 600 adb wait-for-device
+        deadline=$((SECONDS + 600))
+        until [[ "$(timeout 10 adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; do
+          if ((SECONDS >= deadline)); then
+            cat out/emulator.log
+            exit 1
+          fi
+          sleep 2
+        done
+        adb shell settings put global hide_error_dialogs 1
+        adb shell svc power stayon true
+        adb shell wm dismiss-keyguard
