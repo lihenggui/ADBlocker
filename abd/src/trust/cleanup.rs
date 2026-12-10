@@ -135,8 +135,11 @@ fn inspect_namespace(
 }
 
 fn detach_in(ns: &OwnedFd, targets: &[(&CopyTarget, usize)]) -> Result<Unmounted> {
-    // SAFETY: this command is single-threaded. The child only calls system
-    // calls on descriptors and strings prepared before the fork, then exits.
+    #[cfg(test)]
+    let _forking = crate::test_forks::forking();
+    // SAFETY: the child only makes system calls on descriptors and strings
+    // prepared before the fork, then exits, so the other threads of a test
+    // process cannot leave it a lock to wait on; this command has none.
     unsafe {
         let child = libc::fork();
         if child < 0 {

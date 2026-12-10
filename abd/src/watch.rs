@@ -621,6 +621,7 @@ fn names(buf: &[u8]) -> impl Iterator<Item = &[u8]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_forks::observing_closes;
 
     #[tokio::test(start_paused = true)]
     async fn a_long_app_line_cannot_supply_a_system_event_after_a_cancelled_read() {
@@ -675,50 +676,53 @@ mod tests {
         assert_eq!(found, [&b"packages.list"[..], b"other", b""]);
     }
 
-    #[tokio::test]
-    async fn package_settings_rewrites_publish_once_when_the_backup_is_deleted() {
-        for uses_reserve in [false, true] {
-            let system = tempfile::tempdir().unwrap();
-            let dir = system.path();
-            let owner = dir.join("users/0");
-            std::fs::create_dir_all(&owner).unwrap();
-            let signal = || std::fs::write(owner.join("package-restrictions.xml"), b"").unwrap();
-            let primary = dir.join(PRIMARY);
-            let backup = dir.join(BACKUP);
-            let reserve = dir.join("packages.xml.reservecopy");
-            std::fs::write(&primary, b"previous").unwrap();
-            if uses_reserve {
-                std::fs::write(&reserve, b"previous").unwrap();
+    #[test]
+    fn package_settings_rewrites_publish_once_when_the_backup_is_deleted() {
+        observing_closes(async {
+            for uses_reserve in [false, true] {
+                let system = tempfile::tempdir().unwrap();
+                let dir = system.path();
+                let owner = dir.join("users/0");
+                std::fs::create_dir_all(&owner).unwrap();
+                let signal =
+                    || std::fs::write(owner.join("package-restrictions.xml"), b"").unwrap();
+                let primary = dir.join(PRIMARY);
+                let backup = dir.join(BACKUP);
+                let reserve = dir.join("packages.xml.reservecopy");
+                std::fs::write(&primary, b"previous").unwrap();
+                if uses_reserve {
+                    std::fs::write(&reserve, b"previous").unwrap();
+                }
+                let mut packages = Packages::watch_system(dir).unwrap();
+
+                std::fs::rename(&primary, &backup).unwrap();
+                if uses_reserve {
+                    std::fs::remove_file(&reserve).unwrap();
+                }
+                let replacement = std::fs::File::create(&primary).unwrap();
+                let copy = uses_reserve.then(|| std::fs::File::create(&reserve).unwrap());
+                signal();
+                let started = packages.changed().await.unwrap();
+                assert!(started.profile_users.contains(&0));
+                assert!(!started.package_owners);
+
+                drop(replacement);
+                signal();
+                let main_closed = packages.changed().await.unwrap();
+                assert!(main_closed.profile_users.contains(&0));
+                assert!(!main_closed.package_owners);
+
+                std::fs::remove_file(&backup).unwrap();
+                signal();
+                assert!(packages.changed().await.unwrap().package_owners);
+
+                drop(copy);
+                signal();
+                let finished = packages.changed().await.unwrap();
+                assert!(finished.profile_users.contains(&0));
+                assert!(!finished.package_owners);
             }
-            let mut packages = Packages::watch_system(dir).unwrap();
-
-            std::fs::rename(&primary, &backup).unwrap();
-            if uses_reserve {
-                std::fs::remove_file(&reserve).unwrap();
-            }
-            let replacement = std::fs::File::create(&primary).unwrap();
-            let copy = uses_reserve.then(|| std::fs::File::create(&reserve).unwrap());
-            signal();
-            let started = packages.changed().await.unwrap();
-            assert!(started.profile_users.contains(&0));
-            assert!(!started.package_owners);
-
-            drop(replacement);
-            signal();
-            let main_closed = packages.changed().await.unwrap();
-            assert!(main_closed.profile_users.contains(&0));
-            assert!(!main_closed.package_owners);
-
-            std::fs::remove_file(&backup).unwrap();
-            signal();
-            assert!(packages.changed().await.unwrap().package_owners);
-
-            drop(copy);
-            signal();
-            let finished = packages.changed().await.unwrap();
-            assert!(finished.profile_users.contains(&0));
-            assert!(!finished.package_owners);
-        }
+        });
     }
 
     #[tokio::test]
@@ -730,67 +734,71 @@ mod tests {
         assert!(change.unwrap().unwrap().package_owners);
     }
 
-    #[tokio::test]
-    async fn a_user_record_rewrite_is_observed_when_the_backup_is_deleted() {
-        use std::io::Write as _;
+    #[test]
+    fn a_user_record_rewrite_is_observed_when_the_backup_is_deleted() {
+        observing_closes(async {
+            use std::io::Write as _;
 
-        let system = tempfile::tempdir().unwrap();
-        let users = system.path().join("users");
-        let owner = users.join("0");
-        std::fs::create_dir_all(&owner).unwrap();
-        let user = users.join("10.xml");
-        let backup = users.join("10.xml.backup");
-        std::fs::write(
-            &user,
-            br#"<user id="10" serialNumber="37" profileGroupId="0" flags="32"/>"#,
-        )
-        .unwrap();
-        let mut packages = Packages::watch_system(system.path()).unwrap();
-
-        std::fs::rename(&user, &backup).unwrap();
-        let mut replacement = std::fs::File::create(&user).unwrap();
-        replacement
-            .write_all(br#"<user id="10" serialNumber="37""#)
+            let system = tempfile::tempdir().unwrap();
+            let users = system.path().join("users");
+            let owner = users.join("0");
+            std::fs::create_dir_all(&owner).unwrap();
+            let user = users.join("10.xml");
+            let backup = users.join("10.xml.backup");
+            std::fs::write(
+                &user,
+                br#"<user id="10" serialNumber="37" profileGroupId="0" flags="32"/>"#,
+            )
             .unwrap();
-        // This unrelated watched write is queued after the rename and
-        // creation, so we can drain those events without a timer.
-        std::fs::write(owner.join("package-restrictions.xml"), b"<packages/>").unwrap();
-        let before_publication = packages.changed().await.unwrap();
-        assert!(before_publication.profile_users.contains(&0));
-        assert!(!before_publication.users);
+            let mut packages = Packages::watch_system(system.path()).unwrap();
 
-        replacement
-            .write_all(br#" profileGroupId="0" flags="160"/>"#)
-            .unwrap();
-        drop(replacement);
-        // Drain the primary close separately. The reader may still see
-        // the backup at that point, so its deletion must signal again.
-        std::fs::write(owner.join("package-restrictions.xml"), b"<packages/>").unwrap();
-        assert!(packages.changed().await.unwrap().profile_users.contains(&0));
+            std::fs::rename(&user, &backup).unwrap();
+            let mut replacement = std::fs::File::create(&user).unwrap();
+            replacement
+                .write_all(br#"<user id="10" serialNumber="37""#)
+                .unwrap();
+            // This unrelated watched write is queued after the rename and
+            // creation, so we can drain those events without a timer.
+            std::fs::write(owner.join("package-restrictions.xml"), b"<packages/>").unwrap();
+            let before_publication = packages.changed().await.unwrap();
+            assert!(before_publication.profile_users.contains(&0));
+            assert!(!before_publication.users);
 
-        std::fs::remove_file(&backup).unwrap();
-        let change = tokio::time::timeout(Duration::from_secs(1), packages.changed()).await;
-        assert!(change.unwrap().unwrap().users);
+            replacement
+                .write_all(br#" profileGroupId="0" flags="160"/>"#)
+                .unwrap();
+            drop(replacement);
+            // Drain the primary close separately. The reader may still see
+            // the backup at that point, so its deletion must signal again.
+            std::fs::write(owner.join("package-restrictions.xml"), b"<packages/>").unwrap();
+            assert!(packages.changed().await.unwrap().profile_users.contains(&0));
+
+            std::fs::remove_file(&backup).unwrap();
+            let change = tokio::time::timeout(Duration::from_secs(1), packages.changed()).await;
+            assert!(change.unwrap().unwrap().users);
+        });
     }
 
-    #[tokio::test]
-    async fn a_user_roster_staged_by_atomic_file_is_observed_at_rename() {
-        let system = tempfile::tempdir().unwrap();
-        let users = system.path().join("users");
-        let owner = users.join("0");
-        std::fs::create_dir_all(&owner).unwrap();
-        let mut packages = Packages::watch_system(system.path()).unwrap();
-        let staged = users.join("userlist.xml.new");
+    #[test]
+    fn a_user_roster_staged_by_atomic_file_is_observed_at_rename() {
+        observing_closes(async {
+            let system = tempfile::tempdir().unwrap();
+            let users = system.path().join("users");
+            let owner = users.join("0");
+            std::fs::create_dir_all(&owner).unwrap();
+            let mut packages = Packages::watch_system(system.path()).unwrap();
+            let staged = users.join("userlist.xml.new");
 
-        std::fs::write(&staged, b"<users/>").unwrap();
-        std::fs::write(owner.join("package-restrictions.xml"), b"<packages/>").unwrap();
-        let change = packages.changed().await.unwrap();
-        assert!(change.profile_users.contains(&0));
-        assert!(!change.users);
+            std::fs::write(&staged, b"<users/>").unwrap();
+            std::fs::write(owner.join("package-restrictions.xml"), b"<packages/>").unwrap();
+            let change = packages.changed().await.unwrap();
+            assert!(change.profile_users.contains(&0));
+            assert!(!change.users);
 
-        std::fs::rename(staged, users.join("userlist.xml")).unwrap();
-        let change = tokio::time::timeout(Duration::from_secs(1), packages.changed()).await;
-        assert!(change.unwrap().unwrap().users);
+            std::fs::rename(staged, users.join("userlist.xml")).unwrap();
+            let change = tokio::time::timeout(Duration::from_secs(1), packages.changed()).await;
+            assert!(change.unwrap().unwrap().users);
+        });
     }
 
     #[tokio::test]
