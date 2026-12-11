@@ -61,7 +61,7 @@ async fn the_first_tcp_poll_takes_one_full_batch_of_ready_packets() {
         },
         move |stack| {
             // A connection is counted once its beginning has been seen.
-            let wait = stack.poll();
+            let wait = stack.poll_delay();
             let _ = seen.try_send(stack.len());
             wait
         },
@@ -363,7 +363,7 @@ async fn datagrams_pass_both_ways_without_polling_tcp() {
         },
         move |stack| {
             counted.fetch_add(1, Relaxed);
-            stack.poll()
+            stack.poll_delay()
         },
     ));
     let from: SocketAddr = "10.0.0.2:5353".parse().unwrap();
@@ -540,7 +540,7 @@ async fn a_syn_ack_dropped_on_backpressure_is_retransmitted_at_its_deadline_duri
             dns: None,
         },
         move |stack| {
-            let delay = stack.poll();
+            let delay = stack.poll_delay();
             timed.lock().unwrap().push(delay);
             delay
         },

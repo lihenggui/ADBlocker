@@ -87,13 +87,13 @@ pub(crate) struct Config {
 
 /// Runs the VPN until the packets end or the descriptor can no longer be used.
 pub(crate) async fn run(tun: impl Tun, config: Config) -> io::Result<()> {
-    drive(tun, config, Stack::poll).await
+    drive(tun, config, Stack::poll_delay).await
 }
 
 async fn drive(
     mut tun: impl Tun,
     config: Config,
-    mut poll_stack: impl FnMut(&mut Stack) -> Option<Duration>,
+    mut next_delay: impl FnMut(&mut Stack) -> Option<Duration>,
 ) -> io::Result<()> {
     let Config {
         mtu,
@@ -134,6 +134,12 @@ async fn drive(
             }
             Some(said) = from_sockets.recv() => {
                 flows.on_socket(&mut stack, said);
+                // Each sender waits for its previous piece to be taken. Bound
+                // this batch so a busy set of sockets still gives the TUN a turn.
+                for _ in 1..PACKET_BATCH {
+                    let Ok(said) = from_sockets.try_recv() else { break };
+                    flows.on_socket(&mut stack, said);
+                }
                 Turn::Tcp
             }
             () = flows.room.notified() => {
@@ -151,7 +157,7 @@ async fn drive(
             &mut tun,
             &mut stack,
             &mut flows,
-            &mut poll_stack,
+            &mut next_delay,
             timer.as_mut(),
         )?;
         if ended {
@@ -172,7 +178,7 @@ impl TcpSchedule {
         tun: &mut impl Tun,
         stack: &mut Stack,
         flows: &mut Flows,
-        poll_stack: &mut impl FnMut(&mut Stack) -> Option<Duration>,
+        next_delay: &mut impl FnMut(&mut Stack) -> Option<Duration>,
         timer: Pin<&mut Sleep>,
     ) -> io::Result<()> {
         // UDP can win the selection even when the TCP timer is ready.
@@ -186,7 +192,7 @@ impl TcpSchedule {
                 stack.refresh_all();
                 self.full_pass = now + FULL_PASS;
             }
-            self.deadline = flush(tun, stack, flows, poll_stack)?;
+            self.deadline = flush(tun, stack, flows, next_delay)?;
             if let Some(at) = self.deadline {
                 timer.reset(at);
             }
@@ -237,13 +243,12 @@ fn flush(
     tun: &mut impl Tun,
     stack: &mut Stack,
     flows: &mut Flows,
-    poll_stack: &mut impl FnMut(&mut Stack) -> Option<Duration>,
+    next_delay: &mut impl FnMut(&mut Stack) -> Option<Duration>,
 ) -> io::Result<Option<Instant>> {
     // Until nothing moves any more: a packet taken may be bytes to
     // pass on, and bytes passed on a packet to give back.
     loop {
-        let now = Instant::now();
-        let deadline = poll_stack(stack).map(|delay| now + delay);
+        stack.poll();
         let moved = flows.pump(stack);
         while let Some(packet) = stack.transmit() {
             let sent = send_packet(tun, &packet);
@@ -251,7 +256,8 @@ fn flush(
             sent?;
         }
         if !moved {
-            return Ok(deadline);
+            let now = Instant::now();
+            return Ok(next_delay(stack).map(|delay| now + delay));
         }
     }
 }
