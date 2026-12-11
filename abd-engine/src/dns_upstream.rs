@@ -176,6 +176,15 @@ enum Connection {
 }
 
 impl Connection {
+    fn closed(&self) -> bool {
+        match self {
+            // A silent close can only be detected on the next exchange.
+            Self::Dot(_) => false,
+            Self::Http1(sender, _) => sender.is_closed(),
+            Self::Http2(sender, _) => sender.is_closed(),
+        }
+    }
+
     async fn open(tls: Tls, http: bool) -> Option<Self> {
         use hyper::client::conn::{http1, http2};
         if !http {
@@ -438,6 +447,7 @@ mod tests {
     async fn encrypted_connections_are_exclusive_to_the_uid_mark_and_config_generation() {
         let (server, client, cfg) = dot_server(false).await;
         let replacement = Arc::new((*cfg).clone());
+        let other = Origin::of("192.0.2.54:53".parse().unwrap(), 1, Some(10001)).unwrap();
         let dials = std::cell::Cell::new(0);
         let connect = |addr: SocketAddr| {
             dials.set(dials.get() + 1);
@@ -449,7 +459,8 @@ mod tests {
             (&cfg, origin(10002, 1), 2),
             (&cfg, origin(10001, 2), 3),
             (&replacement, origin(10001, 1), 4),
-            (&cfg, origin(10001, 1), 4),
+            (&cfg, other, 5),
+            (&cfg, origin(10001, 1), 5),
         ] {
             let req = sample_query();
             let response = client.query(config, owner, &req, connect).await.unwrap();
@@ -457,6 +468,48 @@ mod tests {
             assert_eq!(dials.get(), expected);
         }
         server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_silent_cached_session_leaves_half_the_budget_for_a_fresh_dial() {
+        let (acceptor, roots) = test_tls("dns.example");
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut tls = acceptor.accept(tcp).await.unwrap();
+            let req = dns::read_frame(&mut tls).await.unwrap();
+            let answer = dns::Question::parse(&req, false)
+                .unwrap()
+                .local_answer(30, false);
+            dns::write_frame(&mut tls, &answer).await.unwrap();
+            tls
+        });
+        let cfg = config(DnsMode::Dot, format!("dns.example:{}", addr.port()), addr);
+        let owner = origin(10001, 0);
+        let client = Client::new(roots);
+        let req = sample_query();
+        client
+            .query(&cfg, owner, &req, TcpStream::connect)
+            .await
+            .unwrap();
+        // Keep the server socket open without reading the second question.
+        let held = server.await.unwrap();
+        tokio::time::pause();
+        let retried = std::cell::Cell::new(None);
+        let query = client.query(&cfg, owner, &req, |target| {
+            retried.set(Some((target, Instant::now())));
+            std::future::ready(Err(io::ErrorKind::ConnectionRefused.into()))
+        });
+        // Pausing after real TLS I/O can land between timer ticks. Use the
+        // same virtual clock for both the reference deadline and the retry.
+        let (reply, halfway) = tokio::join!(query, async {
+            tokio::time::sleep(QUERY_TIMEOUT / 2).await;
+            Instant::now()
+        });
+        assert!(reply.is_none());
+        assert_eq!(retried.get(), Some((addr, halfway)));
+        drop(held);
     }
 
     #[tokio::test]

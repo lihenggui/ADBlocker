@@ -107,8 +107,8 @@ impl Resolver {
     // A tunnel belongs to one underlying network. Within it, changing the
     // proxy or the resolver set also retires previously connected sockets.
     fn encrypted_client(&self) -> Arc<dns_upstream::Client> {
-        let proxy = Arc::downgrade(&self.proxy_cfg.read().unwrap());
         let mut slot = self.encrypted.lock().unwrap();
+        let proxy = Arc::downgrade(&self.proxy_cfg.read().unwrap());
         if let Some(active) = slot.as_ref()
             && active.proxy.ptr_eq(&proxy)
         {

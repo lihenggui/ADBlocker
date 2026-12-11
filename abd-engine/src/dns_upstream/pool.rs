@@ -80,6 +80,9 @@ impl Idle {
     }
 
     pub(super) fn put(&self, route: Route, connection: Connection) {
+        if connection.closed() {
+            return;
+        }
         let mut entries = self.0.lock().unwrap();
         entries
             .items
