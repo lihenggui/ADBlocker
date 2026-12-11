@@ -33,7 +33,7 @@ use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, RootCertStore};
 use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout_at};
 use tokio_rustls::TlsConnector;
 
 use crate::dns;
@@ -122,6 +122,28 @@ fn tls_connector(roots: Arc<RootCertStore>, is_doh: bool) -> Option<TlsConnector
     Some(selected)
 }
 
+/// Reserve a share of one deadline for every remaining address. A quick
+/// failure leaves more time for the next handshake.
+async fn try_endpoints<F, Fut>(endpoints: &[SocketAddr], attempt: F) -> Option<Vec<u8>>
+where
+    F: Fn(SocketAddr) -> Fut,
+    Fut: Future<Output = Option<Vec<u8>>>,
+{
+    let deadline = Instant::now() + QUERY_TIMEOUT;
+    for (index, &addr) in endpoints.iter().enumerate() {
+        let now = Instant::now();
+        let remaining = deadline.checked_duration_since(now)?;
+        if remaining.is_zero() {
+            return None;
+        }
+        let count = (endpoints.len() - index) as u32;
+        if let Ok(Some(reply)) = timeout_at(now + remaining / count, attempt(addr)).await {
+            return Some(reply);
+        }
+    }
+    None
+}
+
 async fn query_dot<F, Fut>(
     target: &DotTarget,
     endpoints: &[SocketAddr],
@@ -135,21 +157,16 @@ where
 {
     let connector = tls_connector(roots, false)?;
     let server_name = ServerName::try_from(target.host.clone()).ok()?;
-    for &addr in endpoints {
-        let attempt = timeout(QUERY_TIMEOUT, async {
-            let tcp = connect(addr).await.ok()?;
-            let _ = tcp.set_nodelay(true);
-            let mut tls = connector.connect(server_name.clone(), tcp).await.ok()?;
-            dns::write_frame(&mut tls, request).await.ok()?;
-            let reply = dns::read_frame(&mut tls).await.ok()?;
-            dns::is_answer_to(request, &reply).then_some(reply)
-        })
-        .await;
-        if let Ok(Some(reply)) = attempt {
-            return Some(reply);
-        }
-    }
-    None
+    let (connect, connector, server_name) = (&connect, &connector, &server_name);
+    try_endpoints(endpoints, |addr| async move {
+        let tcp = connect(addr).await.ok()?;
+        let _ = tcp.set_nodelay(true);
+        let mut tls = connector.connect(server_name.clone(), tcp).await.ok()?;
+        dns::write_frame(&mut tls, request).await.ok()?;
+        let reply = dns::read_frame(&mut tls).await.ok()?;
+        dns::is_answer_to(request, &reply).then_some(reply)
+    })
+    .await
 }
 
 async fn query_doh<F, Fut>(
@@ -165,21 +182,16 @@ where
 {
     let connector = tls_connector(roots, true)?;
     let server_name = ServerName::try_from(target.host.clone()).ok()?;
-    for &addr in endpoints {
-        let attempt = timeout(QUERY_TIMEOUT, async {
-            let tcp = connect(addr).await.ok()?;
-            let _ = tcp.set_nodelay(true);
-            let tls = connector.connect(server_name.clone(), tcp).await.ok()?;
-            let is_h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
-            let reply = send_doh_request(tls, target, request, is_h2).await?;
-            dns::is_answer_to(request, &reply).then_some(reply)
-        })
-        .await;
-        if let Ok(Some(reply)) = attempt {
-            return Some(reply);
-        }
-    }
-    None
+    let (connect, connector, server_name) = (&connect, &connector, &server_name);
+    try_endpoints(endpoints, |addr| async move {
+        let tcp = connect(addr).await.ok()?;
+        let _ = tcp.set_nodelay(true);
+        let tls = connector.connect(server_name.clone(), tcp).await.ok()?;
+        let is_h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
+        let reply = send_doh_request(tls, target, request, is_h2).await?;
+        dns::is_answer_to(request, &reply).then_some(reply)
+    })
+    .await
 }
 
 fn format_authority(host: &str, port: u16) -> String {
@@ -200,6 +212,8 @@ async fn send_doh_request(
     request: &[u8],
     is_h2: bool,
 ) -> Option<Vec<u8>> {
+    // Dropping a timed-out exchange must also stop its HTTP driver.
+    let mut driver = tokio::task::JoinSet::new();
     let authority = format_authority(&target.host, target.port);
     if is_h2 {
         // HTTP/2 requires a full HTTPS URI so hyper populates :scheme=https and :authority.
@@ -213,15 +227,8 @@ async fn send_doh_request(
             hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(tls))
                 .await
                 .ok()?;
-        let driver = tokio::spawn(async move {
-            let _ = conn.await;
-        });
-        let out = match sender.send_request(req).await {
-            Ok(resp) => read_doh_response(resp).await,
-            Err(_) => None,
-        };
-        driver.abort();
-        out
+        driver.spawn(conn);
+        read_doh_response(sender.send_request(req).await.ok()?).await
     } else {
         let req = Request::post(&target.path)
             .header("host", &authority)
@@ -232,15 +239,8 @@ async fn send_doh_request(
         let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls))
             .await
             .ok()?;
-        let driver = tokio::spawn(async move {
-            let _ = conn.await;
-        });
-        let out = match sender.send_request(req).await {
-            Ok(resp) => read_doh_response(resp).await,
-            Err(_) => None,
-        };
-        driver.abort();
-        out
+        driver.spawn(conn);
+        read_doh_response(sender.send_request(req).await.ok()?).await
     }
 }
 
@@ -357,5 +357,57 @@ mod tests {
             .unwrap();
         assert!(dns::is_answer_to(&req, &ans));
         server.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn all_bootstrap_attempts_share_one_encrypted_query_deadline() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (_, roots) = test_tls("dns.example");
+        for mode in [DnsMode::Doh, DnsMode::Dot] {
+            let cfg = DnsConfig {
+                mode,
+                server: Some(
+                    if mode == DnsMode::Dot {
+                        "dns.example"
+                    } else {
+                        "https://dns.example/dns-query"
+                    }
+                    .to_owned(),
+                ),
+                bootstrap: (1..=4).map(|x| IpAddr::from([192, 0, 2, x])).collect(),
+                ..Default::default()
+            };
+            cfg.validate().unwrap();
+            let calls = AtomicUsize::new(0);
+            let start = tokio::time::Instant::now();
+            let reply = query(&cfg, roots.clone(), &sample_query(), |_| {
+                calls.fetch_add(1, Ordering::Relaxed);
+                std::future::pending()
+            })
+            .await;
+            assert!(reply.is_none());
+            assert_eq!(calls.load(Ordering::Relaxed), 4);
+            assert_eq!(start.elapsed(), QUERY_TIMEOUT, "{mode:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_stalled_address_leaves_time_for_a_working_resolver() {
+        let first = SocketAddr::from(([192, 0, 2, 1], 443));
+        let second = SocketAddr::from(([192, 0, 2, 2], 443));
+        let start = Instant::now();
+        let result = try_endpoints(&[first, second], |addr| async move {
+            if addr == first {
+                std::future::pending().await
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            Some(vec![1])
+        })
+        .await;
+        assert_eq!(result, Some(vec![1]));
+        assert_eq!(
+            start.elapsed(),
+            QUERY_TIMEOUT / 2 + Duration::from_millis(100)
+        );
     }
 }
