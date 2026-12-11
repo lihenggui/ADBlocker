@@ -358,26 +358,23 @@ impl Session {
         // not to be passed between the runtime's.
         self.runtime().spawn_blocking(move || {
             let mut say = |line: &str| sink.line(line);
-            let fetch = cli::update::run_to(engine.paths(), roots, options, &mut say);
-            let exit = tokio::runtime::Handle::current().block_on(async {
-                tokio::select! {
-                    changed = fetch => match changed {
-                        Ok(changed) => {
-                            if changed > 0 {
-                                engine.reload();
-                            }
-                            0
-                        }
-                        Err(error) => {
-                            // Of the lists and the files here: nothing of
-                            // what the apps talk to.
-                            log(&format!("update: {error:#}"));
-                            1
-                        }
-                    },
-                    _ = cancelled => 0,
+            let result = tokio::runtime::Handle::current().block_on(cli::update::run_to(
+                engine.paths(),
+                roots,
+                options,
+                &mut say,
+                || engine.reload(),
+                async {
+                    let _ = cancelled.await;
+                },
+            ));
+            let exit = match result {
+                Ok(()) => 0,
+                Err(error) => {
+                    log(&format!("update: {error:#}"));
+                    1
                 }
-            });
+            };
             ended(sink.as_mut(), exit);
         });
         id

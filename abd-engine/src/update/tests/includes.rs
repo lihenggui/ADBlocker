@@ -137,6 +137,7 @@ impl Rig {
         };
         fetch_validated(
             Subscription {
+                changed: &Cell::new(false),
                 sources: &self.paths.sources(),
                 default: "",
                 kind: ListKind::Filter,

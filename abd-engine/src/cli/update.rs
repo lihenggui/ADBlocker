@@ -65,20 +65,28 @@ async fn run_reporting(
             delivery = print(said);
         }
     };
-    if run_to(paths, roots, options, &mut line).await? > 0 {
-        reload();
-    }
+    run_to(
+        paths,
+        roots,
+        options,
+        &mut line,
+        reload,
+        std::future::pending(),
+    )
+    .await?;
     delivery.context("writing update progress")
 }
 
-/// As [`run`], saying each line to `line` for a host with no standard output.
-/// Returns how many lists changed.
+/// Cancellation stops pending downloads. Any completed file changes still
+/// need to reach the running engine, even if a later operation failed.
 pub async fn run_to(
     paths: &Paths,
     roots: Arc<rustls::RootCertStore>,
     options: Options,
     line: &mut dyn FnMut(&str),
-) -> Result<usize> {
+    reload: impl FnOnce(),
+    cancelled: impl Future<Output = ()>,
+) -> Result<()> {
     let Options { json, list } = options;
     let mut report = |kind, event| {
         if json && matches!(kind, ListKind::Filter) {
@@ -93,12 +101,21 @@ pub async fn run_to(
             }
         }
     };
-    let (filters, exclusions) = update::refresh(paths, roots, list.as_deref(), &mut report).await?;
+    let changed = std::cell::Cell::new(false);
+    let result = tokio::select! {
+        result = update::refresh(paths, roots, list.as_deref(), &changed, &mut report) => Some(result),
+        () = cancelled => None,
+    };
+    if changed.get() {
+        reload();
+    }
+    let Some(result) = result else { return Ok(()) };
+    let (filters, exclusions) = result?;
     if json {
         let ready = crate::exclusions::Exclusions::load(&paths.exclusions()).ready();
         report(ListKind::Filter, filters.done(ready, exclusions.failed));
     }
-    Ok(filters.changed() + exclusions.changed())
+    Ok(())
 }
 
 /// An event as `abd update` without `--json` says it.
@@ -172,6 +189,91 @@ mod tests {
             assert_eq!(written.first().map(String::as_str), Some("start"));
             assert_eq!(written.last().map(String::as_str), Some(fail_at));
             assert_eq!(written.len(), if fail_at == "start" { 1 } else { 2 });
+        }
+    }
+
+    #[tokio::test]
+    async fn pruning_reloads_even_if_reading_exclusion_sources_fails_and_retry_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::write(paths.sources(), crate::sources::tests::defaults_off(&[])).unwrap();
+        std::fs::create_dir_all(paths.lists()).unwrap();
+        let stale = paths
+            .lists()
+            .join(update::file_name("https://first.example/list.txt"));
+        std::fs::write(&stale, "||old.example^\n").unwrap();
+        std::fs::create_dir(paths.exclusion_sources()).unwrap();
+        for failed in [true, false] {
+            let mut reloaded = 0;
+            let result = run_reporting(
+                &paths,
+                Arc::new(rustls::RootCertStore::empty()),
+                Options {
+                    json: true,
+                    list: None,
+                },
+                || {
+                    crate::files::lock(&paths.sources()).unwrap();
+                    reloaded += 1;
+                },
+                |_| Ok(()),
+            )
+            .await;
+            assert!(!stale.exists());
+            assert_eq!(result.is_err(), failed);
+            assert_eq!(reloaded, usize::from(failed));
+            if failed {
+                std::fs::remove_dir(paths.exclusion_sources()).unwrap();
+                std::fs::write(paths.exclusion_sources(), "").unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cancelling_during_exclusion_downloads_reloads_only_if_filters_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::write(paths.sources(), crate::sources::tests::defaults_off(&[])).unwrap();
+        std::fs::create_dir_all(paths.lists()).unwrap();
+        let stale = paths
+            .lists()
+            .join(update::file_name("https://first.example/list.txt"));
+        for changed in [true, false] {
+            if changed {
+                std::fs::write(&stale, "||old.example^\n").unwrap();
+            }
+            // Stall the entire first batch locally before any bundled download starts.
+            let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = format!("https://{}/list.txt\n", server.local_addr().unwrap());
+            std::fs::write(
+                paths.exclusion_sources(),
+                url.repeat(update::MAX_CONCURRENT_FETCHES),
+            )
+            .unwrap();
+            let mut reloaded = false;
+            let mut cancelled = false;
+            let mut ignore = |_: &str| {};
+            let run = run_to(
+                &paths,
+                Arc::new(rustls::RootCertStore::empty()),
+                Options {
+                    json: true,
+                    list: None,
+                },
+                &mut ignore,
+                || reloaded = true,
+                async {
+                    server.accept().await.unwrap();
+                    cancelled = true;
+                },
+            );
+            tokio::time::timeout(std::time::Duration::from_secs(5), run)
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(cancelled);
+            assert!(!stale.exists());
+            assert_eq!(reloaded, changed);
         }
     }
 }
