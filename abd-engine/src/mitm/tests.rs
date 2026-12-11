@@ -12,6 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
@@ -34,6 +35,7 @@ use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
 
 use crate::ca::Authority;
 use crate::clienthello::ech_fixture;
+use crate::settings::Settings;
 use rustls::RootCertStore;
 use rustls::client::EchMode;
 use rustls::pki_types::pem::PemObject;
@@ -4155,4 +4157,43 @@ async fn late_block_does_not_close_http2_for_small_large_or_slow_bodies() {
         }
     }
     assert_eq!(rig.dials.load(Relaxed), 1);
+}
+
+#[tokio::test]
+async fn idle_tls_connections_release_the_handshake_rules_and_requests_use_the_new_rules() {
+    for domain_only in [false, true] {
+        let rig = rig(Setup {
+            domain_only,
+            ..Setup::default()
+        })
+        .await;
+        let trust = if domain_only {
+            Trust::ServerOnly
+        } else {
+            Trust::System
+        };
+        let tls = rig.handshake(trust, H1).await.unwrap();
+        let old = Arc::downgrade(&rig.ctx.filters());
+        std::fs::write(rig.dir.path().join("list.txt"), "||site.test/ads^\n").unwrap();
+        let filters = Filters::load(&[rig.dir.path()], false).unwrap();
+        *rig.ctx.lists.filters.write().unwrap() = Arc::new(filters);
+        assert!(old.upgrade().is_none(), "domain_only={domain_only}");
+
+        let (mut tx, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls))
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        let req = Request::get("/ads")
+            .header(HOST_HEADER, HOST)
+            .body(Empty::<Bytes>::new())
+            .unwrap();
+        let response = tx.send_request(req).await.unwrap();
+        let expected = if domain_only {
+            StatusCode::OK
+        } else {
+            StatusCode::FORBIDDEN
+        };
+        assert_eq!(response.status(), expected);
+        assert_eq!(rig.hits(), usize::from(domain_only));
+    }
 }

@@ -57,6 +57,7 @@ fn moved_list(previous: &str, current: &str) -> (tempfile::TempDir, Paths, Info)
 async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
     let (_dir, paths, known) = moved_list(previous, current);
     let sub = Subscription {
+        changed: &Cell::new(false),
         sources: &paths.sources(),
         default: "",
         kind: ListKind::Filter,
@@ -142,6 +143,7 @@ async fn a_successful_update_replaces_the_parked_previous_copy_of_a_disabled_lis
     sources::edit(&paths, current, sources::Change::Disable).unwrap();
 
     let sub = Subscription {
+        changed: &Cell::new(false),
         sources: &paths.sources(),
         default: "",
         kind: ListKind::Filter,
@@ -261,6 +263,7 @@ async fn updating_adds_a_new_bundled_exclusion_source_to_an_existing_selection()
     for _ in 0..2 {
         let tally = fetch_validated(
             Subscription {
+                changed: &Cell::new(false),
                 sources: &sources,
                 default: bundled,
                 kind: ListKind::HttpsExclusion,
@@ -309,6 +312,7 @@ async fn a_single_word_response_cannot_replace_a_bundled_exclusion_feed() {
     };
     let tally = fetch_validated(
         Subscription {
+            changed: &Cell::new(false),
             sources: &source,
             default: bundled,
             kind: ListKind::HttpsExclusion,
@@ -345,6 +349,7 @@ async fn exclusion_updates_keep_prior_protections_and_reject_non_exclusion_data(
         };
         let tally = fetch_validated(
             Subscription {
+                changed: &Cell::new(false),
                 sources: &source,
                 default: "",
                 kind: ListKind::HttpsExclusion,
@@ -443,6 +448,7 @@ async fn a_conditional_download_reuses_only_the_copy_that_was_validated() {
     for (updated, unchanged) in [(1, 0), (0, 1), (1, 0), (0, 1)] {
         let tally = fetch_validated(
             Subscription {
+                changed: &Cell::new(false),
                 sources: &paths.sources(),
                 default: "",
                 kind: ListKind::Filter,
@@ -565,6 +571,7 @@ async fn a_targeted_update_only_fetches_the_requested_enabled_subscription() {
         ))))
     };
     let target = Subscription {
+        changed: &Cell::new(false),
         sources: &paths.sources(),
         default: "",
         kind: ListKind::Filter,
@@ -860,4 +867,34 @@ async fn a_stalled_list_does_not_block_concurrent_downloads_behind_it() {
     .unwrap();
     assert_eq!(tally.updated, 2);
     assert_eq!(completed, vec![SECOND.to_owned(), FIRST.to_owned()]);
+}
+
+#[tokio::test]
+async fn a_replacement_is_recorded_before_the_metadata_write_can_fail() {
+    let (_dir, paths) = data();
+    std::fs::write(paths.sources(), FIRST).unwrap();
+    std::fs::write(paths.list_info(), "not a directory").unwrap();
+    let changed = Cell::new(false);
+    let result = fetch_validated(
+        Subscription {
+            changed: &changed,
+            sources: &paths.sources(),
+            default: "",
+            kind: ListKind::Filter,
+            dir: &paths.lists(),
+            info: Some(&paths.list_info()),
+            only: Some(FIRST),
+        },
+        &|_, _, _| {
+            std::future::ready(Ok(Download::Body(http::Body::new(
+                Bytes::from_static(b"||updated.example^\n"),
+                None,
+            ))))
+        },
+        &mut |_| {},
+    )
+    .await;
+    assert!(result.is_err());
+    assert!(paths.lists().join(file_name(FIRST)).exists());
+    assert!(changed.get());
 }

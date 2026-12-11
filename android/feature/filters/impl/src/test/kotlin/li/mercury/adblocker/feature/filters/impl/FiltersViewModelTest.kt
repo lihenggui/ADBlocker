@@ -58,6 +58,108 @@ class FiltersViewModelTest {
     }
 
     @Test
+    fun givenAnEnableIsSaving_whenDisabledAgain_thenTheLatestChoiceWins() = runTest {
+        for (failedWrite in listOf(null, true, false)) {
+            val write = CompletableDeferred<Unit>()
+            var saved = FilterList("https://lists.example/ads.txt", false, null, 40, null, null)
+            val writes = mutableListOf<Boolean>()
+            val lists = object : ListsRepository by unexpected() {
+                override val updateStatus = MutableStateFlow(ListUpdateStatus())
+                override suspend fun lists() = listOf(saved)
+
+                override suspend fun setEnabled(url: String, enabled: Boolean) {
+                    writes += enabled
+                    write.await()
+                    if (failedWrite == enabled) throw AbdException.TimedOut()
+                    saved = saved.copy(enabled = enabled)
+                }
+            }
+            val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+            backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.setEnabled(saved, true)
+            runCurrent()
+            assertTrue(model.uiState.value.lists.single().enabled)
+            model.setEnabled(model.uiState.value.lists.single(), false)
+            model.refresh()
+            runCurrent()
+            assertFalse(model.uiState.value.lists.single().enabled)
+            assertEquals(listOf(true), writes)
+
+            write.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(true, false), writes)
+            assertEquals(failedWrite == false, saved.enabled)
+            assertEquals(saved.enabled, model.uiState.value.lists.single().enabled)
+            assertEquals(failedWrite == false, model.pendingMessages.value.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun givenAnEnableReadback_whenDisabledBeforeItReturns_thenNoDownloadStarts() = runTest {
+        val read = CompletableDeferred<Unit>()
+        var saved = FilterList("https://lists.example/ads.txt", false, null, null, null, null)
+        var downloads = 0
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = listOf(saved).also { if (saved.enabled) read.await() }
+
+            override suspend fun setEnabled(url: String, enabled: Boolean) {
+                saved = saved.copy(enabled = enabled)
+            }
+
+            override fun updateList(url: String) = flow<UpdateEvent> { downloads++ }
+        }
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        model.setEnabled(saved, true)
+        runCurrent()
+        assertTrue(saved.enabled)
+        model.setEnabled(saved, false)
+        runCurrent()
+        assertFalse(model.uiState.value.lists.single().enabled)
+        read.complete(Unit)
+        runCurrent()
+        assertFalse(saved.enabled)
+        assertFalse(model.uiState.value.lists.single().enabled)
+        assertEquals(0, downloads)
+    }
+
+    @Test
+    fun givenAPendingSubscription_whenDisabled_thenItIsSavedDisabledWithoutDownloading() = runTest {
+        val add = CompletableDeferred<Unit>()
+        val entry = FilterCatalog.entries.first()
+        var saved: FilterList? = null
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = listOfNotNull(saved)
+
+            override suspend fun add(url: String) {
+                add.await()
+                saved = FilterList(url, true, null, null, null, null)
+            }
+
+            override suspend fun setEnabled(url: String, enabled: Boolean) {
+                saved = checkNotNull(saved).copy(enabled = enabled)
+            }
+        }
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        model.subscribe(entry)
+        runCurrent()
+        model.setEnabled(model.uiState.value.lists.single(), false)
+        runCurrent()
+        assertFalse(model.uiState.value.lists.single().enabled)
+        add.complete(Unit)
+        runCurrent()
+        assertFalse(checkNotNull(saved).enabled)
+        assertEquals(saved, model.uiState.value.lists.single())
+        assertEquals(R.string.feature_filters_subscribed, model.pendingMessages.value.single().message.text)
+    }
+
+    @Test
     fun givenATrustedSite_whenUndoIsCollectedAgain_thenItStillRemovesTrust() = runTest {
         val trusted = mutableSetOf<String>()
         val rules = object : RulesRepository by unexpected() {

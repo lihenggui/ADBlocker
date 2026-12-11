@@ -116,7 +116,7 @@ class FiltersViewModel @Inject constructor(
         .refreshWhileCollected(merge(changes.changes, reload), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FiltersUiState())
     private var update: Job? = null
-    private val changingLists = mutableSetOf<String>()
+    private val changingLists = mutableMapOf<String, Boolean>()
     private var listRevision = 0L
 
     private var updateAgain = false
@@ -249,36 +249,63 @@ class FiltersViewModel @Inject constructor(
 
     fun setEnabled(list: FilterList, enabled: Boolean) {
         val before = state.value.lists.firstOrNull { it.url == list.url } ?: return
-        if (before.enabled == enabled || !changingLists.add(list.url)) return
+        if (before.enabled == enabled) return
+        val saving = changingLists.put(list.url, enabled) != null
         replaceList(before.copy(enabled = enabled))
+        if (saving) return
         viewModelScope.launch {
             try {
-                suspendRunCatching("list selection") {
-                    listsRepository.setEnabled(list.url, enabled)
-                }.onSuccess {
-                    if (enabled) fetchIfMissing(list.url, before.rules)
-                }.onFailure {
-                    replaceList(before)
-                    messages.show(UiMessage(R.string.feature_filters_failed))
-                }
+                saveSelection(before)
             } finally {
                 listWriteFinished(list.url)
             }
         }
     }
 
-    private fun replaceList(list: FilterList) {
-        state.update { current -> current.copy(lists = current.lists.map { if (it.url == list.url) list else it }) }
+    // One writer per address. A tap can supersede either a save or its readback.
+    private suspend fun saveSelection(before: FilterList, added: Boolean = false) {
+        val url = before.url
+        var confirmed = before.enabled
+        var needsWrite = !added
+        while (true) {
+            val target = changingLists.getValue(url)
+            if (needsWrite || target != confirmed) {
+                val result = suspendRunCatching("list selection") {
+                    listsRepository.setEnabled(url, target)
+                }
+                if (result.isFailure) {
+                    // An unacknowledged write may still have changed the file.
+                    if (changingLists[url] != target) {
+                        needsWrite = true
+                        continue
+                    }
+                    val current = state.value.lists.firstOrNull { it.url == url }
+                    if (current != null) replaceList(current.copy(enabled = confirmed))
+                    messages.show(UiMessage(R.string.feature_filters_failed))
+                    return
+                }
+                confirmed = target
+                needsWrite = false
+            }
+            if (changingLists[url] != target) continue
+            if (!target) {
+                pendingDownloads.remove(url)
+                return
+            }
+            val saved = suspendRunCatching("list selection readback") {
+                listsRepository.lists().firstOrNull { it.url == url }
+            }
+            if (changingLists[url] != target) continue
+            val list = saved.getOrNull()
+            if (list != null) replaceList(list)
+            val needsDownload = if (list != null) list.enabled && list.rules == null else saved.isFailure && before.rules == null
+            if (needsDownload) requestUpdate(url)
+            return
+        }
     }
 
-    private suspend fun fetchIfMissing(url: String, previousRules: Int?) {
-        val saved = suspendRunCatching("list selection readback") {
-            listsRepository.lists().firstOrNull { it.url == url }
-        }
-        val list = saved.getOrNull()
-        if (list != null) replaceList(list)
-        val needsDownload = if (list != null) list.enabled && list.rules == null else saved.isFailure && previousRules == null
-        if (needsDownload) requestUpdate(url)
+    private fun replaceList(list: FilterList) {
+        state.update { current -> current.copy(lists = current.lists.map { if (it.url == list.url) list else it }) }
     }
 
     private fun listWriteFinished(url: String) {
@@ -300,13 +327,14 @@ class FiltersViewModel @Inject constructor(
             setEnabled(existing, true)
             return@act
         }
-        if (!changingLists.add(address)) return@act
+        if (address in changingLists) return@act
+        changingLists[address] = true
         val list = FilterList(address, enabled = true, title = null, rules = null, updated = null, error = null)
         state.update { it.copy(lists = it.lists + list) }
         try {
             listsRepository.add(address)
             messages.show(UiMessage(R.string.feature_filters_subscribed))
-            fetchIfMissing(address, previousRules = null)
+            saveSelection(list, added = true)
         } catch (e: Exception) {
             state.update { it.copy(lists = it.lists.filterNot { item -> item.url == address }) }
             throw e

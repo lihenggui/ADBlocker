@@ -18,6 +18,7 @@ mod http;
 mod includes;
 mod kind;
 
+use std::cell::Cell;
 use std::future::poll_fn;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -45,7 +46,7 @@ const MAX_SIZE: usize = crate::list_files::MAX_LIST;
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Caps simultaneous list fetches so one stalled server does not block the rest
 /// while keeping memory and socket usage bounded.
-const MAX_CONCURRENT_FETCHES: usize = 4;
+pub(crate) const MAX_CONCURRENT_FETCHES: usize = 4;
 
 /// The longest reason a list failed that is kept and told.
 const MAX_ERROR: usize = 200;
@@ -55,6 +56,7 @@ pub(crate) async fn refresh(
     paths: &Paths,
     roots: Arc<rustls::RootCertStore>,
     only: Option<&str>,
+    changed: &Cell<bool>,
     report: &mut dyn FnMut(ListKind, Update),
 ) -> Result<(Tally, Tally)> {
     let config = rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
@@ -68,6 +70,7 @@ pub(crate) async fn refresh(
     };
     let filters = fetch_validated(
         Subscription {
+            changed,
             sources: &paths.sources(),
             default: crate::catalog::default_sources(),
             kind: ListKind::Filter,
@@ -84,6 +87,7 @@ pub(crate) async fn refresh(
     }
     let exclusions = fetch_validated(
         Subscription {
+            changed,
             sources: &paths.exclusion_sources(),
             default: crate::catalog::exclusion_sources(),
             kind: ListKind::HttpsExclusion,
@@ -108,6 +112,7 @@ pub struct Tally {
 }
 
 impl Tally {
+    #[cfg(test)]
     pub(crate) fn changed(&self) -> usize {
         self.updated + self.removed
     }
@@ -149,6 +154,7 @@ where
 {
     fetch_validated(
         Subscription {
+            changed: &Cell::new(false),
             sources,
             default,
             kind: ListKind::Filter,
@@ -167,6 +173,7 @@ where
 
 #[derive(Clone, Copy)]
 struct Subscription<'a> {
+    changed: &'a Cell<bool>,
     sources: &'a Path,
     default: &'a str,
     kind: ListKind,
@@ -432,6 +439,10 @@ impl Subscription<'_> {
                 (ListState::Failed, known)
             }
         };
+        // From here on a metadata error cannot undo the renamed file.
+        if state == ListState::Updated && enabled {
+            self.changed.set(true);
+        }
         self.persist_outcome(url, state, known)
     }
 
@@ -489,7 +500,12 @@ impl Subscription<'_> {
     fn cleanup(self) -> Result<usize> {
         let lock = files::lock(self.sources)?;
         let configured = self.kind.sources(self.sources, self.default)?;
-        prune_unsubscribed(&configured, self.dir, self.info, &lock)
+        let result = prune_unsubscribed(&configured, self.dir, self.info, &lock);
+        // Pruning may fail after removing only some of the copies.
+        if !matches!(result, Ok(0)) {
+            self.changed.set(true);
+        }
+        result
     }
 }
 
