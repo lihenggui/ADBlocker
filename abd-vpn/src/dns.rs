@@ -182,16 +182,8 @@ impl Resolver {
                 {
                     return Some(answer);
                 }
-                if proxy.udp_direct_fallback
-                    && let Some(mtu) = udp_mtu
-                    && let Ok(Some(answer)) = timeout(
-                        RESOLVER_TIME,
-                        target.query(self.protect.clone(), request, question, mtu),
-                    )
-                    .await
-                {
-                    return Some(answer);
-                }
+                // The opt-in direct UDP fallback covers ordinary datagrams
+                // only. A proxy failure must not expose a DNS question.
                 continue;
             }
             let forwarded = timeout(RESOLVER_TIME, async {
@@ -610,7 +602,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn proxied_udp_dns_uses_proxy_tcp_and_does_not_leak_direct_udp_without_fallback() {
+    async fn proxied_dns_stays_on_proxy_tcp_regardless_of_the_udp_fallback_setting() {
+        for fallback in [false, true] {
+            check_proxied_dns_failure(fallback).await;
+        }
+    }
+
+    async fn check_proxied_dns_failure(udp_direct_fallback: bool) {
         use std::sync::Mutex;
 
         let dir = tempfile::tempdir().unwrap();
@@ -619,7 +617,7 @@ mod tests {
             mode: abd_engine::proxy_config::ProxyMode::Socks5,
             host: Some("127.0.0.1".into()),
             port: 1080,
-            udp_direct_fallback: false,
+            udp_direct_fallback,
             ..Default::default()
         }
         .save(&paths.proxy())

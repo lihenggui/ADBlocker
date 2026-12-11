@@ -336,10 +336,8 @@ impl Stack {
         self.queues.to_apps.recycle(packet);
     }
 
-    /// Does what the packets taken and the bytes written call for, and
-    /// says how long it can be until this is called again if nothing
-    /// happens before: `None` is for ever.
-    pub fn poll(&mut self) -> Option<Duration> {
+    /// Process the packets and writes waiting in this pass.
+    pub fn poll(&mut self) {
         let now = Instant::from_micros(self.started.elapsed().as_micros() as i64);
         while let Some(packet) = self.queues.from_apps.ready.front() {
             let tcp = tcp_ends(packet);
@@ -396,6 +394,11 @@ impl Stack {
         for id in gone {
             self.forget(id);
         }
+    }
+
+    /// Only the final pass before sleeping needs to scan all socket timers.
+    pub fn poll_delay(&mut self) -> Option<Duration> {
+        let now = Instant::from_micros(self.started.elapsed().as_micros() as i64);
         self.iface
             .poll_delay(now, &self.sockets)
             .map(Duration::from)

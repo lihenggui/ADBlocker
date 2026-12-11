@@ -232,6 +232,16 @@ async fn carry(
 }
 
 impl Flow {
+    fn write_to_app(&mut self, id: Id, stack: &mut Stack, bytes: Bytes) -> bool {
+        let wrote = stack.write(id, &bytes);
+        if wrote < bytes.len() && stack.open(id) {
+            self.pending = Some(bytes.slice(wrote..));
+        } else {
+            self.taken.send_replace(());
+        }
+        wrote > 0
+    }
+
     fn pump(&mut self, id: Id, stack: &mut Stack, piece: &mut [u8], moved: &mut bool) -> bool {
         // The receiver can close normally after receiving the app's FIN.
         if !self.app_ended && self.to_socket.is_closed() {
@@ -239,13 +249,7 @@ impl Flow {
         }
         // What is for the app, as far as the stack has room.
         if let Some(bytes) = self.pending.take() {
-            let wrote = stack.write(id, &bytes);
-            *moved |= wrote > 0;
-            if wrote < bytes.len() && stack.open(id) {
-                self.pending = Some(bytes.slice(wrote..));
-            } else {
-                self.taken.send_replace(());
-            }
+            *moved |= self.write_to_app(id, stack, bytes);
         }
         if self.ending && self.pending.is_none() && !self.finished {
             stack.finish(id);
@@ -335,7 +339,12 @@ impl Flows {
         match said {
             FromSocket::Data(id, bytes) => {
                 if let Some(flow) = self.active.get_mut(&id) {
-                    flow.pending = Some(bytes);
+                    debug_assert!(flow.pending.is_none());
+                    // Queue the bytes before the next egress pass. Waiting
+                    // until pump would make the stack scan idle sockets twice.
+                    if flow.app_ended || !flow.to_socket.is_closed() {
+                        flow.write_to_app(id, stack, bytes);
+                    }
                     stack.changed(id);
                 }
             }
@@ -471,8 +480,7 @@ mod tests {
         assert!(pairs.waiting.lock().unwrap().is_empty());
     }
 
-    #[tokio::test]
-    async fn a_closed_full_flow_receiver_resets_the_connection() {
+    async fn established() -> (Stack, Id) {
         let (mut app, mut tun) = app_and_channels();
         let handle = app.connect("93.184.216.34:443");
         let mut stack = Stack::new(MTU);
@@ -497,6 +505,53 @@ mod tests {
         .await
         .unwrap();
 
+        (stack, id)
+    }
+
+    #[tokio::test]
+    async fn socket_data_is_queued_before_egress_but_a_full_stack_still_stalls_the_reader() {
+        let (mut stack, id) = established().await;
+        let (mut flows, _) = Flows::new(Arc::new(|_, _, _| unreachable!()))
+            .await
+            .unwrap();
+        let (to_socket, _receiver) = mpsc::channel(1);
+        let (taken, mut reader) = watch::channel(());
+        flows.active.insert(
+            id,
+            Flow {
+                to_socket,
+                pending: None,
+                taken,
+                ending: false,
+                finished: false,
+                app_ended: false,
+            },
+        );
+
+        let piece = Bytes::from_static(&[1; PIECE]);
+        flows.on_socket(&mut stack, FromSocket::Data(id, piece.clone()));
+        assert!(reader.has_changed().unwrap());
+        reader.borrow_and_update();
+        stack.poll();
+        assert!(stack.transmit().is_some());
+
+        // Without ACKs the window must eventually fill and withhold the next read.
+        for _ in 0..16 {
+            flows.on_socket(&mut stack, FromSocket::Data(id, piece.clone()));
+            if !reader.has_changed().unwrap() {
+                assert!(flows.active[&id].pending.is_some());
+                assert!(!flows.pump(&mut stack));
+                assert!(!reader.has_changed().unwrap());
+                return;
+            }
+            reader.borrow_and_update();
+        }
+        panic!("the socket reader was never backpressured");
+    }
+
+    #[tokio::test]
+    async fn a_closed_full_flow_receiver_resets_the_connection() {
+        let (mut stack, id) = established().await;
         let (mut flows, _) = Flows::new(Arc::new(|_, _, _| unreachable!()))
             .await
             .unwrap();

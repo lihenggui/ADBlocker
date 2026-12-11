@@ -224,7 +224,7 @@ pub struct Forwarder {
     closed: Arc<Notify>,
     // One bucket per relay, shared by all sockets in that relay.
     refusal_tokens: u32,
-    last_refill: Instant,
+    last_refill: tokio::time::Instant,
     /// Whether a socket that could not be opened has been told of.
     told_open_failure: bool,
 }
@@ -246,7 +246,7 @@ impl Forwarder {
             started: tokio::time::Instant::now(),
             closed: Arc::new(Notify::new()),
             refusal_tokens: 32,
-            last_refill: Instant::now(),
+            last_refill: tokio::time::Instant::now(),
             told_open_failure: false,
         }
     }
@@ -443,7 +443,7 @@ impl Forwarder {
     // Allow a burst of 32 ICMP replies and refill one slot every 16 ms.
     fn can_refuse(&mut self) -> bool {
         const TICK: Duration = Duration::from_millis(16);
-        let now = Instant::now();
+        let now = tokio::time::Instant::now();
         let refill =
             (now.duration_since(self.last_refill).as_nanos() / TICK.as_nanos()).min(32) as u32;
         if refill != 0 {
@@ -472,10 +472,9 @@ impl Forwarder {
         };
         if admission.filter {
             match self.policy.address_decision(admission, datagram.server) {
-                // Keep dropping traffic to a blocked peer when the budget
-                // for synthesizing an ICMP reply is exhausted.
+                // The budget limits ICMP replies, never the drop decision.
                 AddressDecision::Block => return self.can_refuse(),
-                AddressDecision::NoMatch if initial && self.can_refuse() => return true,
+                AddressDecision::NoMatch if initial => return self.can_refuse(),
                 _ => {}
             }
         }
@@ -866,6 +865,33 @@ mod tests {
                 assert_eq!(passed.load(Relaxed), !refused, "{port}");
                 assert!(forwarder.is_empty());
             }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn exhausting_the_reply_budget_never_forwards_a_selected_initial() {
+        for port in [443, 14443] {
+            let (back, _) = mpsc::channel(1);
+            let passed = Arc::new(AtomicBool::new(false));
+            let asked = passed.clone();
+            let protect: Protect = Arc::new(move |_| {
+                asked.store(true, Relaxed);
+                false
+            });
+            let mut relay = Forwarder::new(back, protect, Policy::test(Some(10001)), MTU);
+            let datagram = Datagram {
+                app: "10.0.0.2:60000".parse().unwrap(),
+                server: SocketAddr::from(([192, 0, 2, 1], port)),
+                payload: include_bytes!("../../testdata/quic/aioquic-v2-initial.bin"),
+            };
+            relay.refusal_tokens = 1;
+            assert!(relay.send(&datagram).await);
+            assert!(!relay.send(&datagram).await);
+            assert!(!passed.load(Relaxed));
+            assert!(relay.ports.is_empty());
+            tokio::time::advance(Duration::from_millis(16)).await;
+            assert!(relay.send(&datagram).await);
+            assert!(!passed.load(Relaxed));
         }
     }
 
