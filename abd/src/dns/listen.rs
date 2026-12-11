@@ -240,11 +240,13 @@ pub(super) struct System {
     stop: Arc<Notify>,
     gave_up: AtomicBool,
     encrypted_failures: Arc<AtomicU32>,
+    encrypted: Arc<dns_upstream::Client>,
 }
 
 impl System {
     pub(super) fn new(ctx: Arc<Ctx>, stop: Arc<Notify>) -> Self {
         Self {
+            encrypted: Arc::new(dns_upstream::Client::new(ctx.system_roots())),
             ctx,
             replies: Mutex::default(),
             stop,
@@ -347,15 +349,16 @@ impl Host for System {
         {
             return None;
         }
-        let roots = self.ctx.system_roots();
+        let client = self.encrypted.clone();
         let req = query.to_vec();
         let failures = self.encrypted_failures.clone();
         let stop = self.stop.clone();
         Some(Box::pin(async move {
-            let reply = dns_upstream::query(&cfg, roots, &req, move |addr| {
-                capture::connect_as(addr, origin.mark(), origin.uid())
-            })
-            .await;
+            let reply = client
+                .query(&cfg, origin, &req, move |addr| {
+                    capture::connect_as(addr, origin.mark(), origin.uid())
+                })
+                .await;
             match reply {
                 Some(mut answer) => {
                     failures.store(0, Relaxed);

@@ -99,7 +99,11 @@ unchanged to its original server from a socket created with the app's
 credentials and network mark, so VPNs and firewall rules see the app. When
 encrypted upstream DNS (DoT or DoH) is configured, parsed allowed queries go
 over TLS verified against Android's system roots using the configured
-bootstrap IPs. With CNAME uncloaking enabled, the daemon checks CNAME
+bootstrap IPs. All addresses share a five-second deadline for one query.
+The resolver can keep up to 16 idle encrypted connections for ten seconds.
+Each connection serves one query at a time and stays with the same app UID,
+network mark, original destination, upstream address and DNS configuration.
+With CNAME uncloaking enabled, the daemon checks CNAME
 targets in the upstream answer against active domain rules and returns a
 blocked reply if a canonical target is blocked. For plain upstreams, the
 daemon relays an answer only when its transaction ID and question match the
@@ -667,7 +671,9 @@ goes to a resolver from the network's link properties through a protected
 socket (or over TCP through the configured outbound proxy). When DoT or DoH
 is configured, queries are forwarded over TLS verified against Android's
 system roots using the configured bootstrap IPs, with optional CNAME
-uncloaking. The engine checks the transaction ID and question before
+uncloaking. The same encrypted DNS deadline and reuse limits apply here.
+A new underlying network, proxy configuration or set of network DNS servers
+retires the previous pool. The engine checks the transaction ID and question before
 relaying plain upstream replies. If a resolver fails, it tries the next one.
 
 The engine resets TCP 853 to the virtual resolver, so Android's automatic
