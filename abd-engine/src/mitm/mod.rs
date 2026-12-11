@@ -718,17 +718,21 @@ async fn inspect_tls(
         .sni
         .clone()
         .unwrap_or_else(|| origin.dst.ip().to_string());
-    let exclusions = ctx.lists.exclusions.read().unwrap().clone();
-    let allow = ctx.lists.allow.read().unwrap().clone();
-    let filters = ctx.filters();
-    match ctx.services.policy.decide(
-        &package,
-        &hello,
-        ctx.app_filters(&filters, &package),
-        &exclusions,
-        &allow,
-        !url_filtering,
-    ) {
+    // An idle tunnel must not keep a superseded generation alive.
+    let verdict = {
+        let exclusions = ctx.lists.exclusions.read().unwrap().clone();
+        let allow = ctx.lists.allow.read().unwrap().clone();
+        let filters = ctx.filters();
+        ctx.services.policy.decide(
+            &package,
+            &hello,
+            ctx.app_filters(&filters, &package),
+            &exclusions,
+            &allow,
+            !url_filtering,
+        )
+    };
+    match verdict {
         Verdict::Block => {
             trace!(ctx, "block   {package} {host} (host rule)");
             ctx.services
