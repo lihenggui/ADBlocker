@@ -18,10 +18,12 @@
 //! routing with `MARK_BYPASS` and VPN mode dials protected sockets outside the
 //! tunnel.
 
+mod pool;
+
 use std::future::Future;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -37,7 +39,9 @@ use tokio::time::{Instant, timeout_at};
 use tokio_rustls::TlsConnector;
 
 use crate::dns;
-use crate::dns_config::{DnsConfig, DnsMode, DohTarget, DotTarget};
+use crate::dns_config::{DnsConfig, DnsMode, DohTarget};
+use crate::mitm::Origin;
+use pool::{Idle, Route};
 
 /// Matches Root's total pending DNS capacity so one app's per-UID limit (64)
 /// cannot starve other apps' encrypted DNS queries.
@@ -48,42 +52,83 @@ const DNS_MIME: &str = "application/dns-message";
 
 static INFLIGHT: Semaphore = Semaphore::const_new(MAX_INFLIGHT);
 
-struct CachedConnector {
-    roots_ptr: usize,
-    dot: TlsConnector,
-    doh: TlsConnector,
+/// One resolver lifetime. A new network, proxy or set of trust roots gets
+/// its own client. Only one question at a time uses any given connection.
+pub struct Client {
+    roots: Arc<RootCertStore>,
+    dot: OnceLock<Option<TlsConnector>>,
+    doh: OnceLock<Option<TlsConnector>>,
+    idle: Idle,
 }
 
-static TLS_CACHE: OnceLock<Mutex<Option<CachedConnector>>> = OnceLock::new();
-
-/// Forwards a wire-format DNS query over DoT or DoH when configured.
-/// Returns `None` in `System` mode or if no encrypted endpoint answers in time.
-pub async fn query<F, Fut>(
-    cfg: &DnsConfig,
-    roots: Arc<RootCertStore>,
-    request: &[u8],
-    connect: F,
-) -> Option<Vec<u8>>
-where
-    F: Fn(SocketAddr) -> Fut,
-    Fut: Future<Output = io::Result<TcpStream>>,
-{
-    if request.len() < dns::HEADER || request.len() > MAX_DNS_MESSAGE {
-        return None;
+impl Client {
+    pub fn new(roots: Arc<RootCertStore>) -> Self {
+        Self {
+            roots,
+            dot: OnceLock::new(),
+            doh: OnceLock::new(),
+            idle: Idle::default(),
+        }
     }
-    let _permit = INFLIGHT.try_acquire().ok()?;
-    match cfg.mode {
-        DnsMode::System => None,
-        DnsMode::Dot => {
-            let target = cfg.dot_target().ok()?;
-            let endpoints = cfg.endpoints(&target.host, target.port);
-            query_dot(&target, &endpoints, roots, request, connect).await
+
+    pub async fn query<F, Fut>(
+        &self,
+        cfg: &Arc<DnsConfig>,
+        origin: Origin,
+        request: &[u8],
+        connect: F,
+    ) -> Option<Vec<u8>>
+    where
+        F: Fn(SocketAddr) -> Fut,
+        Fut: Future<Output = io::Result<TcpStream>>,
+    {
+        if request.len() < dns::HEADER || request.len() > MAX_DNS_MESSAGE {
+            return None;
         }
-        DnsMode::Doh => {
-            let target = cfg.doh_target().ok()?;
-            let endpoints = cfg.endpoints(&target.host, target.port);
-            query_doh(&target, &endpoints, roots, request, connect).await
+        let _permit = INFLIGHT.try_acquire().ok()?;
+        let (host, port, http) = match cfg.mode {
+            DnsMode::System => return None,
+            DnsMode::Dot => {
+                let target = cfg.dot_target().ok()?;
+                (target.host, target.port, None)
+            }
+            DnsMode::Doh => {
+                let target = cfg.doh_target().ok()?;
+                (target.host.clone(), target.port, Some(target))
+            }
+        };
+        let endpoints = cfg.endpoints(&host, port);
+        let name = ServerName::try_from(host).ok()?;
+        let connector = if http.is_some() {
+            self.doh
+                .get_or_init(|| build_connector(self.roots.clone(), &[b"h2", b"http/1.1"]))
+        } else {
+            self.dot
+                .get_or_init(|| build_connector(self.roots.clone(), &[b"dot"]))
         }
+        .as_ref()?;
+        let (connect, name, http) = (&connect, &name, http.as_ref());
+        try_endpoints(&endpoints, |addr, until| async move {
+            let route = Route::new(origin, addr, cfg);
+            if let Some(mut cached) = self.idle.take(&route) {
+                // A server may silently discard an idle connection. Reserve
+                // half this address's remaining budget for one fresh dial.
+                let now = Instant::now();
+                let retry = now + until.saturating_duration_since(now) / 2;
+                if let Ok(Some(answer)) = timeout_at(retry, cached.exchange(http, request)).await {
+                    self.idle.put(route, cached);
+                    return Some(answer);
+                }
+            }
+            let tcp = connect(addr).await.ok()?;
+            let _ = tcp.set_nodelay(true);
+            let tls = connector.connect(name.clone(), tcp).await.ok()?;
+            let mut connection = Connection::open(tls, http.is_some()).await?;
+            let answer = connection.exchange(http, request).await?;
+            self.idle.put(route, connection);
+            Some(answer)
+        })
+        .await
     }
 }
 
@@ -98,35 +143,11 @@ fn build_connector(roots: Arc<RootCertStore>, alpn: &[&[u8]]) -> Option<TlsConne
     Some(TlsConnector::from(Arc::new(config)))
 }
 
-fn tls_connector(roots: Arc<RootCertStore>, is_doh: bool) -> Option<TlsConnector> {
-    let ptr = Arc::as_ptr(&roots) as usize;
-    let cache = TLS_CACHE.get_or_init(|| Mutex::new(None));
-    let mut guard = cache.lock().unwrap();
-    if let Some(entry) = guard.as_ref()
-        && entry.roots_ptr == ptr
-    {
-        return Some(if is_doh {
-            entry.doh.clone()
-        } else {
-            entry.dot.clone()
-        });
-    }
-    let dot = build_connector(roots.clone(), &[b"dot"])?;
-    let doh = build_connector(roots, &[b"h2", b"http/1.1"])?;
-    let selected = if is_doh { doh.clone() } else { dot.clone() };
-    *guard = Some(CachedConnector {
-        roots_ptr: ptr,
-        dot,
-        doh,
-    });
-    Some(selected)
-}
-
 /// Reserve a share of one deadline for every remaining address. A quick
 /// failure leaves more time for the next handshake.
 async fn try_endpoints<F, Fut>(endpoints: &[SocketAddr], attempt: F) -> Option<Vec<u8>>
 where
-    F: Fn(SocketAddr) -> Fut,
+    F: Fn(SocketAddr, Instant) -> Fut,
     Fut: Future<Output = Option<Vec<u8>>>,
 {
     let deadline = Instant::now() + QUERY_TIMEOUT;
@@ -137,61 +158,63 @@ where
             return None;
         }
         let count = (endpoints.len() - index) as u32;
-        if let Ok(Some(reply)) = timeout_at(now + remaining / count, attempt(addr)).await {
+        let until = now + remaining / count;
+        if let Ok(Some(reply)) = timeout_at(until, attempt(addr, until)).await {
             return Some(reply);
         }
     }
     None
 }
 
-async fn query_dot<F, Fut>(
-    target: &DotTarget,
-    endpoints: &[SocketAddr],
-    roots: Arc<RootCertStore>,
-    request: &[u8],
-    connect: F,
-) -> Option<Vec<u8>>
-where
-    F: Fn(SocketAddr) -> Fut,
-    Fut: Future<Output = io::Result<TcpStream>>,
-{
-    let connector = tls_connector(roots, false)?;
-    let server_name = ServerName::try_from(target.host.clone()).ok()?;
-    let (connect, connector, server_name) = (&connect, &connector, &server_name);
-    try_endpoints(endpoints, |addr| async move {
-        let tcp = connect(addr).await.ok()?;
-        let _ = tcp.set_nodelay(true);
-        let mut tls = connector.connect(server_name.clone(), tcp).await.ok()?;
-        dns::write_frame(&mut tls, request).await.ok()?;
-        let reply = dns::read_frame(&mut tls).await.ok()?;
-        dns::is_answer_to(request, &reply).then_some(reply)
-    })
-    .await
+type Tls = tokio_rustls::client::TlsStream<TcpStream>;
+type Driver = tokio::task::JoinSet<Result<(), hyper::Error>>;
+
+enum Connection {
+    Dot(Box<Tls>),
+    Http1(hyper::client::conn::http1::SendRequest<Full<Bytes>>, Driver),
+    Http2(hyper::client::conn::http2::SendRequest<Full<Bytes>>, Driver),
 }
 
-async fn query_doh<F, Fut>(
-    target: &DohTarget,
-    endpoints: &[SocketAddr],
-    roots: Arc<RootCertStore>,
-    request: &[u8],
-    connect: F,
-) -> Option<Vec<u8>>
-where
-    F: Fn(SocketAddr) -> Fut,
-    Fut: Future<Output = io::Result<TcpStream>>,
-{
-    let connector = tls_connector(roots, true)?;
-    let server_name = ServerName::try_from(target.host.clone()).ok()?;
-    let (connect, connector, server_name) = (&connect, &connector, &server_name);
-    try_endpoints(endpoints, |addr| async move {
-        let tcp = connect(addr).await.ok()?;
-        let _ = tcp.set_nodelay(true);
-        let tls = connector.connect(server_name.clone(), tcp).await.ok()?;
-        let is_h2 = tls.get_ref().1.alpn_protocol() == Some(b"h2");
-        let reply = send_doh_request(tls, target, request, is_h2).await?;
+impl Connection {
+    async fn open(tls: Tls, http: bool) -> Option<Self> {
+        use hyper::client::conn::{http1, http2};
+        if !http {
+            return Some(Self::Dot(Box::new(tls)));
+        }
+        // Eviction or cancellation also stops the associated HTTP driver.
+        let mut driver = Driver::new();
+        if tls.get_ref().1.alpn_protocol() == Some(b"h2") {
+            let (sender, conn) = http2::handshake(TokioExecutor::new(), TokioIo::new(tls))
+                .await
+                .ok()?;
+            driver.spawn(conn);
+            Some(Self::Http2(sender, driver))
+        } else {
+            let (sender, conn) = http1::handshake(TokioIo::new(tls)).await.ok()?;
+            driver.spawn(conn);
+            Some(Self::Http1(sender, driver))
+        }
+    }
+
+    async fn exchange(&mut self, target: Option<&DohTarget>, request: &[u8]) -> Option<Vec<u8>> {
+        let reply = match self {
+            Self::Dot(tls) => {
+                dns::write_frame(tls, request).await.ok()?;
+                dns::read_frame(tls).await.ok()?
+            }
+            Self::Http1(sender, _driver) => {
+                sender.ready().await.ok()?;
+                let req = doh_request(target?, request, false)?;
+                read_doh_response(sender.send_request(req).await.ok()?).await?
+            }
+            Self::Http2(sender, _driver) => {
+                sender.ready().await.ok()?;
+                let req = doh_request(target?, request, true)?;
+                read_doh_response(sender.send_request(req).await.ok()?).await?
+            }
+        };
         dns::is_answer_to(request, &reply).then_some(reply)
-    })
-    .await
+    }
 }
 
 fn format_authority(host: &str, port: u16) -> String {
@@ -206,42 +229,18 @@ fn format_authority(host: &str, port: u16) -> String {
     }
 }
 
-async fn send_doh_request(
-    tls: tokio_rustls::client::TlsStream<TcpStream>,
-    target: &DohTarget,
-    request: &[u8],
-    is_h2: bool,
-) -> Option<Vec<u8>> {
-    // Dropping a timed-out exchange must also stop its HTTP driver.
-    let mut driver = tokio::task::JoinSet::new();
+fn doh_request(target: &DohTarget, request: &[u8], is_h2: bool) -> Option<Request<Full<Bytes>>> {
     let authority = format_authority(&target.host, target.port);
-    if is_h2 {
-        // HTTP/2 requires a full HTTPS URI so hyper populates :scheme=https and :authority.
-        let uri = format!("https://{authority}{}", target.path);
-        let req = Request::post(uri)
-            .header("content-type", DNS_MIME)
-            .header("accept", DNS_MIME)
-            .body(Full::new(Bytes::copy_from_slice(request)))
-            .ok()?;
-        let (mut sender, conn) =
-            hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(tls))
-                .await
-                .ok()?;
-        driver.spawn(conn);
-        read_doh_response(sender.send_request(req).await.ok()?).await
+    let req = if is_h2 {
+        // HTTP/2 needs an absolute URI for :scheme and :authority.
+        Request::post(format!("https://{authority}{}", target.path))
     } else {
-        let req = Request::post(&target.path)
-            .header("host", &authority)
-            .header("content-type", DNS_MIME)
-            .header("accept", DNS_MIME)
-            .body(Full::new(Bytes::copy_from_slice(request)))
-            .ok()?;
-        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tls))
-            .await
-            .ok()?;
-        driver.spawn(conn);
-        read_doh_response(sender.send_request(req).await.ok()?).await
-    }
+        Request::post(&target.path).header("host", authority)
+    };
+    req.header("content-type", DNS_MIME)
+        .header("accept", DNS_MIME)
+        .body(Full::new(Bytes::copy_from_slice(request)))
+        .ok()
 }
 
 async fn read_doh_response(resp: hyper::Response<hyper::body::Incoming>) -> Option<Vec<u8>> {
@@ -262,6 +261,19 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio_rustls::TlsAcceptor;
 
+    fn origin(uid: u32, mark: u32) -> Origin {
+        Origin::of("192.0.2.53:53".parse().unwrap(), mark, Some(uid)).unwrap()
+    }
+
+    fn config(mode: DnsMode, server: String, addr: SocketAddr) -> Arc<DnsConfig> {
+        Arc::new(DnsConfig {
+            mode,
+            server: Some(server),
+            bootstrap: vec![addr.ip()],
+            ..Default::default()
+        })
+    }
+
     fn sample_query() -> Vec<u8> {
         let mut bytes = b"\x12\x34\x01\0\0\x01\0\0\0\0\0\0\x03www\x07example\0".to_vec();
         bytes.extend_from_slice(&[0, 1, 0, 1]);
@@ -269,6 +281,13 @@ mod tests {
     }
 
     fn test_tls(host: &str) -> (TlsAcceptor, Arc<RootCertStore>) {
+        test_tls_with_alpn(
+            host,
+            vec![b"dot".to_vec(), b"h2".to_vec(), b"http/1.1".to_vec()],
+        )
+    }
+
+    fn test_tls_with_alpn(host: &str, alpn: Vec<Vec<u8>>) -> (TlsAcceptor, Arc<RootCertStore>) {
         let certified = rcgen::generate_simple_self_signed(vec![host.to_owned()]).unwrap();
         let cert = certified.cert.der().clone();
         let key = PrivateKeyDer::try_from(certified.signing_key.serialize_der()).unwrap();
@@ -281,7 +300,7 @@ mod tests {
                 .with_no_client_auth()
                 .with_single_cert(vec![cert], key)
                 .unwrap();
-        server_cfg.alpn_protocols = vec![b"dot".to_vec(), b"h2".to_vec(), b"http/1.1".to_vec()];
+        server_cfg.alpn_protocols = alpn;
         (TlsAcceptor::from(Arc::new(server_cfg)), Arc::new(roots))
     }
 
@@ -293,27 +312,41 @@ mod tests {
         let server = tokio::spawn(async move {
             let (tcp, _) = listener.accept().await.unwrap();
             let mut tls = acceptor.accept(tcp).await.unwrap();
-            let req = dns::read_frame(&mut tls).await.unwrap();
-            let q = dns::Question::parse(&req, false).unwrap();
-            let ans = q.local_answer(30, false);
-            dns::write_frame(&mut tls, &ans).await.unwrap();
+            for _ in 0..2 {
+                let req = dns::read_frame(&mut tls).await.unwrap();
+                let q = dns::Question::parse(&req, false).unwrap();
+                let ans = q.local_answer(30, false);
+                dns::write_frame(&mut tls, &ans).await.unwrap();
+            }
         });
-        let target = DotTarget {
-            host: "dns.example".into(),
-            port: addr.port(),
-        };
-        let req = sample_query();
-        let ans = query_dot(&target, &[addr], roots, &req, TcpStream::connect)
-            .await
-            .unwrap();
-        assert!(dns::is_answer_to(&req, &ans));
+        let cfg = config(DnsMode::Dot, format!("dns.example:{}", addr.port()), addr);
+        let client = Client::new(roots);
+        for id in 1..=2 {
+            let mut req = sample_query();
+            req[0] = id;
+            let ans = client
+                .query(&cfg, origin(10001, 0), &req, TcpStream::connect)
+                .await
+                .unwrap();
+            assert!(dns::is_answer_to(&req, &ans));
+        }
         server.await.unwrap();
     }
 
     #[tokio::test]
-    async fn doh_query_round_trips_over_verified_https_with_valid_h2_authority() {
+    async fn doh_reuses_verified_http_connections_with_the_expected_authority() {
+        check_doh(true).await;
+        check_doh(false).await;
+    }
+
+    async fn check_doh(h2: bool) {
         use hyper::service::service_fn;
-        let (acceptor, roots) = test_tls("doh.example");
+        let alpn = if h2 {
+            b"h2".to_vec()
+        } else {
+            b"http/1.1".to_vec()
+        };
+        let (acceptor, roots) = test_tls_with_alpn("doh.example", vec![alpn]);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let expected_authority = format!("doh.example:{}", addr.port());
@@ -324,11 +357,15 @@ mod tests {
             let service = service_fn(move |req: Request<hyper::body::Incoming>| {
                 let expected = expected.clone();
                 async move {
-                    assert_eq!(req.uri().scheme_str(), Some("https"));
-                    assert_eq!(
-                        req.uri().authority().map(|a| a.as_str()),
-                        Some(expected.as_str())
-                    );
+                    if h2 {
+                        assert_eq!(req.uri().scheme_str(), Some("https"));
+                        assert_eq!(
+                            req.uri().authority().map(|a| a.as_str()),
+                            Some(expected.as_str())
+                        );
+                    } else {
+                        assert_eq!(req.headers()["host"], expected);
+                    }
                     assert_eq!(req.uri().path(), "/dns-query");
                     let body = req.into_body().collect().await.unwrap().to_bytes();
                     let q = dns::Question::parse(&body, false).unwrap();
@@ -342,20 +379,125 @@ mod tests {
                     )
                 }
             });
-            let _ = hyper::server::conn::http2::Builder::new(TokioExecutor::new())
-                .serve_connection(TokioIo::new(tls), service)
-                .await;
+            if h2 {
+                let _ = hyper::server::conn::http2::Builder::new(TokioExecutor::new())
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            } else {
+                let _ = hyper::server::conn::http1::Builder::new()
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            }
         });
-        let target = DohTarget {
-            host: "doh.example".into(),
-            port: addr.port(),
-            path: "/dns-query".into(),
+        let cfg = config(
+            DnsMode::Doh,
+            format!("https://doh.example:{}/dns-query", addr.port()),
+            addr,
+        );
+        let client = Client::new(roots);
+        for id in 1..=2 {
+            let mut req = sample_query();
+            req[0] = id;
+            let ans = client
+                .query(&cfg, origin(10001, 0), &req, TcpStream::connect)
+                .await
+                .unwrap();
+            assert!(dns::is_answer_to(&req, &ans));
+        }
+        server.abort();
+    }
+
+    async fn dot_server(close: bool) -> (tokio::task::JoinHandle<()>, Client, Arc<DnsConfig>) {
+        let (acceptor, roots) = test_tls("dns.example");
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut sessions = tokio::task::JoinSet::new();
+            loop {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let acceptor = acceptor.clone();
+                sessions.spawn(async move {
+                    let mut tls = acceptor.accept(tcp).await.unwrap();
+                    while let Ok(req) = dns::read_frame(&mut tls).await {
+                        let q = dns::Question::parse(&req, false).unwrap();
+                        dns::write_frame(&mut tls, &q.local_answer(30, false))
+                            .await
+                            .unwrap();
+                        if close {
+                            break;
+                        }
+                    }
+                });
+            }
+        });
+        let cfg = config(DnsMode::Dot, format!("dns.example:{}", addr.port()), addr);
+        (server, Client::new(roots), cfg)
+    }
+
+    #[tokio::test]
+    async fn encrypted_connections_are_exclusive_to_the_uid_mark_and_config_generation() {
+        let (server, client, cfg) = dot_server(false).await;
+        let replacement = Arc::new((*cfg).clone());
+        let dials = std::cell::Cell::new(0);
+        let connect = |addr: SocketAddr| {
+            dials.set(dials.get() + 1);
+            TcpStream::connect(addr)
         };
-        let req = sample_query();
-        let ans = query_doh(&target, &[addr], roots, &req, TcpStream::connect)
-            .await
-            .unwrap();
-        assert!(dns::is_answer_to(&req, &ans));
+        for (config, owner, expected) in [
+            (&cfg, origin(10001, 1), 1),
+            (&cfg, origin(10001, 1), 1),
+            (&cfg, origin(10002, 1), 2),
+            (&cfg, origin(10001, 2), 3),
+            (&replacement, origin(10001, 1), 4),
+            (&cfg, origin(10001, 1), 4),
+        ] {
+            let req = sample_query();
+            let response = client.query(config, owner, &req, connect).await.unwrap();
+            assert!(dns::is_answer_to(&req, &response));
+            assert_eq!(dials.get(), expected);
+        }
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn expired_or_closed_connections_are_replaced_on_the_same_endpoint() {
+        for close in [true, false] {
+            let (server, client, cfg) = dot_server(close).await;
+            let dials = std::cell::Cell::new(0);
+            let connect = |addr: SocketAddr| {
+                dials.set(dials.get() + 1);
+                TcpStream::connect(addr)
+            };
+            let req = sample_query();
+            for attempt in 1..=2 {
+                let answer = client
+                    .query(&cfg, origin(10001, 1), &req, connect)
+                    .await
+                    .unwrap();
+                assert!(dns::is_answer_to(&req, &answer));
+                assert_eq!(dials.get(), attempt);
+                if !close {
+                    tokio::time::pause();
+                    tokio::time::advance(Duration::from_secs(11)).await;
+                    tokio::task::yield_now().await;
+                    assert_eq!(client.idle.len(), 0);
+                    tokio::time::resume();
+                }
+            }
+            server.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn idle_connections_are_capped_even_with_many_distinct_owners() {
+        let (server, client, cfg) = dot_server(false).await;
+        for uid in 10001..=10020 {
+            client
+                .query(&cfg, origin(uid, 1), &sample_query(), TcpStream::connect)
+                .await
+                .unwrap();
+        }
+        assert_eq!(client.idle.len(), 16);
         server.abort();
     }
 
@@ -380,11 +522,12 @@ mod tests {
             cfg.validate().unwrap();
             let calls = AtomicUsize::new(0);
             let start = tokio::time::Instant::now();
-            let reply = query(&cfg, roots.clone(), &sample_query(), |_| {
-                calls.fetch_add(1, Ordering::Relaxed);
-                std::future::pending()
-            })
-            .await;
+            let reply = Client::new(roots.clone())
+                .query(&Arc::new(cfg), origin(10001, 0), &sample_query(), |_| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    std::future::pending()
+                })
+                .await;
             assert!(reply.is_none());
             assert_eq!(calls.load(Ordering::Relaxed), 4);
             assert_eq!(start.elapsed(), QUERY_TIMEOUT, "{mode:?}");
@@ -396,7 +539,7 @@ mod tests {
         let first = SocketAddr::from(([192, 0, 2, 1], 443));
         let second = SocketAddr::from(([192, 0, 2, 2], 443));
         let start = Instant::now();
-        let result = try_endpoints(&[first, second], |addr| async move {
+        let result = try_endpoints(&[first, second], |addr, _| async move {
             if addr == first {
                 std::future::pending().await
             }

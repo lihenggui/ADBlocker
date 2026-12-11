@@ -18,7 +18,7 @@ mod upstream;
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock, Weak};
 use std::time::Duration;
 
 use abd_engine::dns::{self, HEADER, Question};
@@ -49,7 +49,13 @@ const BLOCKED_TTL: u32 = 0;
 const IPV4_UDP_HEADERS: usize = 20 + 8;
 const IPV6_UDP_HEADERS: usize = 40 + 8;
 
+struct Encrypted {
+    proxy: Weak<ProxyConfig>,
+    client: Arc<dns_upstream::Client>,
+}
+
 pub(crate) struct Resolver {
+    encrypted: Mutex<Option<Encrypted>>,
     upstream: RwLock<Arc<[UdpResolver]>>,
     ctx: Arc<Ctx>,
     platform: Arc<dyn Platform>,
@@ -70,6 +76,7 @@ impl Resolver {
         let servers = Self::valid_servers(upstream);
         (!servers.is_empty()).then(|| {
             Arc::new(Self {
+                encrypted: Mutex::default(),
                 upstream: RwLock::new(servers.into_iter().map(UdpResolver::new).collect()),
                 ctx,
                 platform,
@@ -92,8 +99,27 @@ impl Resolver {
             .eq(servers.iter().copied())
         {
             *current = servers.into_iter().map(UdpResolver::new).collect();
+            *self.encrypted.lock().unwrap() = None;
         }
         true
+    }
+
+    // A tunnel belongs to one underlying network. Within it, changing the
+    // proxy or the resolver set also retires previously connected sockets.
+    fn encrypted_client(&self) -> Arc<dns_upstream::Client> {
+        let proxy = Arc::downgrade(&self.proxy_cfg.read().unwrap());
+        let mut slot = self.encrypted.lock().unwrap();
+        if let Some(active) = slot.as_ref()
+            && active.proxy.ptr_eq(&proxy)
+        {
+            return active.client.clone();
+        }
+        let client = Arc::new(dns_upstream::Client::new(self.ctx.system_roots()));
+        *slot = Some(Encrypted {
+            proxy,
+            client: client.clone(),
+        });
+        client
     }
 
     fn valid_servers(upstream: Vec<SocketAddr>) -> Vec<SocketAddr> {
@@ -123,11 +149,11 @@ impl Resolver {
         addr.port() == DOT && Self::virtual_address(addr)
     }
 
-    async fn owner(&self, protocol: i32, app: SocketAddr, server: SocketAddr) -> Option<u32> {
+    async fn owner(&self, protocol: i32, app: SocketAddr, server: SocketAddr) -> Option<Origin> {
         static LOOKUPS: Semaphore = Semaphore::const_new(8);
         let platform = self.platform.clone();
         let uid = lookup_owner(&LOOKUPS, move || platform.owner(protocol, app, server)).await;
-        Origin::of(server, 0, uid).map(|origin| origin.uid())
+        Origin::of(server, 0, uid)
     }
 
     async fn upstream_tcp(
@@ -149,19 +175,16 @@ impl Resolver {
         request: &[u8],
         udp_mtu: Option<usize>,
         question: &Question<'_>,
-        use_encrypted: bool,
+        filtered: Option<Origin>,
     ) -> Option<Vec<u8>> {
-        if use_encrypted {
+        if let Some(origin) = filtered {
             let cfg = self.ctx.dns_config();
             if cfg.mode != DnsMode::System {
                 let connect = self.connect.clone();
-                return match dns_upstream::query(
-                    &cfg,
-                    self.ctx.system_roots(),
-                    request,
-                    move |addr| (connect)(addr),
-                )
-                .await
+                return match self
+                    .encrypted_client()
+                    .query(&cfg, origin, request, move |addr| (connect)(addr))
+                    .await
                 {
                     Some(answer) => Some(answer),
                     None => dns::servfail(request),
@@ -231,12 +254,17 @@ impl Resolver {
         } else {
             libc::IPPROTO_TCP
         };
-        let filtered_uid = self
-            .owner(protocol, app, server)
-            .await
-            .filter(|uid| self.ctx.selection.apps.read().unwrap().contains_key(uid));
-        if let Some(uid) = filtered_uid
-            && let Some(answer) = dns::blocked_answer(&self.ctx, uid, &question, BLOCKED_TTL)
+        let filtered = self.owner(protocol, app, server).await.filter(|origin| {
+            self.ctx
+                .selection
+                .apps
+                .read()
+                .unwrap()
+                .contains_key(&origin.uid())
+        });
+        if let Some(origin) = filtered
+            && let Some(answer) =
+                dns::blocked_answer(&self.ctx, origin.uid(), &question, BLOCKED_TTL)
         {
             return Some(answer);
         }
@@ -250,12 +278,12 @@ impl Resolver {
                 request,
                 udp_payload.map(|payload| payload + headers),
                 &question,
-                filtered_uid.is_some(),
+                filtered,
             )
             .await?;
-        if let Some(uid) = filtered_uid
+        if let Some(origin) = filtered
             && let Some(blocked) =
-                dns::filter_reply(&self.ctx, uid, &question, &answer, BLOCKED_TTL)
+                dns::filter_reply(&self.ctx, origin.uid(), &question, &answer, BLOCKED_TTL)
         {
             return Some(blocked);
         }
@@ -499,14 +527,14 @@ mod tests {
 
         let query = query(1);
         let question = Question::parse(&query, false).unwrap();
-        let old_query = resolver.forward(&query, None, &question, false);
+        let old_query = resolver.forward(&query, None, &question, None);
         let swap = async {
             entered.notified().await;
             assert!(resolver.set_upstream(vec![replacement]));
             assert!(!Arc::ptr_eq(&before, &resolver.upstream.read().unwrap()));
             assert!(
                 resolver
-                    .forward(&query, None, &question, false)
+                    .forward(&query, None, &question, None)
                     .await
                     .is_none()
             );
@@ -517,6 +545,32 @@ mod tests {
             .unwrap();
         assert!(answer.is_none());
         assert_eq!(*attempts.lock().unwrap(), [first, replacement, fallback]);
+    }
+
+    #[tokio::test]
+    async fn changing_the_proxy_or_resolvers_retires_the_encrypted_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let connect: Connect = Arc::new(|_| Box::pin(async { unreachable!() }));
+        let engine = crate::engine::Engine::open_with(
+            dir.path(),
+            rustls::RootCertStore::empty(),
+            Arc::new(Device::default()),
+            connect,
+        )
+        .unwrap();
+        let dns = engine.dns(vec!["192.0.2.1:53".parse().unwrap()]).unwrap();
+        let original = dns.encrypted_client();
+        assert!(Arc::ptr_eq(&original, &dns.encrypted_client()));
+        assert!(dns.set_upstream(vec!["192.0.2.2:53".parse().unwrap()]));
+        let changed = dns.encrypted_client();
+        assert!(!Arc::ptr_eq(&original, &changed));
+        *dns.proxy_cfg.write().unwrap() = Arc::new(ProxyConfig {
+            mode: abd_engine::proxy_config::ProxyMode::Socks5,
+            host: Some("127.0.0.1".into()),
+            port: 1080,
+            ..Default::default()
+        });
+        assert!(!Arc::ptr_eq(&changed, &dns.encrypted_client()));
     }
 
     #[tokio::test]
@@ -643,7 +697,7 @@ mod tests {
         let request = query(1);
         let question = Question::parse(&request, false).unwrap();
         assert!(
-            dns.forward(&request, Some(1400), &question, false)
+            dns.forward(&request, Some(1400), &question, None)
                 .await
                 .is_none()
         );
