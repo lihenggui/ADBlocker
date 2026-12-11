@@ -821,3 +821,37 @@ async fn android_is_not_asked_about_the_authority_while_the_selection_is_held() 
     );
     assert!(!platform.while_selection_held.load(Relaxed));
 }
+
+#[tokio::test]
+async fn pauses_can_change_during_compilation_and_only_current_rules_are_published() {
+    let rig = rig(CHOSEN).await;
+    let engine = &rig.engine;
+    let initial = engine.ctx.lists.filters.read().unwrap().clone();
+    let paths = engine.paths();
+    std::fs::write(paths.user_rules(), "||first.example^").unwrap();
+    let until = clock::now() + 600;
+    let mut builds = 0;
+    engine.reload_with(|files| {
+        builds += 1;
+        assert!(Arc::ptr_eq(
+            &initial,
+            &engine.ctx.lists.filters.read().unwrap()
+        ));
+        let built = files.filters(None, false)?;
+        if builds == 1 {
+            assert!(engine.loading.try_lock().is_ok());
+            pause::Pauses::change(&paths.pauses(), clock::now(), |p| {
+                p.pause_app("com.app", until);
+            })?;
+            engine.apply();
+            assert_eq!(*engine.apply_at().borrow(), Some(until));
+            std::fs::write(paths.user_rules(), "||second.example^")?;
+        }
+        Ok(built)
+    });
+    assert_eq!(builds, 2);
+    assert_eq!(*engine.apply_at().borrow(), Some(until));
+    let active = engine.ctx.lists.filters.read().unwrap();
+    assert!(!active.blocks_host("first.example"));
+    assert!(active.blocks_host("second.example"));
+}

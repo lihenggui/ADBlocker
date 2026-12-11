@@ -40,12 +40,11 @@ pub(super) async fn refresh_filters(
         .await
         .context("list reader task failed")??;
     if let Some((generation, result)) = finished
-        && files.generation == generation
+        && files.publish_if_current(active, generation, result)?
     {
-        *active.write().unwrap() = Arc::new(result?);
         return Ok(true);
     }
-    if Some(files.generation) != active.read().unwrap().generation {
+    if !files.is_active(active) {
         let cache = paths.cache();
         jobs.spawn_blocking(move || (files.generation, files.filters(Some(&cache), verbose)));
     }

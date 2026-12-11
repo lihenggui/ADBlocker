@@ -16,6 +16,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::{Arc, RwLock};
 
 use adblock::Engine;
 use adblock::filters::network::NetworkFilter;
@@ -39,6 +40,28 @@ use crate::rule::{
 };
 
 impl ListFiles {
+    pub fn is_active(&self, active: &RwLock<Arc<Filters>>) -> bool {
+        Some(self.generation) == active.read().unwrap().generation
+    }
+
+    /// Call on a fresh inventory after compilation. Each host serializes
+    /// compilers, but the inputs may change while a build is in progress.
+    pub fn publish_if_current(
+        &self,
+        active: &RwLock<Arc<Filters>>,
+        generation: u64,
+        result: Result<Filters>,
+    ) -> Result<bool> {
+        if self.generation != generation {
+            return Ok(false);
+        }
+        let filters = Arc::new(result?);
+        // Destroy a large retired generation after releasing the write lock.
+        let old = std::mem::replace(&mut *active.write().unwrap(), filters);
+        drop(old);
+        Ok(true)
+    }
+
     pub fn filters(&self, cache: Option<&Path>, debug: bool) -> Result<Filters> {
         crate::public_suffix::install();
         let cache = cache.filter(|_| !debug);

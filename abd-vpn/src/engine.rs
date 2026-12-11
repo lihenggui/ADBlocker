@@ -111,6 +111,8 @@ pub struct Engine {
     ready: Ready,
     /// The number given to the last connection that had one made for it.
     last: AtomicU32,
+    /// Only one compiler writes the cache. Policy changes need not wait for it.
+    compiling: Mutex<()>,
     /// A reload and a pause ending both apply the config. Keep the
     /// filtering state and its next deadline in the same order.
     loading: Mutex<()>,
@@ -220,6 +222,7 @@ impl Engine {
             made: Mutex::default(),
             ready,
             last: AtomicU32::new(0),
+            compiling: Mutex::default(),
             loading: Mutex::default(),
             apply_at: watch::Sender::new(None),
         });
@@ -229,30 +232,39 @@ impl Engine {
 
     /// Reads again what the commands change, the lists among it.
     pub fn reload(&self) {
-        let _loading = self.loading.lock().unwrap();
-        let dirs = [self.paths.lists(), self.paths.rules()];
-        let reload = || -> Result<()> {
-            let dirs = [&*dirs[0], &*dirs[1]];
-            let mut files = filter::ListFiles::read(&dirs)?;
-            for _ in 0..2 {
-                if Some(files.generation) == self.ctx.lists.filters.read().unwrap().generation {
-                    return Ok(());
-                }
-                let filters = files.filters(Some(&self.paths.cache()), false)?;
-                let current = filter::ListFiles::read(&dirs)?;
-                if files.generation == current.generation {
-                    *self.ctx.lists.filters.write().unwrap() = Arc::new(filters);
-                    return Ok(());
-                }
-                files = current;
-            }
-            anyhow::bail!("the lists are changing")
-        };
-        if let Err(e) = reload() {
+        self.reload_with(|files| files.filters(Some(&self.paths.cache()), false));
+    }
+
+    fn reload_with(&self, compile: impl FnMut(&filter::ListFiles) -> Result<filter::Filters>) {
+        if let Err(e) = self.reload_filters(compile) {
             log(&format!("lists: kept as they were: {e}"));
         }
+        let _loading = self.loading.lock().unwrap();
         self.ctx.reload_sources(&self.paths, pins::take_requests);
         self.apply_locked();
+    }
+
+    fn reload_filters(
+        &self,
+        mut compile: impl FnMut(&filter::ListFiles) -> Result<filter::Filters>,
+    ) -> Result<()> {
+        let _compiling = self.compiling.lock().unwrap();
+        let active = &self.ctx.lists.filters;
+        let dirs = [self.paths.lists(), self.paths.rules()];
+        let dirs = [&*dirs[0], &*dirs[1]];
+        let mut files = filter::ListFiles::read(&dirs)?;
+        for _ in 0..2 {
+            if files.is_active(active) {
+                return Ok(());
+            }
+            let result = compile(&files);
+            let current = filter::ListFiles::read(&dirs)?;
+            if current.publish_if_current(active, files.generation, result)? {
+                return Ok(());
+            }
+            files = current;
+        }
+        anyhow::bail!("the lists are changing")
     }
 
     pub(crate) fn personal_app_identities(
