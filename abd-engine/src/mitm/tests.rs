@@ -12,6 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::BTreeSet;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
@@ -34,6 +35,7 @@ use rcgen::{BasicConstraints, CertificateParams, IsCa, KeyPair};
 
 use crate::ca::Authority;
 use crate::clienthello::ech_fixture;
+use crate::settings::Settings;
 use rustls::RootCertStore;
 use rustls::client::EchMode;
 use rustls::pki_types::pem::PemObject;
