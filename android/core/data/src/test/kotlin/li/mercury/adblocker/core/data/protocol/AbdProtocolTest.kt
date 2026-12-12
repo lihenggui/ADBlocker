@@ -21,6 +21,9 @@ import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.model.AppUnavailableReason
 import li.mercury.adblocker.core.model.BlockedCount
 import li.mercury.adblocker.core.model.DecisionStage
+import li.mercury.adblocker.core.model.DnsObservation
+import li.mercury.adblocker.core.model.DnsOutcome
+import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
@@ -530,6 +533,17 @@ class AbdProtocolTest {
     fun givenARuleEditReceipt_whenParsed_thenItReportsWhetherTheEditChangedAnything() {
         assertTrue(parseRuleEdit(case("rules-edit.json")))
         assertFalse(parseRuleEdit("""{"changed":false}"""))
+    }
+
+    @Test
+    fun givenDnsEvents_whenReadingTheFeed_thenRepliesAreDistinctFromWebRequests() {
+        val events = case("watch-dns.jsonl").lineSequence().filter(String::isNotBlank).map {
+            assertIs<WatchEvent.Request>(parseWatchLine(it, 1)).event
+        }.toList()
+        assertEquals(listOf(Verdict.HostBlocked, Verdict.DnsReply, Verdict.DnsFailed), events.map { it.verdict })
+        assertEquals(DnsObservation(DnsTransport.Udp, 1, DnsOutcome.Blocked, 0, 0), events.first().dns)
+        assertEquals(DnsObservation(DnsTransport.Tcp, 28, DnsOutcome.Reply, 18, 3), events[1].dns)
+        assertEquals(DnsObservation(DnsTransport.Udp, 65, DnsOutcome.Failed, 1000, null), events.last().dns)
     }
 
     @Test

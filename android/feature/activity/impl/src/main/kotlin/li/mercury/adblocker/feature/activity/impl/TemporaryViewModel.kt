@@ -52,6 +52,7 @@ internal data class TemporaryDraft(
 
     companion object {
         fun from(event: RequestEvent, label: String?): TemporaryDraft? {
+            if (!event.canOfferTemporary) return null
             val host = exceptionHost(event.host) ?: return null
             val path = GuidedRule.from(event)?.target?.address
             return TemporaryDraft(
@@ -59,7 +60,7 @@ internal data class TemporaryDraft(
                 label,
                 host,
                 path,
-                event.url?.startsWith("http://") != true,
+                event.dns == null && event.url?.startsWith("http://") != true,
                 if (path != null) TemporaryMode.AllowPath else TemporaryMode.AllowHost,
             )
         }

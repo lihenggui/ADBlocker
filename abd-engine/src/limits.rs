@@ -151,6 +151,13 @@ impl Limits {
     pub fn new(descriptors: u64) -> Arc<Self> {
         let room = usize::try_from(descriptors).unwrap_or(usize::MAX);
         let max = (room.saturating_sub(SPARE) / EACH).clamp(1, MAX);
+        Self::with_capacity(max)
+    }
+
+    /// A separately bounded pool for a class of work that must not exhaust
+    /// the transport's connection slots.
+    pub fn with_capacity(max: usize) -> Arc<Self> {
+        let max = max.clamp(1, MAX);
         Arc::new(Self {
             max,
             max_each: max.div_ceil(2),

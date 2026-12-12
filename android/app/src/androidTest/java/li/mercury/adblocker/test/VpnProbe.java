@@ -27,8 +27,13 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.CancellationSignal;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -65,6 +70,10 @@ public final class VpnProbe extends BroadcastReceiver {
                         return;
                     }
                 }
+                if (intent.hasExtra("directTcp")) {
+                    result.setResultData(vpn + " " + directDns(intent.getBooleanExtra("directTcp", false)));
+                    return;
+                }
                 String dnsHost = intent.getStringExtra("dnsHost");
                 if (dnsHost != null) {
                     LinkProperties properties = connectivity.getLinkProperties(connectivity.getActiveNetwork());
@@ -83,6 +92,59 @@ public final class VpnProbe extends BroadcastReceiver {
                 result.finish();
             }
         }, "vpn-device-probe").start();
+    }
+
+    private static String directDns(boolean tcp) throws IOException {
+        // A single IN A question for example.com, sent without Android's resolver.
+        byte[] query = { 0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+            7, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1 };
+        InetSocketAddress relay = new InetSocketAddress(InetAddresses.parseNumericAddress("10.0.2.3"), 53);
+        if (tcp) {
+            try (Socket socket = new Socket()) {
+                socket.connect(relay, 4000);
+                socket.setSoTimeout(4000);
+                DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+                out.writeShort(query.length);
+                out.write(query);
+                DataInputStream in = new DataInputStream(socket.getInputStream());
+                byte[] reply = new byte[in.readUnsignedShort()];
+                in.readFully(reply);
+                return answer(reply, reply.length);
+            }
+        }
+        try (DatagramSocket socket = new DatagramSocket()) {
+            socket.connect(relay);
+            socket.setSoTimeout(4000);
+            socket.send(new DatagramPacket(query, query.length, relay));
+            DatagramPacket reply = new DatagramPacket(new byte[512], 512);
+            socket.receive(reply);
+            return answer(reply.getData(), reply.getLength());
+        }
+    }
+
+    private static String answer(byte[] data, int length) throws IOException {
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(data, 0, length));
+        if (in.readUnsignedShort() != 0x1234 || (in.readUnsignedShort() & 0x820f) != 0x8000
+            || in.readUnsignedShort() != 1 || in.readUnsignedShort() == 0) return "invalid";
+        in.skipBytes(4);
+        skipName(in);
+        in.skipBytes(4);
+        skipName(in);
+        if (in.readUnsignedShort() != 1 || in.readUnsignedShort() != 1) return "unexpected record";
+        in.skipBytes(4);
+        if (in.readUnsignedShort() != 4) return "unexpected size";
+        return in.readInt() == 0 ? "blocked" : "answer";
+    }
+
+    private static void skipName(DataInputStream in) throws IOException {
+        int size;
+        while ((size = in.readUnsignedByte()) != 0) {
+            if ((size & 0xc0) == 0xc0) {
+                in.readUnsignedByte();
+                return;
+            }
+            in.skipBytes(size);
+        }
     }
 
     private static String fetchHttps(String address) throws IOException {

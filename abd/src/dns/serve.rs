@@ -59,6 +59,10 @@ pub(super) type EncryptedReply = Pin<Box<dyn Future<Output = Option<Vec<u8>>> + 
 /// What serving a lookup needs from the system: the engine's judgement,
 /// and the kernel's sockets and answers. The tests have one of their own.
 pub(super) trait Host: Send + Sync + 'static {
+    fn context(&self) -> Option<&Arc<abd_engine::mitm::Ctx>> {
+        None
+    }
+
     /// The answer to `query` of the app of `uid` if the rules block it.
     fn blocked(&self, uid: u32, query: &[u8]) -> Option<Vec<u8>>;
     /// Inspects an upstream DNS reply for CNAME cloaking; returns a synthesized
@@ -210,8 +214,13 @@ pub(super) async fn datagram(
     let Some(_slot) = pending.take_for(uid) else {
         return;
     };
+    let lookup = dns::Lookup::start(host.context(), uid, &query, dns::DnsTransport::Udp);
+    let mut outcome = dns::DnsOutcome::Reply;
     let answer = match host.blocked(uid, &query) {
-        Some(answer) => answer,
+        Some(answer) => {
+            outcome = dns::DnsOutcome::Blocked;
+            answer
+        }
         None => {
             let (upstream, from_encrypted) = match host.encrypted_query(origin, &query) {
                 Some(fut) => match fut.await {
@@ -233,6 +242,7 @@ pub(super) async fn datagram(
             };
             let filtered = host
                 .filter_reply(uid, &query, &upstream)
+                .inspect(|_| outcome = dns::DnsOutcome::AliasBlocked)
                 .unwrap_or(upstream);
             if from_encrypted && filtered.len() > dns::edns_udp_size(&query) {
                 match dns::Question::parse(&query, false) {
@@ -244,6 +254,7 @@ pub(super) async fn datagram(
             }
         }
     };
+    lookup.finish(outcome, &answer);
     match host.reply(server, client, &answer) {
         Ok(()) => {}
         Err(Unsent::Never(error)) => host.give_up(&error),
@@ -311,8 +322,14 @@ async fn converse(host: &dyn Host, origin: &Origin, mut app: TcpStream) -> io::R
         if query.len() > MAX_QUERY {
             return Err(io::ErrorKind::InvalidData.into());
         }
+        let lookup =
+            dns::Lookup::start(host.context(), origin.uid(), &query, dns::DnsTransport::Tcp);
+        let mut outcome = dns::DnsOutcome::Reply;
         let answer = match host.blocked(origin.uid(), &query) {
-            Some(answer) => answer,
+            Some(answer) => {
+                outcome = dns::DnsOutcome::Blocked;
+                answer
+            }
             None => {
                 let upstream = match host.encrypted_query(*origin, &query) {
                     Some(fut) => match fut.await {
@@ -325,9 +342,11 @@ async fn converse(host: &dyn Host, origin: &Origin, mut app: TcpStream) -> io::R
                         .map_err(|_| io::ErrorKind::TimedOut)??,
                 };
                 host.filter_reply(origin.uid(), &query, &upstream)
+                    .inspect(|_| outcome = dns::DnsOutcome::AliasBlocked)
                     .unwrap_or(upstream)
             }
         };
+        lookup.finish(outcome, &answer);
         timeout(UPSTREAM_TIME, dns::write_frame(&mut app, &answer))
             .await
             .map_err(|_| io::ErrorKind::TimedOut)??;

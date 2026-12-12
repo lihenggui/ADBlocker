@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">64개 한도에 도달했습니다. 예외 하나를 취소하세요.</string>
     <string name="feature_activity_temp_unavailable">활성 예외를 확인할 수 없습니다. 필터링 상태를 확인하세요.</string>
     <string name="feature_activity_temp_short_minutes">%1$d분</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS 응답</string>
+    <string name="feature_activity_dns_blocked">DNS 차단됨</string>
+    <string name="feature_activity_dns_failed">DNS 실패</string>
+    <string name="feature_activity_dns_truncated">불완전한 DNS 응답</string>
+    <string name="feature_activity_dns_time">%1$d밀리초</string>
+    <string name="feature_activity_dns_local">규칙이 이 이름을 차단하여 ADBlocker가 로컬에서 응답했습니다.</string>
+    <string name="feature_activity_dns_alias">규칙이 응답의 CNAME 별칭을 차단했습니다. 원래 이름을 허용해도 별칭은 차단됩니다.</string>
+    <string name="feature_activity_dns_failure">사용할 수 있는 응답 없이 조회가 끝났습니다.</string>
+    <string name="feature_activity_dns_retry">응답이 잘렸습니다. 앱에서 TCP로 다시 시도할 수 있습니다.</string>
+    <string name="feature_activity_dns_answer">리졸버에서 오류를 보고하지 않았습니다. 사이트 연결 여부는 확인할 수 없습니다.</string>
+    <string name="feature_activity_dns_missing">리졸버에서 이 이름이 존재하지 않는다고 보고했습니다.</string>
+    <string name="feature_activity_dns_error">리졸버에서 오류를 반환했습니다.</string>
 </resources>

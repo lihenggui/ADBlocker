@@ -48,6 +48,7 @@ use super::*;
 mod app_policy;
 mod cookie;
 mod csp;
+mod dns_activity;
 mod hls;
 mod removeheader;
 mod removeparam;
@@ -367,6 +368,7 @@ async fn rig(setup: Setup) -> Rig {
             limits: Limits::new(1024),
         },
         hooks: Hooks {
+            dns_stream: None,
             verbose: false,
             server_spoke: setup.server_spoke,
             dial: Box::new(move |origin| {

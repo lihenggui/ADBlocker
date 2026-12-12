@@ -180,4 +180,17 @@
     <string name="feature_activity_temp_full">All 64 slots are in use. Revoke an exception first.</string>
     <string name="feature_activity_temp_unavailable">Couldn’t confirm active exceptions. Check that filtering is running.</string>
     <string name="feature_activity_temp_short_minutes">%1$d min</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS reply</string>
+    <string name="feature_activity_dns_blocked">DNS blocked</string>
+    <string name="feature_activity_dns_failed">DNS failed</string>
+    <string name="feature_activity_dns_truncated">Partial DNS reply</string>
+    <string name="feature_activity_dns_time">%1$d ms</string>
+    <string name="feature_activity_dns_local">A rule blocked this name. ADBlocker answered locally.</string>
+    <string name="feature_activity_dns_alias">A rule blocked a CNAME alias in the reply. Allowing the original name would leave the alias blocked.</string>
+    <string name="feature_activity_dns_failure">The lookup ended without a usable reply.</string>
+    <string name="feature_activity_dns_retry">The reply was cut short. The app may retry over TCP.</string>
+    <string name="feature_activity_dns_answer">The resolver reported no error. This does not confirm a connection to the site.</string>
+    <string name="feature_activity_dns_missing">The resolver reported that this name does not exist.</string>
+    <string name="feature_activity_dns_error">The resolver returned an error.</string>
 </resources>

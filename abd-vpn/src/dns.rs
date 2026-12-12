@@ -12,9 +12,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! Resolve only queries addressed to the VPN's virtual DNS endpoints.
+//! The virtual resolver and plain DNS to an app's own server.
 
+pub(crate) mod direct;
+mod stream;
 mod upstream;
+pub(crate) use stream::stream;
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -254,10 +257,20 @@ impl Resolver {
                 .unwrap()
                 .contains_key(&origin.uid())
         });
+        let transport = if udp_payload.is_some() {
+            dns::DnsTransport::Udp
+        } else {
+            dns::DnsTransport::Tcp
+        };
+        let lookup = filtered
+            .map(|origin| dns::Lookup::start(Some(&self.ctx), origin.uid(), request, transport));
         if let Some(origin) = filtered
             && let Some(answer) =
                 dns::blocked_answer(&self.ctx, origin.uid(), &question, BLOCKED_TTL)
         {
+            if let Some(lookup) = lookup {
+                lookup.finish(dns::DnsOutcome::Blocked, &answer);
+            }
             return Some(answer);
         }
         let headers = if app.is_ipv4() {
@@ -277,17 +290,24 @@ impl Resolver {
             && let Some(blocked) =
                 dns::filter_reply(&self.ctx, origin.uid(), &question, &answer, BLOCKED_TTL)
         {
+            if let Some(lookup) = lookup {
+                lookup.finish(dns::DnsOutcome::AliasBlocked, &blocked);
+            }
             return Some(blocked);
         }
         // A resolver (especially DoH) can return a larger message than the TUN
         // or the client's advertised EDNS UDP payload size. Signal truncation so
         // the client can retry over TCP.
         let udp_limit = udp_payload.map(|max| max.min(dns::edns_udp_size(request)));
-        Some(if udp_limit.is_some_and(|max| answer.len() > max) {
+        let answer = if udp_limit.is_some_and(|max| answer.len() > max) {
             question.local_answer(BLOCKED_TTL, true)
         } else {
             answer
-        })
+        };
+        if let Some(lookup) = lookup {
+            lookup.finish(dns::DnsOutcome::Reply, &answer);
+        }
+        Some(answer)
     }
 
     pub(crate) async fn udp(
@@ -355,7 +375,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
     #[derive(Default)]
-    struct Device(AtomicUsize);
+    pub(super) struct Device(AtomicUsize);
 
     impl Platform for Device {
         fn owner(&self, _: i32, _: SocketAddr, _: SocketAddr) -> Option<u32> {

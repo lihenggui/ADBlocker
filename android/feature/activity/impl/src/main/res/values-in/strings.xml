@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Batas 64 tercapai. Cabut satu pengecualian dahulu.</string>
     <string name="feature_activity_temp_unavailable">Pengecualian aktif tidak dapat dikonfirmasi. Periksa pemfilteran.</string>
     <string name="feature_activity_temp_short_minutes">%1$d mnt</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">Balasan DNS</string>
+    <string name="feature_activity_dns_blocked">DNS diblokir</string>
+    <string name="feature_activity_dns_failed">DNS gagal</string>
+    <string name="feature_activity_dns_truncated">Balasan DNS sebagian</string>
+    <string name="feature_activity_dns_time">%1$d md</string>
+    <string name="feature_activity_dns_local">Aturan memblokir nama ini. ADBlocker menjawab secara lokal.</string>
+    <string name="feature_activity_dns_alias">Aturan memblokir alias CNAME dalam balasan. Mengizinkan nama asli tidak membuka blokir alias.</string>
+    <string name="feature_activity_dns_failure">Kueri berakhir tanpa balasan yang bisa digunakan.</string>
+    <string name="feature_activity_dns_retry">Balasan terpotong. Aplikasi mungkin mencoba lagi melalui TCP.</string>
+    <string name="feature_activity_dns_answer">Resolver tidak melaporkan kesalahan. Ini tidak memastikan koneksi ke situs.</string>
+    <string name="feature_activity_dns_missing">Resolver melaporkan bahwa nama ini tidak ada.</string>
+    <string name="feature_activity_dns_error">Resolver mengembalikan kesalahan.</string>
 </resources>

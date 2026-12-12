@@ -120,6 +120,8 @@ pub struct Event {
     pub reason: Option<Reason>,
     pub stage: Stage,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub dns: Option<DnsEvent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub method: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub generation: Option<String>,
@@ -136,6 +138,7 @@ pub struct Event {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
+    Dns,
     Connection,
     Request,
     Response,
@@ -157,6 +160,33 @@ pub enum Seen {
     Allowed,
     HostBlocked,
     Passed,
+    DnsFailed,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DnsTransport {
+    Udp,
+    Tcp,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum DnsOutcome {
+    Blocked,
+    AliasBlocked,
+    Reply,
+    Truncated,
+    Failed,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DnsEvent {
+    pub transport: DnsTransport,
+    pub query_type: u16,
+    pub outcome: DnsOutcome,
+    pub elapsed_ms: u64,
+    pub rcode: Option<u8>,
 }
 
 /// Events left out because the watcher fell behind.

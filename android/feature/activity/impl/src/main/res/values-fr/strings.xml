@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Limite de 64 atteinte. Révoquez une exception.</string>
     <string name="feature_activity_temp_unavailable">Impossible de confirmer les exceptions. Vérifiez que le filtrage fonctionne.</string>
     <string name="feature_activity_temp_short_minutes">%1$d min</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">Réponse DNS</string>
+    <string name="feature_activity_dns_blocked">DNS bloqué</string>
+    <string name="feature_activity_dns_failed">Échec DNS</string>
+    <string name="feature_activity_dns_truncated">Réponse DNS partielle</string>
+    <string name="feature_activity_dns_time">%1$d ms</string>
+    <string name="feature_activity_dns_local">Une règle a bloqué ce nom. ADBlocker a répondu localement.</string>
+    <string name="feature_activity_dns_alias">Une règle a bloqué un alias CNAME dans la réponse. Autoriser le nom initial ne débloque pas cet alias.</string>
+    <string name="feature_activity_dns_failure">La requête s’est terminée sans réponse exploitable.</string>
+    <string name="feature_activity_dns_retry">La réponse a été tronquée. L’application peut réessayer via TCP.</string>
+    <string name="feature_activity_dns_answer">Le résolveur n’a signalé aucune erreur. Cela ne confirme pas la connexion au site.</string>
+    <string name="feature_activity_dns_missing">Selon le résolveur, ce nom n’existe pas.</string>
+    <string name="feature_activity_dns_error">Le résolveur a renvoyé une erreur.</string>
 </resources>

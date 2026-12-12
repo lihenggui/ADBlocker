@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import li.mercury.adblocker.core.engine.exclusiveAppUid
 import li.mercury.adblocker.core.model.AppIdentity
+import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.PassReason
@@ -251,6 +252,7 @@ internal suspend fun fetch(
     waitForVpn: Boolean,
     dnsHost: String? = null,
     httpsAddress: String? = null,
+    directDns: DnsTransport? = null,
 ): String? = withTimeout(15_000) {
     val reply = CompletableDeferred<String?>()
     val receiver = object : BroadcastReceiver() {
@@ -260,6 +262,7 @@ internal suspend fun fetch(
     }
     val intent = Intent().setComponent(ComponentName(probe, "li.mercury.adblocker.test.VpnProbe"))
     intent.putExtra("waitForVpn", waitForVpn)
+    directDns?.let { intent.putExtra("directTcp", it == DnsTransport.Tcp) }
     dnsHost?.let { intent.putExtra("dnsHost", it) }
     httpsAddress?.let { intent.putExtra("httpsAddress", it) }
     context.sendOrderedBroadcast(intent, null, receiver, null, 0, null, null)

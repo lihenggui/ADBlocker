@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">上限の 64 件に達しました。例外を取り消してください。</string>
     <string name="feature_activity_temp_unavailable">例外を確認できません。フィルタリングの動作を確認してください。</string>
     <string name="feature_activity_temp_short_minutes">%1$d 分</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS 応答</string>
+    <string name="feature_activity_dns_blocked">DNS をブロック</string>
+    <string name="feature_activity_dns_failed">DNS 失敗</string>
+    <string name="feature_activity_dns_truncated">不完全な DNS 応答</string>
+    <string name="feature_activity_dns_time">%1$d ミリ秒</string>
+    <string name="feature_activity_dns_local">ルールがこの名前をブロックし、ADBlocker がローカルで応答しました。</string>
+    <string name="feature_activity_dns_alias">ルールが応答内の CNAME エイリアスをブロックしました。元の名前を許可してもエイリアスはブロックされます。</string>
+    <string name="feature_activity_dns_failure">有効な応答が得られずに問い合わせが終了しました。</string>
+    <string name="feature_activity_dns_retry">応答が切り詰められました。アプリが TCP で再試行する場合があります。</string>
+    <string name="feature_activity_dns_answer">リゾルバはエラーを報告していません。サイトへの接続は確認できません。</string>
+    <string name="feature_activity_dns_missing">リゾルバによると、この名前は存在しません。</string>
+    <string name="feature_activity_dns_error">リゾルバがエラーを返しました。</string>
 </resources>

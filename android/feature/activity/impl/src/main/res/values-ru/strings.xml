@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Достигнут предел в 64 записи. Отзовите исключение.</string>
     <string name="feature_activity_temp_unavailable">Не удалось проверить исключения. Проверьте работу фильтрации.</string>
     <string name="feature_activity_temp_short_minutes">%1$d мин</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">Ответ DNS</string>
+    <string name="feature_activity_dns_blocked">DNS заблокирован</string>
+    <string name="feature_activity_dns_failed">Сбой DNS</string>
+    <string name="feature_activity_dns_truncated">Неполный ответ DNS</string>
+    <string name="feature_activity_dns_time">%1$d мс</string>
+    <string name="feature_activity_dns_local">Правило заблокировало это имя. Ответ сформирован локально в ADBlocker.</string>
+    <string name="feature_activity_dns_alias">Правило заблокировало псевдоним CNAME в ответе. Если разрешить исходное имя, псевдоним останется заблокированным.</string>
+    <string name="feature_activity_dns_failure">Запрос завершился без пригодного ответа.</string>
+    <string name="feature_activity_dns_retry">Ответ усечён. Приложение может повторить запрос по TCP.</string>
+    <string name="feature_activity_dns_answer">Сервер DNS не сообщил об ошибках. Это не подтверждает подключение к сайту.</string>
+    <string name="feature_activity_dns_missing">По данным сервера DNS, такого имени нет.</string>
+    <string name="feature_activity_dns_error">Сервер DNS вернул ошибку.</string>
 </resources>

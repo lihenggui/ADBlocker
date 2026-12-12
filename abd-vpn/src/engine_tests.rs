@@ -25,6 +25,9 @@ use super::*;
 use crate::fake::{App, tunnel, tunnel_reaching};
 use crate::platform::CALLBACK_TIME;
 
+#[path = "engine_tests/direct_dns.rs"]
+mod direct_dns;
+
 #[path = "engine_tests/server_first.rs"]
 mod server_first;
 

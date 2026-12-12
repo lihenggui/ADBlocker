@@ -36,7 +36,7 @@ otherwise. You can switch between them in **Settings**.
 | Requirements | Android 12+, GKI kernel 5.10+, root | Android 10+, no root |
 | Other VPNs and proxies | Android VPN slot stays free; per-app VPN and firewall rules keep working | Uses Android's VPN slot; supports outbound SOCKS5 and HTTP CONNECT proxy chaining |
 | HTTPS URL filtering | Mounts a private local CA only inside filtered personal app processes (excluded and system apps never see it); work apps need the profile admin to install the CA | Works in apps that trust user certificates once you install the local CA; other apps still get domain filtering |
-| DNS filtering | Plain DNS from filtered apps, plus optional DoT/DoH upstream, CNAME uncloaking, and optional TCP 853 fallback | Virtual resolver for filtered apps, plus optional DoT/DoH upstream and CNAME uncloaking |
+| DNS filtering | Plain DNS from filtered apps, plus optional DoT/DoH upstream, CNAME uncloaking, and optional TCP 853 fallback | Virtual resolver with optional DoT/DoH upstream, plus app-directed plain DNS on port 53. Both support CNAME uncloaking. |
 | Certificate pinning | Falls back to domain filtering; the same APK includes an optional LSPosed/Vector hook | Falls back to domain filtering |
 | Data usage attribution | Counted per app | Counted under ADBlocker |
 
@@ -130,7 +130,10 @@ the new `.apk.zip` directly in your root manager.
 - **Activity**: Start a live recording, or enable the rolling in-memory
   activity buffer (off by default, cleared immediately when turned off or
   cleared, and never written to disk) to inspect recent requests without
-  leaving a recording running. Open a request to see when it was decided and
+  leaving a recording running. Choose **DNS** to see the queried name, record
+  type, transport, time taken and result. A DNS reply can report an error
+  and does not prove a subsequent connection succeeded.
+  Open a request to see when it was decided and
   what the engine did. **Test current rules** checks the recorded details
   locally without sending the request again. It shows the current match and
   its source when available. Rules may have changed since recording. You can
@@ -201,7 +204,13 @@ and a button opens **Activity**.
   can choose `0.0.0.0`, `NXDOMAIN`, or `REFUSED` as the block response. Blocked
   answers have a 0-second TTL so Android's shared resolver cache never serves a
   blocked answer to an unselected app.
-- **Encrypted upstream DNS (DoT and DoH)**: Allowed queries forward to the
+- **Apps with their own DNS server** in VPN mode can send plain queries
+  over UDP or TCP port 53. For queries attributed to a filtered app, the VPN
+  checks domain rules and sends allowed queries to the server the app chose.
+  This also works when the virtual resolver is unavailable. The encrypted
+  upstream setting does not redirect these queries.
+- **Encrypted upstream DNS (DoT and DoH)**: In root mode and at the VPN's
+  virtual resolver, allowed queries forward to the
   network's resolver by default. In **Settings › DNS**, you can switch to
   DNS-over-TLS (DoT) or DNS-over-HTTPS (DoH) using built-in presets or a custom
   server with bootstrap IPs, verified against Android's system roots.
@@ -342,9 +351,9 @@ traffic encrypted.
 - Android counts filtered apps' traffic under ADBlocker's data usage.
 - Most third-party apps trust only system certificates and therefore receive
   domain filtering rather than URL filtering.
-- Filters DNS queries sent through the system resolver (including non-HTTP
-  traffic). Strict Private DNS and app-level encrypted DNS (such as DoH) bypass
-  it.
+- Filters plain DNS through the virtual resolver and recognized app queries
+  to other servers on UDP or TCP port 53. Strict Private DNS and an app's
+  encrypted DNS (such as DoH) bypass this filter.
 - Refuses recognized QUIC Initial packets on any UDP port for active filtered
   apps unless exempted by a `$network` address rule.
 - `$network` address rules cover both TCP and UDP destinations (including when

@@ -30,6 +30,9 @@ import li.mercury.adblocker.core.data.repository.ActivityRepository
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.model.AppEntry
+import li.mercury.adblocker.core.model.DnsObservation
+import li.mercury.adblocker.core.model.DnsOutcome
+import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
@@ -50,6 +53,47 @@ import kotlin.test.assertTrue
 class RequestViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
+
+    @Test
+    fun givenDnsLookups_whenFilteringAndActing_thenOnlyTheActualBlockedNameCanBeAllowed() {
+        val dns = DnsObservation(DnsTransport.Udp, 1, DnsOutcome.Blocked, 0, 0)
+        val request = RequestEvent(1, Instant.EPOCH, "com.example.news", Verdict.HostBlocked, "ads.example", null, null, null, null, dns = dns)
+        assertTrue(VerdictFilter.Dns.includes(request))
+        assertTrue(VerdictFilter.Blocked.includes(request))
+        assertFalse(VerdictFilter.Dns.includes(request.copy(dns = null)))
+        val state = RequestUiState(request = request)
+        assertTrue(state.canCheck)
+        assertEquals("ads.example", state.allowHost)
+        assertEquals(null, state.excludeHttpsHost)
+        assertEquals(false, TemporaryDraft.from(request, null)?.https)
+        val alias = request.copy(dns = dns.copy(outcome = DnsOutcome.AliasBlocked))
+        val blocked = RequestUiState(request = alias)
+        assertFalse(blocked.canCheck)
+        assertFalse(blocked.canCreateRule)
+        assertEquals(null, blocked.allowHost)
+        assertEquals(null, TemporaryDraft.from(alias, null))
+        assertEquals(null, GuidedRule.from(alias))
+        val reply = request.copy(verdict = Verdict.DnsReply, dns = dns.copy(outcome = DnsOutcome.Reply, rcode = 3))
+        assertTrue(VerdictFilter.Dns.includes(reply))
+        assertFalse(VerdictFilter.Allowed.includes(reply))
+        assertFalse(RequestUiState(request = reply).canCreateRule)
+        assertEquals("TYPE65400", queryName(65400))
+    }
+
+    @Test
+    fun givenADnsReplyWithUnexpectedUrlMetadata_whenOpeningIt_thenNoWebRuleCanBeTestedOrRemoved() {
+        val exception = RuleCheckResult(false, null, null, "@@||ads.example^", RuleSource.UserRules, hasExceptionField = true)
+        for (verdict in listOf(Verdict.DnsReply, Verdict.DnsFailed)) {
+            val request = recorded(verdict).copy(url = "https://ads.example/ad")
+            val state = RequestUiState(request = request, rule = exception)
+            assertFalse(state.canCheck)
+            assertNull(state.ruleToRemove)
+            assertNull(state.excludeHttpsHost)
+            assertNull(state.trustSite)
+            assertNull(GuidedRule.from(request)?.target)
+            assertNull(TemporaryDraft.from(request, null)?.path)
+        }
+    }
 
     @Test
     fun givenAHostWasBlocked_whenTheClosingSheetIsCollectedAgain_thenTheConfirmationIsStillPending() = runTest {
@@ -635,7 +679,12 @@ class RequestViewModelTest {
 
     private fun recorded(verdict: Verdict) = allowed("com.example.news").copy(
         verdict = verdict,
-        url = if (verdict == Verdict.HostBlocked || verdict == Verdict.Passed) null else "https://ads.example/ad",
+        url = if (verdict == Verdict.Allowed || verdict == Verdict.Blocked) "https://ads.example/ad" else null,
+        dns = when (verdict) {
+            Verdict.DnsReply -> DnsObservation(DnsTransport.Tcp, 1, DnsOutcome.Reply, 8, 0)
+            Verdict.DnsFailed -> DnsObservation(DnsTransport.Udp, 1, DnsOutcome.Failed, 1000, null)
+            else -> null
+        },
     )
 
     private class EditingRules(

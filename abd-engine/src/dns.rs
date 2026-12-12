@@ -17,6 +17,9 @@
 //! sites, and answered here when the rules block it. Everything else about
 //! a query, and every answer, belongs to the app and its resolver.
 
+mod observation;
+pub use crate::protocol_types::{DnsOutcome, DnsTransport};
+pub use observation::Lookup;
 use std::io;
 
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};

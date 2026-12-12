@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Limite de 64 atingido. Revogue uma exceção.</string>
     <string name="feature_activity_temp_unavailable">Não foi possível confirmar as exceções. Verifique a filtragem.</string>
     <string name="feature_activity_temp_short_minutes">%1$d min</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">Resposta DNS</string>
+    <string name="feature_activity_dns_blocked">DNS bloqueado</string>
+    <string name="feature_activity_dns_failed">Falha no DNS</string>
+    <string name="feature_activity_dns_truncated">Resposta DNS parcial</string>
+    <string name="feature_activity_dns_time">%1$d ms</string>
+    <string name="feature_activity_dns_local">Uma regra bloqueou este nome. O ADBlocker respondeu localmente.</string>
+    <string name="feature_activity_dns_alias">Uma regra bloqueou um alias CNAME na resposta. Permitir o nome original não desbloqueia o alias.</string>
+    <string name="feature_activity_dns_failure">A consulta terminou sem resposta válida.</string>
+    <string name="feature_activity_dns_retry">A resposta foi truncada. O app pode tentar de novo via TCP.</string>
+    <string name="feature_activity_dns_answer">O servidor DNS não informou erros. Isso não confirma a conexão com o site.</string>
+    <string name="feature_activity_dns_missing">O servidor DNS informou que esse nome não existe.</string>
+    <string name="feature_activity_dns_error">O servidor DNS retornou um erro.</string>
 </resources>
