@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">保存规则</string>
     <string name="feature_activity_test_draft">测试草稿</string>
     <string name="feature_activity_rule_saved">规则已保存</string>
+    <string name="feature_activity_temp_new">临时例外</string>
+    <string name="feature_activity_temp_list">管理临时例外</string>
+    <string name="feature_activity_temp_path">放行此路径</string>
+    <string name="feature_activity_temp_host">放行此主机</string>
+    <string name="feature_activity_temp_skip">暂停 HTTPS 解密</string>
+    <string name="feature_activity_temp_path_help">包含此路径的所有查询参数。仅在能读取网址时生效。</string>
+    <string name="feature_activity_temp_host_help">放行此主机的所有路径，不含子域名。</string>
+    <string name="feature_activity_temp_skip_help">保留域名过滤，新连接将不再解密。</string>
+    <string name="feature_activity_temp_lifetime">到期或停止过滤后自动失效。已有连接可能需要重新建立。</string>
+    <string name="feature_activity_temp_shared">此设置影响共享该 UID 的所有应用。</string>
+    <string name="feature_activity_temp_apply">添加临时例外</string>
+    <string name="feature_activity_temp_revoke">撤销</string>
+    <string name="feature_activity_temp_left">剩余 %1$s</string>
+    <string name="feature_activity_temp_empty">暂无临时例外。可从录制的请求详情中添加。</string>
+    <string name="feature_activity_temp_applied">已通过临时例外放行</string>
+    <string name="feature_activity_temp_conflict">请先撤销冲突的 HTTPS 或路径例外。</string>
+    <string name="feature_activity_temp_inactive">此应用当前未参与过滤。</string>
+    <string name="feature_activity_temp_full">已达到 64 条上限，请先撤销一条例外。</string>
+    <string name="feature_activity_temp_unavailable">无法确认生效中的例外，请检查过滤是否正在运行。</string>
+    <string name="feature_activity_temp_short_minutes">%1$d 分钟</string>
 </resources>

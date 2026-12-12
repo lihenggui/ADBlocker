@@ -2,4 +2,6 @@
 {"time":1763538401500,"app":"com.example.news","verdict":"allowed","host":"img.news.example","url":"https://img.news.example/cover.webp","page":"https://news.example/","kind":"image","reason":null,"stage":"response","method":"GET","generation":"000000000000002a","rewritten":true}
 {"time":1763538402010,"app":"com.example.shop","verdict":"host_blocked","host":"track.adsdk.example","url":null,"page":null,"kind":null,"reason":null,"stage":"connection"}
 {"time":1763538402777,"app":"com.example.video","verdict":"passed","host":"api.video.example","url":null,"page":null,"kind":null,"reason":"pinned","stage":"connection"}
+{"time":1763538402777,"app":"com.example.news","verdict":"passed","host":"img.news.example","url":null,"page":null,"kind":null,"reason":"temporary","stage":"connection"}
+{"time":1763538402777,"app":"com.example.news","verdict":"allowed","host":"img.news.example","url":"https://img.news.example/cover.webp","page":"https://news.example/","kind":"image","reason":null,"stage":"request","method":"GET","generation":"000000000000002a","action":"temporary"}
 {"dropped":12}

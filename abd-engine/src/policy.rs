@@ -83,6 +83,7 @@ const MAX_SILENT_PER_PACKAGE: usize = 256;
 const MAX_SILENT: usize = 1024;
 
 pub struct Policy {
+    pub temporary: crate::temporary::Temporary,
     /// The apps that have made a request showing a page, since the start.
     /// Kept in memory only: an app is known again by its next page.
     apps_with_pages: Mutex<HashSet<String>>,
@@ -206,6 +207,7 @@ impl Policy {
             by_package.entry(package).or_default().insert(host, when);
         }
         Self {
+            temporary: crate::temporary::Temporary::default(),
             apps_with_pages: Mutex::default(),
             pinned: Mutex::new(by_package),
             app_trust: None,
@@ -258,6 +260,16 @@ impl Policy {
             // checking names would accept.
             return Verdict::Passthrough(Reason::NoName);
         };
+        let temporary = self.temporary.effect(package, host, None);
+        if !domain_only
+            && temporary.https_path
+            && !temporary.host
+            && !allow.covers(host)
+            && self.kept_encrypted(package, host, exclusions).is_none()
+        {
+            // Defer the host block only while an exact path can be judged.
+            return Verdict::Mitm;
+        }
         self.decide_named(package, host, filters, exclusions, allow, domain_only)
     }
 
@@ -281,6 +293,30 @@ impl Policy {
         if allow.covers(host) {
             return Verdict::Passthrough(Reason::Trusted);
         }
+        let temporary = self.temporary.effect(package, host, None);
+        if temporary.host {
+            return Verdict::Passthrough(Reason::Temporary);
+        }
+        if temporary.skip_https {
+            return if filters.blocks_domain(host) {
+                Verdict::Block
+            } else {
+                Verdict::Passthrough(Reason::Excluded)
+            };
+        }
+        self.untrusted_name(package, host, filters, exclusions, domain_only)
+    }
+
+    // A CNAME target is not the requested name. Its own temporary grants
+    // must not unblock an unrelated request that resolves through it.
+    pub(crate) fn untrusted_name(
+        &self,
+        package: &str,
+        host: &str,
+        filters: AppFilters<'_>,
+        exclusions: &Exclusions,
+        domain_only: bool,
+    ) -> Verdict {
         if domain_only {
             return if filters.blocks_domain(host) {
                 Verdict::Block
@@ -299,6 +335,21 @@ impl Policy {
             Some(reason) => Verdict::Passthrough(reason),
             None => Verdict::Mitm,
         }
+    }
+
+    pub(crate) fn can_defer_lookup(
+        &self,
+        package: &str,
+        host: &str,
+        exclusions: &Exclusions,
+        inspect_https: bool,
+    ) -> bool {
+        let effect = self.temporary.effect(package, host, None);
+        effect.http_path
+            || (inspect_https
+                && effect.https_path
+                && !effect.skip_https
+                && self.kept_encrypted(package, host, exclusions).is_none())
     }
 
     /// Why a connection of `package` to `host` is not to be decrypted with

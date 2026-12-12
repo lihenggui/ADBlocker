@@ -117,7 +117,9 @@ pub(super) async fn serve<'a>(
         host,
         metadata: RequestMetadata::new(&req, &method, told.as_ref().map(|(v, p)| (v, p))),
     });
+    let fallback = if matched.is_some() { "" } else { url };
     let (judged, rewrite) = match &mut matched {
+        Some(request) if request.temporarily_allowed(kind) => (None, RewritePlan::default()),
         Some(request) => match prepare_request(request, &filters, &mut req, kind) {
             RequestPlan::Respond(response) => return Ok(response),
             RequestPlan::Forward(decision, rewrite) => (Some((&*request, decision)), rewrite),
@@ -126,7 +128,7 @@ pub(super) async fn serve<'a>(
     };
     let url = judged
         .as_ref()
-        .map_or(url, |(request, _)| request.url.as_ref());
+        .map_or(fallback, |(request, _)| request.url.as_ref());
     send(
         shared,
         &filters,

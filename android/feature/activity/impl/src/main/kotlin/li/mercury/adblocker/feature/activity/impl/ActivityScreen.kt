@@ -111,6 +111,7 @@ fun ActivityScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+    val temporary = temporaryController()
     val context = LocalContext.current
     val startRecording = { viewModel.startRecording { ActivityRecordingService.start(context) } }
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -139,6 +140,7 @@ fun ActivityScreen(
         onStopRecording = { ActivityRecordingService.stop(context) },
         onOpenRequest = onOpenRequest,
         onOpenSettings = onOpenSettings,
+        onTemporary = { temporary.act(TemporaryAction.Manage) },
         onSetActivityBuffer = viewModel::setActivityBuffer,
         onClearActivityBuffer = viewModel::clearActivityBuffer,
         modifier = modifier,
@@ -156,6 +158,7 @@ internal fun ActivityScreen(
     onStopRecording: () -> Unit,
     onOpenRequest: (RequestEvent) -> Unit,
     onOpenSettings: () -> Unit,
+    onTemporary: () -> Unit = {},
     onSetActivityBuffer: (Boolean) -> Unit = {},
     onClearActivityBuffer: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -168,6 +171,9 @@ internal fun ActivityScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.feature_activity_title)) },
                 actions = {
+                    IconButton(onClick = onTemporary) {
+                        Icon(AdbIcons.Schedule, contentDescription = stringResource(R.string.feature_activity_temp_list))
+                    }
                     BufferMenu(state.activityBuffer, onSetActivityBuffer, onClearActivityBuffer)
                     IconButton(onClick = onOpenSettings) { Icon(AdbIcons.Settings, contentDescription = stringResource(R.string.feature_activity_settings)) }
                 },

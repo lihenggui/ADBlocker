@@ -35,6 +35,7 @@ enum class Verdict {
 
 /** Why a connection was handed on unread. */
 enum class PassReason {
+    Temporary,
     Pinned,
     DomainOnly,
     ExclusionsPending,
@@ -51,7 +52,7 @@ enum class PassReason {
 
 enum class DecisionStage { Connection, Request, Response }
 
-enum class LocalAction { Redirect, Substitute }
+enum class LocalAction { Redirect, Substitute, Temporary }
 
 /** One event of `abd watch --json`. */
 data class RequestEvent(

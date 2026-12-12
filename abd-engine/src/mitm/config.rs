@@ -164,12 +164,17 @@ impl Ctx {
             }
         }
         let active_count = active.len();
-        *selection.apps.write().unwrap() = Arc::new(
+        let mut published = selection.apps.write().unwrap();
+        *published = Arc::new(
             active
                 .into_iter()
                 .map(|(uid, name)| (uid, Arc::from(name)))
                 .collect(),
         );
+        self.services
+            .policy
+            .temporary
+            .retain(|key| published.values().any(|name| name.as_ref() == key));
         active_count
     }
 }

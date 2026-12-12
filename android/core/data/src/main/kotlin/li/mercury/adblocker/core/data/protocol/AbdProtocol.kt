@@ -58,6 +58,11 @@ import li.mercury.adblocker.core.model.RuleIssueKind
 import li.mercury.adblocker.core.model.RuleIssueReason
 import li.mercury.adblocker.core.model.RuleSource
 import li.mercury.adblocker.core.model.RulesCheck
+import li.mercury.adblocker.core.model.TemporaryChange
+import li.mercury.adblocker.core.model.TemporaryEntry
+import li.mercury.adblocker.core.model.TemporaryIssue
+import li.mercury.adblocker.core.model.TemporaryMode
+import li.mercury.adblocker.core.model.TemporaryState
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.model.WatchEvent
@@ -502,6 +507,7 @@ fun parseWatchLine(line: String, id: Long): WatchEvent? = reading("watch") {
                 else -> null
             },
             action = when (dto.action) {
+                "temporary" -> LocalAction.Temporary
                 "redirect" -> LocalAction.Redirect
                 "substitute" -> LocalAction.Substitute
                 else -> null
@@ -519,6 +525,7 @@ private fun passReason(name: String): PassReason = when (name) {
     "hosts_only" -> PassReason.DomainOnly
     "exclusions_pending" -> PassReason.ExclusionsPending
     "excluded" -> PassReason.Excluded
+    "temporary" -> PassReason.Temporary
     "trusted" -> PassReason.Trusted
     "sensitive" -> PassReason.Sensitive
     "no_name" -> PassReason.NoName
@@ -647,4 +654,69 @@ fun parseProxyConfig(text: String): li.mercury.adblocker.core.model.ProxyConfig 
         bypass = dto.bypass,
         udpDirectFallback = dto.udpDirectFallback,
     )
+}
+
+@Serializable
+private class TemporaryCommandDto(
+    val action: String,
+    val app: String? = null,
+    val host: String? = null,
+    val mode: String? = null,
+    val address: String? = null,
+    val minutes: Int? = null,
+    val id: String? = null,
+)
+
+private val temporaryModes = mapOf(
+    "allow_host" to TemporaryMode.AllowHost,
+    "allow_path" to TemporaryMode.AllowPath,
+    "skip_https" to TemporaryMode.SkipHttps,
+)
+
+internal fun encodeTemporary(change: TemporaryChange): String = json.encodeToString(
+    when (change) {
+        TemporaryChange.List -> TemporaryCommandDto("list")
+
+        is TemporaryChange.Revoke -> TemporaryCommandDto("revoke", id = change.id)
+
+        is TemporaryChange.Grant -> TemporaryCommandDto(
+            "grant",
+            change.app.key,
+            change.host,
+            temporaryModes.entries.first { it.value == change.mode }.key,
+            change.address,
+            change.minutes,
+        )
+    },
+)
+
+@Serializable
+private class TemporaryStateDto(val entries: List<TemporaryEntryDto>, val issue: String?)
+
+@Serializable
+private class TemporaryEntryDto(
+    val id: String,
+    val app: String,
+    val host: String,
+    val mode: String,
+    val address: String?,
+    @SerialName("remaining_ms") val remainingMs: Long,
+)
+
+internal fun parseTemporary(text: String): TemporaryState = reading("temporary") {
+    val dto = json.decodeFromString<TemporaryStateDto>(text)
+    val issue = when (dto.issue) {
+        null -> null
+        "inactive" -> TemporaryIssue.Inactive
+        "full" -> TemporaryIssue.Full
+        "conflict" -> TemporaryIssue.Conflict
+        else -> throw IllegalArgumentException()
+    }
+    val entries = dto.entries.map {
+        val mode = requireNotNull(temporaryModes[it.mode])
+        require((mode == TemporaryMode.AllowPath) == (it.address != null))
+        require(it.remainingMs in 1..3_600_000L && it.id.matches(Regex("[0-9a-f]{32}")))
+        TemporaryEntry(it.id, AppIdentity.fromKey(it.app), it.host, mode, it.address, it.remainingMs)
+    }
+    TemporaryState(entries, issue)
 }

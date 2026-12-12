@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">ルールを保存</string>
     <string name="feature_activity_test_draft">下書きをテスト</string>
     <string name="feature_activity_rule_saved">ルールを保存しました</string>
+    <string name="feature_activity_temp_new">一時的な例外</string>
+    <string name="feature_activity_temp_list">一時的な例外の管理</string>
+    <string name="feature_activity_temp_path">このパスを許可</string>
+    <string name="feature_activity_temp_host">このホストを許可</string>
+    <string name="feature_activity_temp_skip">HTTPS 検査を一時停止</string>
+    <string name="feature_activity_temp_path_help">このパスの全クエリが対象です。URL を読み取れる場合に限ります。</string>
+    <string name="feature_activity_temp_host_help">サブドメインを除く、このホストの全パスを許可します。</string>
+    <string name="feature_activity_temp_skip_help">ドメインルールは有効です。新しい接続は復号しません。</string>
+    <string name="feature_activity_temp_lifetime">時間切れまたはフィルタリング停止で終了します。再接続が必要な場合があります。</string>
+    <string name="feature_activity_temp_shared">このグループのすべてのアプリに適用されます。</string>
+    <string name="feature_activity_temp_apply">例外を適用</string>
+    <string name="feature_activity_temp_revoke">取り消す</string>
+    <string name="feature_activity_temp_left">残り %1$s</string>
+    <string name="feature_activity_temp_empty">有効な例外はありません。記録したリクエストから追加できます。</string>
+    <string name="feature_activity_temp_applied">一時的な例外で許可</string>
+    <string name="feature_activity_temp_conflict">競合する HTTPS またはパスの例外を先に取り消してください。</string>
+    <string name="feature_activity_temp_inactive">このアプリは現在フィルタリング対象外です。</string>
+    <string name="feature_activity_temp_full">上限の 64 件に達しました。例外を取り消してください。</string>
+    <string name="feature_activity_temp_unavailable">例外を確認できません。フィルタリングの動作を確認してください。</string>
+    <string name="feature_activity_temp_short_minutes">%1$d 分</string>
 </resources>

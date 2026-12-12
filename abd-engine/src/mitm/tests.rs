@@ -53,6 +53,7 @@ mod removeheader;
 mod removeparam;
 mod server_first;
 mod stealth_userscript;
+mod temporary;
 mod urltransform;
 
 const HOST: &str = "site.test";

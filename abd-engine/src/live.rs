@@ -24,6 +24,9 @@
 //! that falls behind loses events and is told how many; a connection never
 //! waits for it.
 
+mod control;
+pub use control::{Control, temporary};
+
 use std::collections::VecDeque;
 use std::io::{self, BufRead as _, Read as _, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
@@ -55,7 +58,7 @@ const BATCH: usize = 64;
 /// it watches. Longer, it is let go.
 const WRITE_TIME: Duration = Duration::from_secs(30);
 const HELLO_TIME: Duration = Duration::from_secs(5);
-const MAX_HELLO: u64 = 512;
+const MAX_HELLO: u64 = crate::temporary::MAX_INPUT as u64 + 16;
 /// Connections to the socket served at a time, watchers included.
 const MAX_CONNECTIONS: usize = 8;
 /// The longest line `abd watch` passes on.
@@ -382,7 +385,7 @@ pub async fn feed(joined: &mut Joined, out: &mut (impl AsyncWrite + Unpin)) -> i
 /// Listens on `path` for `abd watch`. Only a process of the user the
 /// daemon runs as, root, can connect: the socket is that user's alone, in
 /// a directory that is too.
-pub fn listen(path: &Path, hub: Arc<Hub>) -> io::Result<()> {
+pub fn listen(path: &Path, hub: Arc<Hub>, control: Control) -> io::Result<()> {
     crate::files::remove_if_present(path)?;
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
@@ -400,9 +403,9 @@ pub fn listen(path: &Path, hub: Arc<Hub>) -> io::Result<()> {
                 serving.fetch_sub(1, Relaxed);
                 continue;
             }
-            let (hub, serving) = (hub.clone(), serving.clone());
+            let (hub, serving, control) = (hub.clone(), serving.clone(), control.clone());
             tokio::spawn(async move {
-                serve(hub, stream, owner).await;
+                serve(hub, stream, owner, control).await;
                 serving.fetch_sub(1, Relaxed);
             });
         }
@@ -412,7 +415,7 @@ pub fn listen(path: &Path, hub: Arc<Hub>) -> io::Result<()> {
 
 /// One connection to the socket. It says what it watches in a line, `all`
 /// or `app <package>`, and is answered `ok`, then the events, or `busy`.
-async fn serve(hub: Arc<Hub>, stream: UnixStream, owner: u32) {
+async fn serve(hub: Arc<Hub>, stream: UnixStream, owner: u32, control: Control) {
     if !stream.peer_cred().is_ok_and(|c| c.uid() == owner) {
         return;
     }
@@ -425,6 +428,16 @@ async fn serve(hub: Arc<Hub>, stream: UnixStream, owner: u32) {
     )
     .await;
     if !matches!(asked, Ok(Ok(n)) if n > 0) {
+        return;
+    }
+    if let Some(input) = hello.strip_prefix("temporary ") {
+        if let Some(reply) = input
+            .strip_suffix('\n')
+            .and_then(|line| control::answer(&control, line))
+        {
+            // A disconnected caller can read back the table on its next command.
+            let _ = tokio::time::timeout(HELLO_TIME, write.write_all(&reply)).await;
+        }
         return;
     }
     let trimmed = hello.trim_end();
@@ -656,7 +669,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("watch.sock");
         let hub = Hub::with(QUEUE, || 1);
-        listen(&path, hub.clone()).unwrap();
+        listen(&path, hub.clone(), Arc::new(|_| unreachable!())).unwrap();
         let mode = std::fs::metadata(&path).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
 
@@ -696,7 +709,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("watch.sock");
         let hub = Hub::with(QUEUE, || 7);
-        listen(&path, hub.clone()).unwrap();
+        listen(&path, hub.clone(), Arc::new(|_| unreachable!())).unwrap();
         let client = {
             let path = path.clone();
             tokio::task::spawn_blocking(move || {

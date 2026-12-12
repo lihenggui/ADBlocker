@@ -73,6 +73,7 @@ pub mod sources_local;
 pub mod state;
 pub mod stats;
 pub mod stealth;
+pub mod temporary;
 pub mod tls;
 pub mod update;
 pub mod userscript;

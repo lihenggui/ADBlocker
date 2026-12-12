@@ -144,6 +144,7 @@ pub enum Stage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LocalAction {
+    Temporary,
     Redirect,
     Substitute,
 }
@@ -179,6 +180,8 @@ pub enum Reason {
     Excluded,
     /// The user trusts the host.
     Trusted,
+    /// The user let this app reach this host for a limited time.
+    Temporary,
     /// The server's certificate says not to decrypt.
     Sensitive,
     /// No host name in the ClientHello.
@@ -187,4 +190,52 @@ pub enum Reason {
     Untrusted,
     /// The server could not be verified.
     Unverified,
+}
+
+#[derive(serde::Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TemporaryMode {
+    AllowHost,
+    AllowPath,
+    SkipHttps,
+}
+
+#[derive(serde::Deserialize, Serialize, Debug, Clone)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TemporaryCommand {
+    List,
+    Grant {
+        app: String,
+        host: String,
+        mode: TemporaryMode,
+        address: Option<String>,
+        minutes: u16,
+    },
+    Revoke {
+        id: String,
+    },
+}
+
+#[derive(serde::Deserialize, Serialize, Debug, Clone)]
+pub struct TemporaryEntry {
+    pub id: String,
+    pub app: String,
+    pub host: String,
+    pub mode: TemporaryMode,
+    pub address: Option<String>,
+    pub remaining_ms: u64,
+}
+
+#[derive(serde::Deserialize, Serialize, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TemporaryIssue {
+    Conflict,
+    Full,
+    Inactive,
+}
+
+#[derive(serde::Deserialize, Serialize, Debug, Default)]
+pub struct TemporaryState {
+    pub entries: Vec<TemporaryEntry>,
+    pub issue: Option<TemporaryIssue>,
 }

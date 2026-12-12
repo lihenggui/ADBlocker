@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">儲存規則</string>
     <string name="feature_activity_test_draft">測試草稿</string>
     <string name="feature_activity_rule_saved">已儲存規則</string>
+    <string name="feature_activity_temp_new">暫時例外</string>
+    <string name="feature_activity_temp_list">管理暫時例外</string>
+    <string name="feature_activity_temp_path">允許此路徑</string>
+    <string name="feature_activity_temp_host">允許此主機</string>
+    <string name="feature_activity_temp_skip">暫停 HTTPS 解密</string>
+    <string name="feature_activity_temp_path_help">包含此路徑的所有查詢參數。僅在能讀取網址時生效。</string>
+    <string name="feature_activity_temp_host_help">允許此主機的所有路徑，不含子網域。</string>
+    <string name="feature_activity_temp_skip_help">保留網域過濾，新連線將不再解密。</string>
+    <string name="feature_activity_temp_lifetime">到期或停止過濾後自動失效。現有連線可能需要重新建立。</string>
+    <string name="feature_activity_temp_shared">此設定影響共用該 UID 的所有應用程式。</string>
+    <string name="feature_activity_temp_apply">新增暫時例外</string>
+    <string name="feature_activity_temp_revoke">撤銷</string>
+    <string name="feature_activity_temp_left">剩餘 %1$s</string>
+    <string name="feature_activity_temp_empty">目前沒有暫時例外。可從已記錄的要求中新增。</string>
+    <string name="feature_activity_temp_applied">已透過暫時例外允許</string>
+    <string name="feature_activity_temp_conflict">請先撤銷衝突的 HTTPS 或路徑例外。</string>
+    <string name="feature_activity_temp_inactive">目前未過濾此應用程式。</string>
+    <string name="feature_activity_temp_full">已達 64 筆上限，請先撤銷一筆例外。</string>
+    <string name="feature_activity_temp_unavailable">無法確認生效中的例外，請檢查過濾是否正在執行。</string>
+    <string name="feature_activity_temp_short_minutes">%1$d 分鐘</string>
 </resources>

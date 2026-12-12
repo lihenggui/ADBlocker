@@ -132,9 +132,6 @@ fn context(
     if let Err(error) = pins::take_requests(&records.policy, &paths.forget()) {
         eprintln!("pins: pending removals could not be applied: {error}");
     }
-    if let Err(e) = live::listen(&paths.watch(), records.live.clone()) {
-        eprintln!("watch: not listening ({e}); `abd watch` has nothing to show");
-    }
     // The copies of the stores, for the apps' processes to be given.
     let authority = ca::Authority::open(&paths.ca())?;
     tokio::task::block_in_place(|| trust::prepare(paths))?;
@@ -177,6 +174,14 @@ fn context(
         mitm::InitialTrust::Available,
         mitm::Ipv6Health::new(events),
     ));
+    let controller = ctx.clone();
+    if let Err(e) = live::listen(
+        &paths.watch(),
+        ctx.services.live.clone(),
+        Arc::new(move |command| controller.temporary(command)),
+    ) {
+        eprintln!("watch and temporary commands unavailable ({e})");
+    }
     ctx.keep_written(paths);
 
     Ok((ctx, mounts))

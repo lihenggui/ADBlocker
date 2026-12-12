@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Kuralı kaydet</string>
     <string name="feature_activity_test_draft">Taslağı dene</string>
     <string name="feature_activity_rule_saved">Kural kaydedildi</string>
+    <string name="feature_activity_temp_new">Geçici istisna</string>
+    <string name="feature_activity_temp_list">Geçici istisnalar</string>
+    <string name="feature_activity_temp_path">Bu yola izin ver</string>
+    <string name="feature_activity_temp_host">Bu ana makineye izin ver</string>
+    <string name="feature_activity_temp_skip">HTTPS denetimini duraklat</string>
+    <string name="feature_activity_temp_path_help">URL okunabiliyorsa bu yoldaki tüm sorguları kapsar.</string>
+    <string name="feature_activity_temp_host_help">Alt alanlar hariç bu ana makinenin tüm yollarına izin verir.</string>
+    <string name="feature_activity_temp_skip_help">Alan kuralları uygulanır. Yeni bağlantılar şifreli kalır.</string>
+    <string name="feature_activity_temp_lifetime">Süre dolunca veya filtreleme durunca sona erer. Yeniden bağlanmanız gerekebilir.</string>
+    <string name="feature_activity_temp_shared">Bu gruptaki tüm uygulamaları etkiler.</string>
+    <string name="feature_activity_temp_apply">İstisnayı uygula</string>
+    <string name="feature_activity_temp_revoke">İptal et</string>
+    <string name="feature_activity_temp_left">%1$s kaldı</string>
+    <string name="feature_activity_temp_empty">Etkin istisna yok. Eklemek için kaydedilmiş bir isteği açın.</string>
+    <string name="feature_activity_temp_applied">Geçici istisnayla izin verildi</string>
+    <string name="feature_activity_temp_conflict">Önce çakışan HTTPS veya yol istisnasını iptal edin.</string>
+    <string name="feature_activity_temp_inactive">Bu uygulama artık filtrelenmiyor.</string>
+    <string name="feature_activity_temp_full">64 istisna sınırına ulaşıldı. Önce birini iptal edin.</string>
+    <string name="feature_activity_temp_unavailable">Etkin istisnalar doğrulanamadı. Filtrelemeyi kontrol edin.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d dk.</string>
 </resources>

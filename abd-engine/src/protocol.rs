@@ -28,7 +28,8 @@ use crate::paths::Paths;
 use crate::pause::Pauses;
 pub use crate::protocol_types::{
     Check, Dropped, Event, Issue, IssueKind, ListState, RuleEdit, RulePreview, RuleTrial,
-    RulesCheck, Seen, Update,
+    RulesCheck, Seen, TemporaryCommand, TemporaryEntry, TemporaryIssue, TemporaryMode,
+    TemporaryState, Update,
 };
 use crate::settings::Settings;
 use crate::{apps, policy, sources, state, stats};
@@ -1237,7 +1238,7 @@ mod tests {
             1_763_538_402_777,
         ];
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let hub = crate::live::Hub::with(4, || TIMES[NEXT.fetch_add(1, Relaxed).min(3)]);
+        let hub = crate::live::Hub::with(6, || TIMES[NEXT.fetch_add(1, Relaxed).min(3)]);
         let mut watcher = hub.join(None).unwrap();
         let (news, page) = ("com.example.news", Some("https://news.example/"));
         let url = "https://ads.adnet.example/v2/serve?slot=feed_3";
@@ -1273,6 +1274,23 @@ mod tests {
         );
         hub.host_blocked("com.example.shop", "track.adsdk.example");
         hub.passed("com.example.video", "api.video.example", Reason::Pinned);
+        hub.passed(news, "img.news.example", Reason::Temporary);
+        hub.request(
+            news,
+            "img.news.example",
+            crate::live::Observation {
+                blocked: false,
+                url,
+                page,
+                kind: "image",
+                method: "GET",
+                stage: crate::protocol_types::Stage::Request,
+                action: Some(crate::protocol_types::LocalAction::Temporary),
+                generation: Some(42),
+                matched_rule: None,
+                rewritten: false,
+            },
+        );
         // Nobody reads meanwhile: these are left out.
         for _ in 0..12 {
             hub.passed("com.example.video", "api.video.example", Reason::Pinned);

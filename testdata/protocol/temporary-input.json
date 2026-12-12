@@ -1,0 +1,1 @@
+{"action":"grant","app":"37:com.app","host":"site.test","mode":"allow_path","address":"https://site.test/feed","minutes":5}

@@ -17,8 +17,13 @@
 package li.mercury.adblocker.feature.activity.impl
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.assertHasClickAction
@@ -28,12 +33,14 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleSource
+import li.mercury.adblocker.core.model.TemporaryEntry
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.screenshottesting.DefaultTestDevices
 import li.mercury.adblocker.core.screenshottesting.DemoApp
@@ -150,6 +157,33 @@ class ActivityScreenScreenshotTests {
         for (text in listOf(R.string.feature_activity_rules_changed, R.string.feature_activity_verdict_blocked, R.string.feature_activity_verdict_allowed)) {
             composeTestRule.onNodeWithText(activity.getString(text), substring = true).assertExists()
         }
+    }
+
+    @Test
+    fun givenATemporaryDraft_whenDisplayed_thenItsProfileAndExactTargetAreVisible() {
+        val event = allowedEvent.copy(profileSerial = 37, url = "https://" + allowedEvent.host + "/feed?token=hidden")
+        val draft = checkNotNull(TemporaryDraft.from(event, DemoApp.News.installedApp.label))
+        composeTestRule.captureMultiDevice("TemporaryDraft") {
+            Box(Modifier.padding(18.dp), contentAlignment = Alignment.Center) {
+                TemporaryContent(TemporaryPanel(draft = draft), {}, Modifier.widthIn(max = 420.dp))
+            }
+        }
+        composeTestRule.onNodeWithText("37:", substring = true).assertExists()
+        composeTestRule.onNodeWithText("token=", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_activity_temp_apply)).assertIsEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenTemporaryGrants_whenTextIsLarge_thenRevocationIsReachable() {
+        val draft = checkNotNull(TemporaryDraft.from(allowedEvent.copy(url = "https://" + allowedEvent.host + "/feed"), null))
+        val entry = TemporaryEntry("id", draft.app, draft.host, draft.mode, draft.path, 245_000)
+        capturePhone("TemporaryList_zh", darkMode = true) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(1.4f)) {
+                Box(Modifier.padding(16.dp)) { TemporaryContent(TemporaryPanel(entries = listOf(entry)), {}) }
+            }
+        }
+        composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_activity_temp_revoke)).assertHasClickAction()
     }
 
     private fun editorDraft(): GuidedRule {
