@@ -112,6 +112,7 @@ root 模式不修改 `/system` 分区，不包含 `post-fs-data` 脚本或 SELin
 
 - **标准列表与地区推荐**：支持 EasyList、uBlock Origin 与 AdGuard 规则格式。首次引导会自动推荐通用列表以及与系统语言、地区或单一国家时区对应的地区列表（当系统语言为中文，或地区为中国大陆、香港、澳门、台湾时，默认勾选 EasyList China、AdGuard Chinese、AWAvenue Ads Rule 与 anti-AD）。
 - **后台更新**：订阅列表按设定周期更新，内置目录选用对应平台构建版本（AdGuard Base、AdGuard Chinese、AdGuard Mobile Ads 使用 Android 版，AdGuard Base 已包含 EasyList；AdGuard Tracking Protection 使用 uBlock Origin 版）。更新时仅处理同一 HTTPS 源和目录内生效的 `!#include` 指令，若任意必需文件下载失败，原有完整副本保持生效。
+- **列表状态**显示过滤引擎是否已加载本机保存的版本。更新失败时，点开列表即可查看原因并单独重试。每份远程列表展开引用文件后最多 24 MiB，所有已启用的列表和自定义规则合计最多 64 MiB。
 - **本地列表导入**：支持从设备存储导入 `.txt` 过滤列表文件（`local://`），与远程订阅一同管理。
 - **配置备份**：可将过滤设置、应用选择、按应用覆写、订阅列表、自定义规则、信任站点、HTTPS 排除项、DNS 配置和防跟踪开关导出为 JSON 并原子化恢复。私钥和运行态数据（本地 CA 私钥、代理凭据、本地用户脚本、固定主机记录、暂停状态、统计数据与缓存）不会导出。
 

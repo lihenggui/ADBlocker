@@ -38,6 +38,13 @@
     <string name="feature_filters_available">Disponibles · %1$s</string>
     <string name="feature_filters_subscribe">Suscribirse a %1$s</string>
     <string name="feature_filters_list_fetching">Descargando y comprobando</string>
+    <string name="feature_filters_list_loaded">Cargada · %1$s reglas</string>
+    <string name="feature_filters_list_not_loaded">Guardada · aún sin cargar</string>
+    <string name="feature_filters_list_using_saved">Error al actualizar · se usa la copia guardada</string>
+    <string name="feature_filters_list_loaded_detail">El motor de filtrado ha cargado esta copia.</string>
+    <string name="feature_filters_list_not_loaded_detail">Esta copia está guardada en el dispositivo. El motor de filtrado aún no la ha cargado.</string>
+    <string name="feature_filters_list_unknown_detail">Esta copia está guardada en el dispositivo. No se puede confirmar si se ha cargado.</string>
+    <string name="feature_filters_list_retry">Reintentar descarga</string>
     <string name="feature_filters_list_failed">Error de actualización</string>
     <string name="feature_filters_list_done">%1$s reglas · recién actualizada</string>
     <string name="feature_filters_list_off">Desactivada</string>

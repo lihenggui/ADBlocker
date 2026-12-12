@@ -331,6 +331,19 @@ names are false. A malformed condition selects its else branch if present.
 conditionals with their line numbers in the checked text. Includes in
 custom rules remain unresolved.
 
+The updater streams each response into a private temporary file. It reads
+the parent and included files line by line, limiting both individual
+downloads and the expanded filter list to 24 MiB. Imports, custom rules
+and HTTPS exclusion lists retain a 16 MiB limit each. The updater checks
+the combined 64 MiB filter budget under the selection lock before replacing
+a copy. A failed transfer or write leaves the saved copy in place.
+
+The running engine publishes opaque file identities with its rule counts
+after loading a complete generation. A list reports as loaded only when
+the saved copy matches that snapshot. An unrelated update does not change
+its status. If the engine stops, the snapshot is missing or the inventory
+exceeds 512 files, the app cannot confirm individual versions.
+
 When judging an encrypted connection by name, the engine uses a
 subset of the rules that can block a whole host, such as `||ads.example^`.
 Consider `||example.com^$third-party`: it can block a request to

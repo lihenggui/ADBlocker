@@ -64,6 +64,11 @@ pub struct Status {
     pub activity_buffer: bool,
 }
 
+fn running_state(paths: &Paths, running: Option<i32>) -> Option<state::State> {
+    let pid = running?;
+    state::read(&paths.state()).filter(|s| i64::from(s.pid) == i64::from(pid))
+}
+
 /// `abd status --json`. `running` is the daemon's pid if one runs: what
 /// its state file says is taken only from that daemon. Snapshot fields
 /// are unavailable until that daemon publishes successfully.
@@ -75,8 +80,7 @@ pub fn status(
     now: u64,
     lists_updated: Option<u64>,
 ) -> Status {
-    let state = running
-        .and_then(|pid| state::read(&paths.state()).filter(|s| i64::from(s.pid) == i64::from(pid)));
+    let state = running_state(paths, running);
     let named = crate::files::read_text(&paths.apps(), apps::MAX_FILE).unwrap_or_default();
     let pause = Pauses::read(&paths.pauses(), now).all();
     Status {
@@ -344,6 +348,9 @@ pub struct List {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub using_previous_address: bool,
+    /// Whether the running engine loaded this exact copy. Absent when unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded: Option<bool>,
 }
 
 /// The sections read together for a refresh of the overview.
@@ -355,13 +362,14 @@ pub(crate) struct Overview {
 }
 
 /// `abd lists --json`.
-pub fn lists(paths: &Paths) -> Vec<List> {
+pub fn lists(paths: &Paths, running: Option<i32>) -> Vec<List> {
+    let copies = running_state(paths, running).and_then(|s| s.copies);
     let dir = paths.lists();
     let info_dir = paths.list_info();
     sources::read(paths)
         .into_iter()
         .map(|s| {
-            let (info, using_previous_address) = sources::list_info(&dir, &info_dir, &s);
+            let (info, using_previous_address, copy) = sources::list_info(&dir, &info_dir, &s);
             List {
                 url: s.url,
                 enabled: s.enabled,
@@ -370,6 +378,10 @@ pub fn lists(paths: &Paths) -> Vec<List> {
                 updated: info.updated,
                 error: info.error,
                 using_previous_address,
+                loaded: copy
+                    .filter(|_| s.enabled)
+                    .zip(copies.as_ref())
+                    .map(|(id, ids)| ids.contains(&id)),
             }
         })
         .collect()
@@ -486,6 +498,9 @@ mod tests {
             started: 1_763_538_000,
             rules: 216_450,
             host_rules: 53211,
+            copies: crate::list_files::ListFiles::read(&[&paths.lists()])
+                .unwrap()
+                .copies,
             exclusions: 812,
             exclusions_ready: true,
             profile_tls: Default::default(),
@@ -565,6 +580,7 @@ mod tests {
             started: 1,
             rules: 2,
             host_rules: 3,
+            copies: None,
             exclusions: 4,
             exclusions_ready: true,
             profile_tls: Default::default(),
@@ -942,7 +958,19 @@ mod tests {
     fn lists_enabled_failed_and_disabled() {
         let (_dir, paths) = data();
         subscriptions(&paths);
-        assert_eq!(value(lists(&paths)), json("lists.json"));
+        running_state(&paths);
+        assert_eq!(value(lists(&paths, Some(4242))), json("lists.json"));
+        assert!(lists(&paths, None).iter().all(|list| list.loaded.is_none()));
+        assert!(
+            lists(&paths, Some(1234))
+                .iter()
+                .all(|list| list.loaded.is_none())
+        );
+        let file = paths.lists().join(file_name(CHINA));
+        crate::files::replace(&file, b"||new.example^").unwrap();
+        let rows = lists(&paths, Some(4242));
+        assert_eq!(rows[0].loaded, Some(true));
+        assert_eq!(rows[1].loaded, Some(false));
     }
 
     #[test]
@@ -1009,7 +1037,7 @@ mod tests {
         events.push(serde_json::to_string(&tally.done(false, 1)).unwrap());
         assert_eq!(events.join("\n") + "\n", sample("update.jsonl"));
         // What `abd lists` shows of them afterwards.
-        let lists = lists(&paths);
+        let lists = lists(&paths, None);
         assert_eq!(
             (lists[0].title.as_deref(), lists[0].rules),
             (Some("EasyList"), Some(72410))
@@ -1055,7 +1083,7 @@ mod tests {
             .write(true)
             .open(downloaded)
             .unwrap()
-            .set_len(crate::filter::MAX_LIST as u64 + 1)
+            .set_len(crate::list_files::MAX_REMOTE_LIST as u64 + 1)
             .unwrap();
         std::fs::write(paths.user_rules(), rule).unwrap();
 

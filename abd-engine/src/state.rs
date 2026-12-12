@@ -29,6 +29,9 @@ pub struct State {
     /// Seconds since the epoch.
     pub started: u64,
     pub rules: usize,
+    /// Opaque file identities from the active engine, never from a pending build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copies: Option<Vec<u64>>,
     pub host_rules: usize,
     pub exclusions: usize,
     #[serde(default)]
@@ -69,6 +72,6 @@ pub fn write(file: &Path, state: &State) -> anyhow::Result<()> {
 }
 
 pub fn read(file: &Path) -> Option<State> {
-    let text = crate::files::read_text(file, 4096).ok()?;
+    let text = crate::files::read_text(file, 16 << 10).ok()?;
     serde_json::from_str(&text).ok()
 }

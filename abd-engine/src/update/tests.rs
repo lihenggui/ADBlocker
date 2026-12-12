@@ -102,7 +102,7 @@ async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
         let filters = load();
         assert_eq!(filters.generation, before);
         assert!(filters.blocks_host("old.example"));
-        let lists = crate::protocol::lists(&paths);
+        let lists = crate::protocol::lists(&paths, None);
         let list = &lists[0];
         assert_eq!(list.url, current);
         assert_eq!(list.error.as_deref(), Some(error));
@@ -127,7 +127,7 @@ async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
     assert_ne!(filters.generation, before);
     assert!(!filters.blocks_host("old.example"));
     assert!(filters.blocks_host("new.example"));
-    let lists = crate::protocol::lists(&paths);
+    let lists = crate::protocol::lists(&paths, None);
     assert_eq!(lists[0].rules, Some(1));
     assert!(lists[0].error.is_none() && !lists[0].using_previous_address);
 }
@@ -502,18 +502,46 @@ async fn https_revalidation_reads_no_body_and_rejects_an_unsolicited_not_modifie
     })
     .await;
     let url = format!("{}/list.txt", server.origin);
+    let temp = tempfile::tempdir().unwrap();
     let connector = &server.connector;
-    let Download::Body(body) = get(&url, connector, None, Redirects::List).await.unwrap() else {
+    let Download::Body(body) = get(
+        &url,
+        connector,
+        None,
+        Redirects::List,
+        temp.path(),
+        MAX_SIZE,
+    )
+    .await
+    .unwrap() else {
         panic!()
     };
-    assert_eq!(body.bytes.as_ref(), b"||ads.example^");
+    assert_eq!(
+        files::read_file_bytes(body.file, MAX_SIZE).unwrap(),
+        b"||ads.example^"
+    );
     assert!(matches!(
-        get(&url, connector, body.validator.as_ref(), Redirects::List)
-            .await
-            .unwrap(),
+        get(
+            &url,
+            connector,
+            body.validator.as_ref(),
+            Redirects::List,
+            temp.path(),
+            MAX_SIZE
+        )
+        .await
+        .unwrap(),
         Download::Unchanged
     ));
-    let result = get(&url, connector, None, Redirects::List).await;
+    let result = get(
+        &url,
+        connector,
+        None,
+        Redirects::List,
+        temp.path(),
+        MAX_SIZE,
+    )
+    .await;
     assert!(
         matches!(result, Err(e) if e.to_string() == "unexpected 304 without a conditional request")
     );

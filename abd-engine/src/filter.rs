@@ -78,6 +78,7 @@ impl<'a> SeenAnchors<'a> {
 
 pub struct Filters {
     pub generation: Option<u64>,
+    pub(crate) copies: Option<Vec<u64>>,
     requests: RequestRules,
     parameters: Engine,
     scripts: ScriptTable,

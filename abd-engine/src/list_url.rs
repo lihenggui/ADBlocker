@@ -126,6 +126,25 @@ fn trusted_file_name(url: &str) -> String {
     format!("{}.trusted.txt", base.trim_end_matches(".txt"))
 }
 
+/// Local identifiers fit in an untruncated file name. Verify the hash too,
+/// since a remote list can have the same visible prefix.
+pub(crate) fn local_copy(path: &std::path::Path) -> bool {
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    let Some((id, _)) = name
+        .strip_prefix("local___")
+        .and_then(|s| s.rsplit_once('-'))
+    else {
+        return false;
+    };
+    ["", ".txt"].into_iter().any(|suffix| {
+        let url = format!("{LOCAL_SCHEME}{id}{suffix}");
+        valid_local(&url) && base_file_name(&url).strip_suffix(".txt") == Some(name)
+    })
+}
+
 /// The name without the suffix reserved for trusted lists: that of every
 /// other list, and the stem of the file of what is known of a list.
 pub(crate) fn base_file_name(url: &str) -> String {
@@ -402,7 +421,7 @@ mod tests {
             crate::sources_local::import_local(&paths, "My Custom List!", "||more.local^\n")
                 .unwrap();
         assert_eq!(second, "local://My-Custom-List-2");
-        let lists = crate::protocol::lists(&paths);
+        let lists = crate::protocol::lists(&paths, None);
         let imported = lists.iter().find(|l| l.url == url).unwrap();
         assert!(imported.enabled);
         assert_eq!(imported.title.as_deref(), Some("My Local List"));

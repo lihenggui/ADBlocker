@@ -143,7 +143,7 @@ fn list_status_prefers_the_local_copy_when_download_metadata_is_incomplete() {
     )
     .unwrap();
 
-    let status = crate::protocol::lists(&paths);
+    let status = crate::protocol::lists(&paths, None);
     assert_eq!(status[0].rules, Some(1));
     assert_eq!(status[0].title.as_deref(), Some("First"));
     assert_eq!(status[1].rules, None);
@@ -171,7 +171,7 @@ fn list_status_recounts_legacy_metadata_by_active_lines() {
         url: A.to_owned(),
         enabled: true,
     };
-    let (known, previous) = list_info(&paths.lists(), &paths.list_info(), &source);
+    let (known, previous, _) = list_info(&paths.lists(), &paths.list_info(), &source);
     assert!(!previous);
     assert_eq!(known.rules, Some(1));
     assert_eq!(known.updated, Some(5));
@@ -208,7 +208,7 @@ fn a_disabled_source_stops_filtering_and_can_be_enabled_without_a_download() {
             .unwrap()
             .blocks_host("ads.example")
     );
-    let reported = crate::protocol::lists(&paths);
+    let reported = crate::protocol::lists(&paths, None);
     assert!(!reported[0].enabled);
     assert_eq!(reported[0].updated, Some(5));
     assert_eq!(
@@ -410,7 +410,7 @@ fn a_disabled_moved_list_resumes_filtering_with_its_previous_copy() {
                 .unwrap()
                 .blocks_host("ads.example")
         );
-        let (known, previous) = list_info(
+        let (known, previous, _) = list_info(
             &paths.lists(),
             &paths.list_info(),
             &Source {

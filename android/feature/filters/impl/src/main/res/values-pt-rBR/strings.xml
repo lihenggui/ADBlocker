@@ -38,6 +38,13 @@
     <string name="feature_filters_available">Disponíveis · %1$s</string>
     <string name="feature_filters_subscribe">Assinar %1$s</string>
     <string name="feature_filters_list_fetching">Baixando e verificando</string>
+    <string name="feature_filters_list_loaded">Carregada · %1$s regras</string>
+    <string name="feature_filters_list_not_loaded">Salva · ainda não carregada</string>
+    <string name="feature_filters_list_using_saved">Falha na atualização · cópia salva em uso</string>
+    <string name="feature_filters_list_loaded_detail">O mecanismo de filtragem carregou esta cópia.</string>
+    <string name="feature_filters_list_not_loaded_detail">Esta cópia está salva no dispositivo. O mecanismo de filtragem ainda não a carregou.</string>
+    <string name="feature_filters_list_unknown_detail">Esta cópia está salva no dispositivo. Não foi possível confirmar se ela foi carregada.</string>
+    <string name="feature_filters_list_retry">Tentar baixar novamente</string>
     <string name="feature_filters_list_failed">Falha na atualização</string>
     <string name="feature_filters_list_done">%1$s regras · atualizada agora</string>
     <string name="feature_filters_list_off">Desativada</string>

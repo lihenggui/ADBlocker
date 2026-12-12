@@ -13,9 +13,11 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use std::collections::HashSet;
+use std::fs::File;
 use std::future::{Future, poll_fn};
-use std::io;
+use std::io::{self, BufWriter, Seek as _, Write as _};
 use std::net::SocketAddr;
+use std::path::Path;
 use std::pin::Pin;
 use std::task::Poll;
 use std::time::Duration;
@@ -34,7 +36,6 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
-use super::MAX_SIZE;
 use crate::list_url::{same_origin, split, trusted_download, valid};
 use crate::sources::Validator;
 
@@ -55,15 +56,19 @@ pub(super) enum Download {
 }
 
 pub(super) struct Body {
-    pub(super) bytes: Bytes,
+    pub(super) file: File,
     pub(super) validator: Option<Validator>,
     redirected_to: Option<String>,
 }
 
 impl Body {
+    #[cfg(test)]
     pub(super) fn new(bytes: Bytes, validator: Option<Validator>) -> Self {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(&bytes).unwrap();
+        file.rewind().unwrap();
         Self {
-            bytes,
+            file,
             validator,
             redirected_to: None,
         }
@@ -253,6 +258,8 @@ async fn get_once(
     url: &str,
     tls: &TlsConnector,
     saved: Option<&Validator>,
+    dir: &Path,
+    limit: usize,
 ) -> Result<Result<Download, String>> {
     let (host, port, path) = split(url)?;
     let stream = connect_tls(host, port, tls).await?;
@@ -286,11 +293,40 @@ async fn get_once(
         resp.status()
     );
     let saved = validator(url, resp.headers());
-    let body = Limited::new(resp.into_body(), MAX_SIZE)
-        .collect()
+    // Do not retain the body of a parent while fetching a fragment. Anonymous
+    // private files also disappear on timeout, cancellation and process exit.
+    let file = stage(resp.into_body(), dir, limit)
         .await
-        .map_err(|e| anyhow!("reading the list: {e}"))?;
-    Ok(Ok(Download::Body(Body::new(body.to_bytes(), saved))))
+        .context("reading the list")?;
+    Ok(Ok(Download::Body(Body {
+        file,
+        validator: saved,
+        redirected_to: None,
+    })))
+}
+
+async fn stage(incoming: hyper::body::Incoming, dir: &Path, limit: usize) -> Result<File> {
+    use hyper::body::Body as _;
+    let error = || anyhow!("list exceeds the {} MiB limit", limit >> 20);
+    if incoming.size_hint().lower() > limit as u64 {
+        return Err(error());
+    }
+    let mut body = Limited::new(incoming, limit);
+    let mut output = BufWriter::new(tempfile::tempfile_in(dir)?);
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|e| {
+            if e.is::<http_body_util::LengthLimitError>() {
+                error()
+            } else {
+                anyhow!("{e}")
+            }
+        })?;
+        if let Ok(chunk) = frame.into_data() {
+            output.write_all(&chunk)?;
+        }
+    }
+    output.rewind()?;
+    Ok(output.into_inner().map_err(|e| e.into_error())?)
 }
 
 pub(super) async fn get(
@@ -298,10 +334,12 @@ pub(super) async fn get(
     tls: &TlsConnector,
     saved: Option<&Validator>,
     redirects: Redirects,
+    dir: &Path,
+    limit: usize,
 ) -> Result<Download> {
     let mut resource = url.to_owned();
     for _ in 0..=MAX_REDIRECTS {
-        match get_once(&resource, tls, saved).await? {
+        match get_once(&resource, tls, saved, dir, limit).await? {
             Ok(Download::Body(mut body)) => {
                 body.redirected_to = (resource != url).then_some(resource);
                 return Ok(Download::Body(body));

@@ -26,7 +26,7 @@ use anyhow::{Context as _, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::files;
-use crate::list_files::{MAX_LIST, check_budget, read_list};
+use crate::list_files::{check_budget, input_limit, read_list};
 use crate::list_url::{MOVED, base_file_name, copy_names, previous_address};
 pub use crate::list_url::{is_local, valid, valid_https, valid_local};
 use crate::malformed::Malformed;
@@ -592,7 +592,7 @@ impl Info {
             return;
         }
         self.rules = None;
-        if let Ok(Some(text)) = read_list(path, MAX_LIST) {
+        if let Ok(Some(text)) = read_list(path, input_limit(path)) {
             self.rules = Some(crate::rule::count(&text));
             self.rules_format = RULE_COUNT_FORMAT;
             self.title = self.title.take().or_else(|| title(&text));
@@ -636,17 +636,20 @@ pub fn info(dir: &Path, url: &str) -> Option<Info> {
 
 /// A file can outlive its metadata after an interrupted update, and a
 /// failed replacement can leave metadata without a usable copy.
-pub(crate) fn list_info(dir: &Path, info_dir: &Path, source: &Source) -> (Info, bool) {
+pub(crate) fn list_info(dir: &Path, info_dir: &Path, source: &Source) -> (Info, bool, Option<u64>) {
     let (address, path) = if source.enabled {
         active_copy(dir, &source.url)
     } else {
         preferred_copy(dir, &source.url, "disabled")
     };
-    let has_copy = path
+    let copy = path
         .metadata()
-        .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_LIST as u64);
+        .ok()
+        .filter(|meta| meta.is_file() && meta.len() <= input_limit(&path) as u64)
+        .map(|meta| crate::list_files::copy_id(&path, &meta));
+    let has_copy = copy.is_some();
     if !has_copy && !source.enabled {
-        return (Info::default(), false);
+        return (Info::default(), false, None);
     }
     let previous = address != source.url;
     let mut known = info(info_dir, address).unwrap_or_default();
@@ -659,7 +662,7 @@ pub(crate) fn list_info(dir: &Path, info_dir: &Path, source: &Source) -> (Info, 
         known.rules = None;
         known.updated = None;
     }
-    (known, source.enabled && previous && has_copy)
+    (known, source.enabled && previous && has_copy, copy)
 }
 
 pub fn write_info(dir: &Path, info: &Info) -> Result<()> {

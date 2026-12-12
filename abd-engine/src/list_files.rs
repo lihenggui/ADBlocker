@@ -14,32 +14,32 @@
 
 //! Inventory and bounded reads for the list files on disk.
 
+use std::hash::{Hash as _, Hasher as _};
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::files;
 use crate::list_url::{MOVED, copy_names};
 
-/// The most a list may hold, and all of them together. The lists of the
-/// default sources are 5 MiB together; what is far beyond that is not a
-/// list, and would be memory the device does without.
+/// Imports, user rules and HTTPS exclusions keep their original bounds.
 pub const MAX_LIST: usize = 16 << 20;
+pub(crate) const MAX_REMOTE_LIST: usize = 24 << 20;
 pub(crate) const MAX_LISTS: usize = 64 << 20;
 pub(crate) const MAX_COMPILED: usize = 128 << 20;
 
 #[derive(Debug)]
 enum LimitExceeded {
-    List,
+    List(usize),
     Collection,
 }
 
 impl std::fmt::Display for LimitExceeded {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::List => write!(
+            Self::List(limit) => write!(
                 f,
                 "A filter list exceeds the {} MiB per-list limit",
-                MAX_LIST >> 20
+                limit >> 20
             ),
             Self::Collection => write!(
                 f,
@@ -95,34 +95,52 @@ pub(crate) fn check_growth(dirs: &[&Path], replacing: &[&Path], bytes: usize) ->
 pub struct ListFiles {
     pub(crate) paths: Vec<PathBuf>,
     pub generation: u64,
+    pub(crate) copies: Option<Vec<u64>>,
+}
+
+/// Keep the private state file small even with very many tiny lists.
+/// A missing inventory means that a reader cannot confirm any version.
+const MAX_REPORTED_COPIES: usize = 512;
+
+pub(crate) fn copy_id(file: &Path, m: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut id = std::hash::DefaultHasher::new();
+    file.hash(&mut id);
+    (
+        m.dev(),
+        m.ino(),
+        m.len(),
+        m.mtime(),
+        m.mtime_nsec(),
+        m.ctime(),
+        m.ctime_nsec(),
+    )
+        .hash(&mut id);
+    id.finish()
 }
 
 impl ListFiles {
     pub fn read(dirs: &[&Path]) -> std::io::Result<Self> {
-        use std::hash::{Hash as _, Hasher as _};
-        use std::os::unix::fs::MetadataExt as _;
         let mut paths = list_paths(dirs)?;
         paths.sort();
         let mut hasher = std::hash::DefaultHasher::new();
         env!("CARGO_PKG_VERSION").hash(&mut hasher);
-        37u32.hash(&mut hasher); // Compiled rule policy, input budget and cache format.
+        38u32.hash(&mut hasher); // Compiled rule policy, input budget and cache format.
         crate::catalog::cache_identity().hash(&mut hasher);
+        let mut copies = (paths.len() <= MAX_REPORTED_COPIES).then(Vec::new);
         for file in &paths {
-            file.hash(&mut hasher);
-            let m = file.metadata()?;
-            (
-                m.dev(),
-                m.ino(),
-                m.len(),
-                m.mtime(),
-                m.mtime_nsec(),
-                m.ctime(),
-                m.ctime_nsec(),
-            )
-                .hash(&mut hasher);
+            let metadata = file.metadata()?;
+            let id = copy_id(file, &metadata);
+            id.hash(&mut hasher);
+            if metadata.is_file()
+                && let Some(copies) = &mut copies
+            {
+                copies.push(id);
+            }
         }
         Ok(Self {
             paths,
+            copies,
             generation: hasher.finish(),
         })
     }
@@ -188,6 +206,16 @@ fn prefer_current(dir: &Path, files: &mut Vec<PathBuf>, start: usize) {
     }
 }
 
+pub(crate) fn input_limit(path: &Path) -> usize {
+    if path.parent().and_then(Path::file_name) == Some("lists".as_ref())
+        && !crate::list_url::local_copy(path)
+    {
+        MAX_REMOTE_LIST
+    } else {
+        MAX_LIST
+    }
+}
+
 /// Reads lists in order. If the collection does not fit, the caller cannot
 /// publish any part of this generation.
 pub(crate) fn read_lists(
@@ -202,13 +230,14 @@ pub(crate) fn read_lists(
         if !metadata.is_file() {
             return None;
         }
-        if metadata.len() > MAX_LIST as u64 {
-            return Some(Err(io::Error::other(LimitExceeded::List)));
+        let limit = input_limit(path);
+        if metadata.len() > limit as u64 {
+            return Some(Err(io::Error::other(LimitExceeded::List(limit))));
         }
         if metadata.len() > remaining as u64 {
             return Some(Err(io::Error::other(LimitExceeded::Collection)));
         }
-        let bytes = match files::read_bytes(path, remaining.min(MAX_LIST)) {
+        let bytes = match files::read_bytes(path, remaining.min(limit)) {
             Ok(bytes) => bytes,
             Err(error) => return Some(Err(error)),
         };
@@ -233,6 +262,23 @@ pub(crate) fn read_list(path: &Path, limit: usize) -> std::io::Result<Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_downloaded_filters_get_the_larger_limit() {
+        for id in [
+            "local://My-Custom-List-2",
+            "local://my-list",
+            "local://my-list.txt",
+            "local://my_list.txt.txt",
+        ] {
+            let path = Path::new("lists").join(crate::list_url::file_name(id));
+            assert_eq!(input_limit(&path), MAX_LIST);
+            assert_eq!(input_limit(&path.with_extension("disabled")), MAX_LIST);
+        }
+        assert_eq!(input_limit(Path::new("rules/user.txt")), MAX_LIST);
+        assert_eq!(input_limit(Path::new("exclusions/bundled.txt")), MAX_LIST);
+        assert_eq!(input_limit(Path::new("lists/remote.txt")), MAX_REMOTE_LIST);
+    }
 
     #[test]
     fn a_collection_that_exceeds_the_budget_cannot_be_published() {

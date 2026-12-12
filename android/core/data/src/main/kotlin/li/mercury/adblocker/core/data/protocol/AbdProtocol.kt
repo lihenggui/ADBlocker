@@ -273,13 +273,14 @@ private class ListDto(
     val updated: Long? = null,
     val error: String? = null,
     @SerialName("using_previous_address") val usingPreviousAddress: Boolean = false,
+    val loaded: Boolean? = null,
 )
 
 fun parseLists(text: String): List<FilterList> = reading("lists") {
     json.decodeFromString<List<ListDto>>(text).map(ListDto::toFilterList)
 }
 
-private fun ListDto.toFilterList() = FilterList(url, enabled, title, rules, updated.toInstant(), error, usingPreviousAddress)
+private fun ListDto.toFilterList() = FilterList(url, enabled, title, rules, updated.toInstant(), error, usingPreviousAddress, loaded)
 
 @Serializable
 private class OverviewDto(val status: StatusDto, val stats: StatsDto, val lists: List<ListDto>)

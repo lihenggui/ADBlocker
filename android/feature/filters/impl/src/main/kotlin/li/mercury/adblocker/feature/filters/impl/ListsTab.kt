@@ -140,7 +140,7 @@ private fun Summary(state: FiltersUiState, onUpdate: () -> Unit) {
                     autoSize = TextAutoSize.StepBased(maxFontSize = countStyle.fontSize),
                 )
                 Text(
-                    state.lists.count { it.enabled }.let { pluralStringResource(R.plurals.feature_filters_rules_in_lists, it, it) },
+                    state.lists.count { it.enabled && it.rules != null }.let { pluralStringResource(R.plurals.feature_filters_rules_in_lists, it, it) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -202,22 +202,8 @@ private fun ListRow(
 ) {
     val entry = FilterCatalog.byUrl(list.url)
     val title = listTitle(list)
-    val ruleCount = list.rules
-    val rules = formatCount(ruleCount ?: 0)
-    val added = if (before != null && ruleCount != null && ruleCount > before) ruleCount - before else null
-    val updated = list.updated
     val updateState = state.updating?.get(list.url).takeIf { list.enabled }
-    val status = when {
-        !list.enabled -> stringResource(R.string.feature_filters_list_off)
-        updateState == ListUpdateState.Fetching -> stringResource(R.string.feature_filters_list_fetching)
-        updateState == ListUpdateState.Failed -> stringResource(R.string.feature_filters_list_failed)
-        updateState != null && ruleCount != null -> stringResource(R.string.feature_filters_list_done, rules)
-        list.error != null -> stringResource(R.string.feature_filters_list_error)
-        ruleCount == null -> stringResource(R.string.feature_filters_list_pending)
-        added != null -> stringResource(R.string.feature_filters_list_added, rules, formatCount(added))
-        updated == null -> stringResource(R.string.feature_filters_list_rules, rules)
-        else -> stringResource(R.string.feature_filters_list_detail, rules, relativeTime(updated))
-    }
+    val status = listStatus(list, updateState, before)
     val statusColor by animateColorAsState(
         when {
             updateState == ListUpdateState.Fetching -> MaterialTheme.colorScheme.primary
@@ -233,7 +219,11 @@ private fun ListRow(
             shapes = ListItemDefaults.segmentedShapes(index, count),
             colors = segmentedColors(),
             leadingContent = { Icon(categoryIcon(entry?.category), contentDescription = null, Modifier.size(20.dp)) },
-            supportingContent = { Text(status, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            supportingContent = {
+                FadeThrough(status to statusColor, { it.first }, contentAlignment = Alignment.CenterStart, label = "subscription status") { (shown, color) ->
+                    Text(shown, color = color)
+                }
+            },
             trailingContent = {
                 Switch(
                     checked = list.enabled,
@@ -248,6 +238,43 @@ private fun ListRow(
             },
             content = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         )
+    }
+}
+
+@Composable
+private fun listStatus(list: FilterList, updateState: ListUpdateState?, before: Int?): String {
+    val ruleCount = list.rules
+    val rules = formatCount(ruleCount ?: 0)
+    val added = if (before != null && ruleCount != null && ruleCount > before) ruleCount - before else null
+    val updated = list.updated
+    return when {
+        !list.enabled -> stringResource(R.string.feature_filters_list_off)
+
+        updateState == ListUpdateState.Fetching -> stringResource(R.string.feature_filters_list_fetching)
+
+        list.loaded == true && (updateState == ListUpdateState.Failed || (updateState == null && list.error != null)) ->
+            stringResource(R.string.feature_filters_list_using_saved)
+
+        updateState == ListUpdateState.Failed -> stringResource(R.string.feature_filters_list_failed)
+
+        updateState != null && ruleCount != null -> stringResource(R.string.feature_filters_list_done, rules)
+
+        list.error != null -> stringResource(R.string.feature_filters_list_error)
+
+        ruleCount == null -> stringResource(R.string.feature_filters_list_pending)
+
+        list.loaded == false -> stringResource(R.string.feature_filters_list_not_loaded)
+
+        list.loaded == true -> {
+            val count = if (added != null) "$rules (+${formatCount(added)})" else rules
+            stringResource(R.string.feature_filters_list_loaded, count)
+        }
+
+        added != null -> stringResource(R.string.feature_filters_list_added, rules, formatCount(added))
+
+        updated == null -> stringResource(R.string.feature_filters_list_rules, rules)
+
+        else -> stringResource(R.string.feature_filters_list_detail, rules, relativeTime(updated))
     }
 }
 
@@ -299,9 +326,19 @@ private fun CatalogRow(entry: CatalogEntry, index: Int, count: Int, onSubscribe:
 }
 
 @Composable
-internal fun ListInfoSheet(list: FilterList, onRemove: () -> Unit, onDismiss: () -> Unit) {
+internal fun ListInfoSheet(list: FilterList, updating: Boolean, onRetry: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
     AdaptiveSheet(onDismiss = onDismiss, title = listTitle(list)) {
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (list.enabled && list.rules != null) {
+                val label = when (list.loaded) {
+                    true -> R.string.feature_filters_list_loaded_detail
+                    false -> R.string.feature_filters_list_not_loaded_detail
+                    null -> R.string.feature_filters_list_unknown_detail
+                }
+                FadeThrough(label, { it }, label = "loaded copy") { shown ->
+                    Text(stringResource(shown), style = MaterialTheme.typography.titleMedium)
+                }
+            }
             SelectionContainer {
                 Text(list.url, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -309,6 +346,11 @@ internal fun ListInfoSheet(list: FilterList, onRemove: () -> Unit, onDismiss: ()
             list.updated?.let { Text(stringResource(R.string.feature_filters_last_updated, relativeTime(it)), style = MaterialTheme.typography.bodyLarge) }
             list.error?.let {
                 Text(stringResource(R.string.feature_filters_list_last_error, isolateLtr(it)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            }
+            if (list.enabled && !list.isLocal && list.error != null && !updating) {
+                FilledTonalButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.feature_filters_list_retry))
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onRemove) { Text(stringResource(R.string.feature_filters_remove_list)) }

@@ -37,6 +37,13 @@
     <string name="feature_filters_available">Kullanılabilir · %1$s</string>
     <string name="feature_filters_subscribe">%1$s listesine abone ol</string>
     <string name="feature_filters_list_fetching">İndiriliyor ve kontrol ediliyor</string>
+    <string name="feature_filters_list_loaded">Yüklendi · %1$s kural</string>
+    <string name="feature_filters_list_not_loaded">Kaydedildi · henüz yüklenmedi</string>
+    <string name="feature_filters_list_using_saved">Güncelleme başarısız · kayıtlı kopya kullanılıyor</string>
+    <string name="feature_filters_list_loaded_detail">Filtreleme motoru bu kopyayı yükledi.</string>
+    <string name="feature_filters_list_not_loaded_detail">Bu kopya cihazınızda kayıtlı. Filtreleme motoru henüz bu kopyayı yüklemedi.</string>
+    <string name="feature_filters_list_unknown_detail">Bu kopya cihazınızda kayıtlı. Yüklenip yüklenmediği doğrulanamıyor.</string>
+    <string name="feature_filters_list_retry">İndirmeyi yeniden dene</string>
     <string name="feature_filters_list_failed">Güncelleme başarısız oldu</string>
     <string name="feature_filters_list_done">%1$s kural · Az önce güncellendi</string>
     <string name="feature_filters_list_off">Kapalı</string>
