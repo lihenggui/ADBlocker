@@ -111,6 +111,14 @@ to test it. Older engines can omit these fields. A separate `check --json`
 with `--method` returns the generation of the rules it evaluated. It never
 sends a request and cannot establish which rule produced a past decision.
 
+The shared `rules preview --json` command works with the tunnel stopped. Its
+[JSON input](../testdata/protocol/rules-preview-input.json) travels on standard
+input and is limited to 32 KiB. Supply one rule (up to 4096 bytes), an app
+identity and a host. Omit the URL to test a domain rule. A URL test can also
+supply a method, page and resource kind. The result `{"matched":true}` describes
+only the draft. An exception must overcome a local test block for that host.
+The check uses no live lists, writes no files and makes no network request.
+
 In `ownerUid`, `protocol` is the IP protocol number (6 for TCP, 17 for UDP),
 `local` and `remote` are 4 or 16 bytes in network order, and `local` is the
 app's end of the connection.

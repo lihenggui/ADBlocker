@@ -129,7 +129,15 @@ the new `.apk.zip` directly in your root manager.
   what the engine did. **Test current rules** checks the recorded details
   locally without sending the request again. It shows the current match and
   its source when available. Rules may have changed since recording. You can
-  block the domain or path (`||host/path^`), allow the domain, or edit a custom rule.
+  allow or block a domain directly. For a narrower rule, choose **Create rule**.
+  Choose a domain and its subdomains, or the exact address and path when
+  available. Select up to three query parameters to match their values in any
+  order. None are selected by default. Some potentially sensitive or long
+  values are omitted. Check the rule before saving because custom rules can
+  be exported. An app rule follows that package across profiles. Shared UID
+  groups require an explicit choice of all filtered apps in this editor.
+  **Test draft** checks only this rule against the recording. A successful
+  test enables **Save rule**. Other rules can affect the final result.
 - **Settings**: Switch between Root and VPN modes, configure HTTPS filtering,
   DNS, and (in VPN mode) Outbound proxy, toggle Stealth tracking switches or
   local userscripts, export or restore configuration backups, and open
@@ -432,6 +440,7 @@ list.
 | `abd rules get` | Print custom rules. Use `abd rules set` to replace them from standard input. |
 | `abd rules append [--unique]` | Append rules from standard input. With `--unique`, add a single rule only if absent. |
 | `abd rules remove` | Remove exact rule lines supplied on standard input (ignoring surrounding whitespace). |
+| `abd rules preview --json` | Test one rule against a recording supplied as JSON on standard input. See [the input example](testdata/protocol/rules-preview-input.json). |
 | `abd rules check` | Validate custom rules from standard input and report the class and reason for each unapplied line. |
 | `abd pinned` | List hosts whose local certificate an app rejected. Use `abd pinned forget <package> [<host>]` to retry decryption later. |
 | `abd backup export` | Print a portable JSON backup of settings, app selections, overrides, lists, rules, DNS, and Stealth settings (never secrets or history). |

@@ -78,6 +78,19 @@ fn vpn_reports_the_version_of_the_packaged_module() {
 }
 
 #[test]
+fn vpn_previews_a_draft_without_a_running_tunnel_or_persistent_rules() {
+    let (session, _, _dir) = session();
+    let input = include_bytes!("../../testdata/protocol/rules-preview-input.json");
+    let result = session.command(&["rules", "preview", "--json"], input);
+    assert_eq!(said(&result).trim(), r#"{"matched":true}"#);
+    assert_eq!(said(&session.command(&["rules", "get"], b"")), "");
+    assert_eq!(
+        session.command(&["rules", "preview", "--json"], b"{}").exit,
+        2
+    );
+}
+
+#[test]
 fn vpn_removes_an_exact_rule_through_the_shared_command() {
     let (session, _, _dir) = session();
     let rule = b"||ads.example^$app=com.app\n";

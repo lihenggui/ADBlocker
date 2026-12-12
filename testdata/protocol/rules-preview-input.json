@@ -1,0 +1,1 @@
+{"rule":"@@/^https:\\/\\/ads\\.example\\/feed\\?(?:[^&]*&)*type=ad(?:&|$)/$match-case,to=ads.example,app=com.reader","app":"37:com.reader","host":"ads.example","url":"https://ads.example/feed?page=4&type=ad","method":"POST","kind":"xmlhttprequest"}

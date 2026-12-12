@@ -440,6 +440,12 @@ class AbdProtocolTest {
     }
 
     @Test
+    fun givenADraft_whenCheckingItsMatch_thenItReportsOnlyTheDraftVerdict() {
+        assertTrue(parseRulePreview(case("rules-preview.json")))
+        assertFalse(parseRulePreview(case("rules-preview-miss.json")))
+    }
+
+    @Test
     fun aUrlCheckNamesTheRuleAndItsList() {
         val result = parseCheck(case("check.json"))
         assertTrue(result.blocked)

@@ -19,8 +19,9 @@ use anyhow::{Context as _, Result, bail};
 
 use super::{Ctx, print_json, unknown};
 use crate::list_files::{MAX_LIST, check_growth};
+use crate::malformed::Malformed;
 use crate::paths::Paths;
-use crate::protocol::RuleEdit;
+use crate::protocol::{RuleEdit, RulePreview, RuleTrial};
 use crate::{files, rulecheck};
 
 pub(super) fn run(
@@ -58,6 +59,7 @@ pub(super) fn run(
             }
             Ok(())
         }
+        ["rules", "preview", "--json"] => preview(input, out),
         ["rules", "check"] => {
             for issue in rulecheck::check(&stdin(input)?, rulecheck::SourcePermissions::USER).issues
             {
@@ -75,6 +77,18 @@ pub(super) fn run(
         ),
         _ => unknown(args),
     }
+}
+
+fn preview(input: &mut dyn Read, out: &mut dyn Write) -> Result<()> {
+    // Serialization errors can quote the rule or request. Keep both out of diagnostics.
+    let malformed = || Malformed("expected a single rule and recorded request".to_owned());
+    let text = files::read_limited(input, 32 * 1024).map_err(|_| malformed())?;
+    let trial: RuleTrial = serde_json::from_str(&text).map_err(|_| malformed())?;
+    if !trial.valid() {
+        return Err(malformed().into());
+    }
+    let matched = crate::diagnostics::preview::matches(&trial)?;
+    print_json(out, &RulePreview { matched })
 }
 
 /// The largest input taken: that of a list.
