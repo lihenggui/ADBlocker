@@ -265,6 +265,39 @@ class AbdProtocolTest {
     }
 
     @Test
+    fun givenOlderDailyStats_whenReadingCoverage_thenItStaysUnavailable() {
+        val old = case("stats.json").substringBefore(",\n  \"coverage\"") + "\n}"
+        val stats = parseStats(old)
+        assertEquals(2, stats.apps.size)
+        assertTrue(stats.coverage.isEmpty())
+    }
+
+    @Test
+    fun givenNewStats_whenReadingPasses_thenOnlyAttributedTlsCountsAsEncrypted() {
+        val stats = parseStats(case("stats.json"))
+        val news = stats.coverage.getValue("com.example.news")
+        assertTrue(news.partial)
+        assertEquals(3L, news.encrypted)
+        assertEquals(62L, news.decrypted)
+        val shop = stats.coverage.getValue("com.example.shop")
+        assertFalse(shop.partial)
+        assertEquals(16L, shop.encrypted)
+        assertEquals(16L, shop.tlsPassthrough[PassReason.DomainOnly])
+    }
+
+    @Test
+    fun givenFutureReasons_whenCombiningCounts_thenOnlyValidNumbersAndKnownLabelsReachTheScreen() {
+        val json = case("stats.json")
+        val future = json.replace("\"pinned\": 2", "\"future\": 9223372036854775807").replace("trusted", "another")
+        val coverage = parseStats(future).coverage.getValue("com.example.news")
+        assertEquals(mapOf(PassReason.Other to Long.MAX_VALUE), coverage.tlsPassthrough)
+        assertEquals(Long.MAX_VALUE, coverage.encrypted)
+        for (bad in listOf("-1", "1.5", "\"2\"")) {
+            assertFailsWith<AbdException.BadOutput> { parseStats(json.replace("\"pinned\": 2", "\"pinned\": $bad")) }
+        }
+    }
+
+    @Test
     fun malformedDailyStatsFailWithoutQuotingPackages() {
         val emptyDays = List(7) { "[0,0]" }
         val valid = emptyDays.joinToString(",", "[", "]")

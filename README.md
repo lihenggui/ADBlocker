@@ -117,7 +117,12 @@ the new `.apk.zip` directly in your root manager.
   **All apps**, newly installed matching personal apps are filtered
   automatically; use **Exclude** or **Include** for exceptions. ADBlocker
   itself and system UIDs are never filtered, and work apps always use
-  individual selections.
+  individual selections. Expand **Filtering details** on an app to see seven
+  local days of domain and address blocks, allowed and blocked requests,
+  and TLS connections. The breakdown explains why connections stayed
+  encrypted. One connection can carry many requests. Older counts may lack
+  reasons, and updates can take about 30 seconds. Viewing counts does not
+  start a recording.
 - **Filters**: Manage subscribed lists (remote URLs or imported local files),
   edit custom rules (**My rules**), test how active rules treat a URL in a
   chosen app (**Test URL**), and manage trusted sites and user HTTPS

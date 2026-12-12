@@ -23,6 +23,10 @@
     "apps": {
       "com.example.news": [[4, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [184, 43]],
       "com.example.shop": [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 9]]
+    },
+    "coverage": {
+      "com.example.news": {"requests_allowed": 1413, "decrypted": 62, "tls_passthrough": {"pinned": 2, "trusted": 1}, "partial": true},
+      "com.example.shop": {"requests_allowed": 0, "decrypted": 0, "tls_passthrough": {"hosts_only": 16}, "partial": false}
     }
   },
   "lists": [

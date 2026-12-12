@@ -267,7 +267,7 @@ private fun Details(
         // The counts are read after the page: they fade in where the note was.
         FadeThrough(state.counts, { it::class }, label = "counts") { counts ->
             when (counts) {
-                is ReadState.Available -> Counts(counts.value)
+                is ReadState.Available -> Counts(counts.value, onOpenActivity)
                 is ReadState.Unavailable -> Note(AdbIcons.Info, R.string.feature_appdetail_counts_unavailable)
                 ReadState.Pending -> Note(AdbIcons.Info, R.string.feature_appdetail_counts_checking)
             }
@@ -352,7 +352,7 @@ private fun MainSwitch(entry: AppEntry, onFilterChange: (Boolean) -> Unit) {
 
 /** Today's and the week's counts, and the week by day. A filled card. */
 @Composable
-private fun Counts(counts: AppCount?) {
+private fun Counts(counts: AppCount?, onOpenActivity: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Count(stringResource(R.string.feature_appdetail_today), counts?.today?.total ?: 0)
@@ -373,6 +373,7 @@ private fun Counts(counts: AppCount?) {
                 }
             }
         }
+        CoverageDetails(counts, onOpenActivity)
     }
 }
 

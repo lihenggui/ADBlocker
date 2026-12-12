@@ -44,6 +44,7 @@ import li.mercury.adblocker.core.model.DnsMode
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilteredApp
+import li.mercury.adblocker.core.model.FilteringCoverage
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
 import li.mercury.adblocker.core.model.ListUpdateState
@@ -247,24 +248,48 @@ internal fun parseWorkProfiles(text: String): List<WorkProfile> = reading("app p
 internal const val STATS_DAYS = 7
 
 @Serializable
-private class StatsDto(val days: List<JsonArray>, val apps: Map<String, List<JsonArray>>)
+private class StatsDto(
+    val days: List<JsonArray>,
+    val apps: Map<String, List<JsonArray>>,
+    val coverage: Map<String, CoverageDto>? = null,
+)
+
+@Serializable
+private class CoverageDto(
+    @SerialName("requests_allowed") val allowed: JsonElement,
+    val decrypted: JsonElement,
+    @SerialName("tls_passthrough") val reasons: Map<String, JsonElement>,
+    val partial: Boolean,
+)
+
+private fun CoverageDto.toCoverage(): FilteringCoverage {
+    val counts = mutableMapOf<PassReason, Long>()
+    for ((key, value) in reasons) {
+        val reason = passReason(key)
+        val n = value.nonnegativeCount()
+        val prior = counts[reason] ?: 0L
+        if (n > 0) counts[reason] = if (Long.MAX_VALUE - prior < n) Long.MAX_VALUE else prior + n
+    }
+    return FilteringCoverage(allowed.nonnegativeCount(), decrypted.nonnegativeCount(), counts, partial)
+}
 
 fun parseStats(text: String): DailyStats = reading("stats") { json.decodeFromString<StatsDto>(text).toDailyStats() }
 
 private fun StatsDto.toDailyStats() = DailyStats(
     days = days.toBlockedDays(),
     apps = apps.mapValues { (_, days) -> days.toBlockedDays() },
+    coverage = coverage?.also { require(it.keys == apps.keys) }?.mapValues { it.value.toCoverage() }.orEmpty(),
 )
 
 private fun List<JsonArray>.toBlockedDays(): List<BlockedCount> {
     require(size == STATS_DAYS)
     return map { pair ->
         require(pair.size == 2)
-        BlockedCount(requests = pair[0].blockedCount(), hosts = pair[1].blockedCount())
+        BlockedCount(requests = pair[0].nonnegativeCount(), hosts = pair[1].nonnegativeCount())
     }
 }
 
-private fun JsonElement.blockedCount(): Long {
+private fun JsonElement.nonnegativeCount(): Long {
     val value = jsonPrimitive
     val count = value.longOrNull
     require(!value.isString && count != null && count >= 0)

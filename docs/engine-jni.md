@@ -70,6 +70,14 @@ Declared in `li.mercury.adblocker.core.engine.Engine`:
   pairs, oldest first. A UTC hour belongs to the date containing its
   start. Days without counts have `[0, 0]`, and `apps` includes packages
   with at least one recorded hour in the window.
+  The optional `coverage` map has the same keys and window as `apps`.
+  Each entry has `requests_allowed`, `decrypted` (TLS connections),
+  `tls_passthrough` (TLS connections by recorded watch reason) and
+  `partial`. The last field is true if passed connections in the window
+  lack attribution, including from an older version. Unrecognized or
+  non-TLS traffic does not add to any TLS reason. The second value of
+  each blocked pair counts domain and address decisions, including DNS
+  blocks. The counts have different units and cannot give an ad percentage.
 
 - `overview --json` takes the same eight timestamps. Its `status`, `stats`
   and `lists` fields have the same shapes as the corresponding commands.

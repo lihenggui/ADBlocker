@@ -17,25 +17,38 @@
 package li.mercury.adblocker.feature.appdetail.impl
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.AppEntry
 import li.mercury.adblocker.core.model.AppUnavailableReason
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteredApp
+import li.mercury.adblocker.core.model.FilteringCoverage
 import li.mercury.adblocker.core.model.LevelReason
 import li.mercury.adblocker.core.model.LoadFailure
+import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.SharedAppMember
 import li.mercury.adblocker.core.screenshottesting.DefaultTestDevices
@@ -69,10 +82,66 @@ class AppDetailScreenScreenshotTests {
         composeTestRule.captureForDevice(if (darkMode) "phone_dark" else "phone", DefaultTestDevices.PHONE.spec, name, darkMode = darkMode, body = body)
     }
 
+    private val observed = FilteringCoverage(
+        1413,
+        62,
+        mapOf(PassReason.Trusted to 1L, PassReason.Pinned to 12L, PassReason.DomainOnly to 4L),
+        false,
+    )
+    private val report get() = checkNotNull(DemoData.appCounts[DemoApp.News.packageName]).copy(coverage = observed)
+
+    @Test
+    fun givenRecordedCoverage_whenExpanded_thenReasonsFollowTheCounts() {
+        composeTestRule.captureMultiDevice("FilteringCoverage") {
+            Surface(Modifier.padding(16.dp).widthIn(max = 480.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                CoverageContent(report, true, {}, {}, Modifier.verticalScroll(rememberScrollState()))
+            }
+        }
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_coverage_pinned)).assertExists()
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_coverage_partial)).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenMixedVersions_whenShownWithLargeText_thenPartialHistoryIsExplained() {
+        capturePhone("FilteringCoverage_zh", darkMode = true) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(1.35f)) {
+                Surface(Modifier.padding(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                    CoverageContent(report.copy(coverage = observed.copy(partial = true, tlsPassthrough = emptyMap())), true, {}, {}, Modifier.verticalScroll(rememberScrollState()))
+                }
+            }
+        }
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_coverage_partial)).assertExists()
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_coverage_encrypted)).assertDoesNotExist()
+    }
+
+    @Test
+    fun givenACollapsedCard_whenToggling_thenOnlyAnExplicitTapOpensActivity() {
+        var opened = 0
+        composeTestRule.setContent {
+            ADBlockerTheme {
+                CoverageDetails(report, { opened++ }, Modifier.verticalScroll(rememberScrollState()))
+            }
+        }
+        val activity = composeTestRule.activity
+        val toggle = composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_coverage_title))
+        val detail = composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_coverage_pinned))
+        detail.assertDoesNotExist()
+        toggle.performClick()
+        detail.assertExists()
+        assertEquals(0, opened)
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_appdetail_requests)).performScrollTo().performClick()
+        assertEquals(1, opened)
+        toggle.performScrollTo().performClick()
+        detail.assertDoesNotExist()
+    }
+
     private fun state(app: DemoApp) = AppDetailUiState(
         loading = false,
         entry = DemoData.entry(app),
-        counts = ReadState.Available(DemoData.appCounts[app.packageName]),
+        counts = ReadState.Available(DemoData.appCounts[app.packageName]?.copy(coverage = observed)),
         pinned = ReadState.Available(DemoData.pinned.filter { it.packageName == app.packageName }),
     )
 
