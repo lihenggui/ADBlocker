@@ -160,4 +160,24 @@
     <string name="feature_activity_save_rule">Save rule</string>
     <string name="feature_activity_test_draft">Test draft</string>
     <string name="feature_activity_rule_saved">Rule saved</string>
+    <string name="feature_activity_temp_new">Temporary exception</string>
+    <string name="feature_activity_temp_list">Temporary exceptions</string>
+    <string name="feature_activity_temp_path">Allow this path</string>
+    <string name="feature_activity_temp_host">Allow this host</string>
+    <string name="feature_activity_temp_skip">Pause HTTPS inspection</string>
+    <string name="feature_activity_temp_path_help">Covers every query on this path. Requires a readable URL.</string>
+    <string name="feature_activity_temp_host_help">Allows all paths on this host, excluding subdomains.</string>
+    <string name="feature_activity_temp_skip_help">Domain rules still apply. New connections stay encrypted.</string>
+    <string name="feature_activity_temp_lifetime">Ends when time runs out or filtering stops. You may need to reconnect.</string>
+    <string name="feature_activity_temp_shared">Applies to every app in this shared group.</string>
+    <string name="feature_activity_temp_apply">Apply exception</string>
+    <string name="feature_activity_temp_revoke">Revoke</string>
+    <string name="feature_activity_temp_left">%1$s left</string>
+    <string name="feature_activity_temp_empty">No active exceptions. Open a recorded request to add one.</string>
+    <string name="feature_activity_temp_applied">Allowed by a temporary exception</string>
+    <string name="feature_activity_temp_conflict">Revoke the conflicting HTTPS or path exception first.</string>
+    <string name="feature_activity_temp_inactive">This app is no longer being filtered.</string>
+    <string name="feature_activity_temp_full">All 64 slots are in use. Revoke an exception first.</string>
+    <string name="feature_activity_temp_unavailable">Couldn’t confirm active exceptions. Check that filtering is running.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d min</string>
 </resources>

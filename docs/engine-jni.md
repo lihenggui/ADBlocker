@@ -40,6 +40,14 @@ Declared in `li.mercury.adblocker.core.engine.Engine`:
   `stream` runs. Commands that exist only under root (`run`, `trust`,
   `unhook`, `module-stop`) exit with 2. `command` may be called from several
   threads at once; the engine serialises changes to its files.
+- `temporary --json` requires a running session. The input is one JSON
+  command of at most 8192 bytes, with `action` set to `list`, `grant` or
+  `revoke`. A grant names the app key (including the profile), exact host,
+  `mode` (`allow_host`, `allow_path` or `skip_https`), `minutes` (5, 15 or
+  60) and, for paths only, `address` without a query. Revoke takes the
+  current entry's `id`. A renewal replaces that ID. The response includes
+  up to 64 entries with remaining milliseconds and any `issue` (`inactive`,
+  `full` or `conflict`). Exceptions are never saved, restored or transferred.
 - `start` takes ownership of the descriptor: the app passes
   `ParcelFileDescriptor.detachFd()`. The engine makes it non-blocking and
   closes it on `stop`. `start` after `stop`, with a new descriptor, starts

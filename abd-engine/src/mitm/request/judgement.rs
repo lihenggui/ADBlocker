@@ -332,6 +332,28 @@ impl<'a> MatchedRequest<'a> {
             .evaluate(self.filters, &self.url, kind, include_transforms)
     }
 
+    pub(super) fn temporarily_allowed(&self, kind: RequestKind) -> bool {
+        let effect = self.shared.ctx.services.policy.temporary.effect(
+            &self.shared.package,
+            self.host,
+            Some(self.original_url),
+        );
+        if !effect.host && !effect.path {
+            return false;
+        }
+        self.record(&RequestDecision {
+            stage: Stage::Request,
+            action: Some(LocalAction::Temporary),
+            matched_rule: None,
+            blocked: false,
+            redirect: None,
+            rewritten_url: None,
+            kind,
+            page: self.metadata.told,
+        });
+        true
+    }
+
     pub(super) fn record_redirect(&self, mut decision: RequestDecision<'_>) {
         decision.action = Some(LocalAction::Redirect);
         decision.blocked = true;

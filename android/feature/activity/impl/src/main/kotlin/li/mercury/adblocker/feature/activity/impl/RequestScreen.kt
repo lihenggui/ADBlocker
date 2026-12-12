@@ -89,6 +89,7 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
     // The request is kept in memory only: after the process ended it is gone.
     LaunchedEffect(state.gone) { if (state.gone) onClose() }
     val request = state.request ?: return
+    val temporary = temporaryController()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val transitions = rememberScreenTransitions()
     BackHandler(enabled = draft != null) { viewModel.edit(DraftAction.Close) }
@@ -110,6 +111,9 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
                         onTrust = viewModel::trustSite,
                         onBlock = viewModel::blockHost,
                         onBlockInApp = viewModel::blockHostInApp,
+                        onTemporary = {
+                            TemporaryDraft.from(request, state.app?.label)?.let { temporary.act(TemporaryAction.Edit(it)) }
+                        },
                         onCreate = { viewModel.edit(DraftAction.Open) },
                         onAllow = viewModel::allowHost,
                         onAllowInApp = viewModel::allowHostInApp,
@@ -129,6 +133,7 @@ internal class RequestActionCallbacks(
     val onTrust: () -> Unit,
     val onBlock: () -> Unit,
     val onBlockInApp: () -> Unit,
+    val onTemporary: () -> Unit = {},
     val onCreate: () -> Unit = {},
     val onAllow: () -> Unit,
     val onAllowInApp: () -> Unit,
@@ -238,6 +243,7 @@ private fun DecisionFacts(request: RequestEvent) {
         Fact(stringResource(R.string.feature_activity_action)) {
             if (request.rewritten) Text(stringResource(R.string.feature_activity_rewritten))
             when (request.action) {
+                LocalAction.Temporary -> Text(stringResource(R.string.feature_activity_temp_applied))
                 LocalAction.Redirect -> Text(stringResource(R.string.feature_activity_redirected))
                 LocalAction.Substitute -> Text(stringResource(R.string.feature_activity_substituted))
                 null -> Unit
@@ -283,6 +289,11 @@ private fun RequestActions(
 
             Verdict.Passed -> if (request.reason == PassReason.Pinned) {
                 FilledTonalButton(onClick = actions.onForget) { Text(stringResource(R.string.feature_activity_forget)) }
+            }
+        }
+        if (exceptionHost(request.host) != null) {
+            OutlinedButton(onClick = actions.onTemporary) {
+                ActionLabel(AdbIcons.Schedule, stringResource(R.string.feature_activity_temp_new))
             }
         }
         if (state.canCreateRule) {
@@ -338,6 +349,7 @@ private fun Fact(label: String, value: @Composable () -> Unit) {
 }
 
 private fun reasonText(reason: PassReason) = when (reason) {
+    PassReason.Temporary -> R.string.feature_activity_temp_applied
     PassReason.Pinned -> R.string.feature_activity_reason_pinned
     PassReason.ExclusionsPending -> R.string.feature_activity_reason_exclusions_pending
     PassReason.DomainOnly -> R.string.feature_activity_reason_hosts_only

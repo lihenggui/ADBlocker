@@ -25,11 +25,14 @@ import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
 import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.RuleIssueCode
 import li.mercury.adblocker.core.model.RuleIssueKind
 import li.mercury.adblocker.core.model.RuleIssueReason
 import li.mercury.adblocker.core.model.RuleSource
+import li.mercury.adblocker.core.model.TemporaryChange
+import li.mercury.adblocker.core.model.TemporaryMode
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.model.WatchEvent
@@ -49,6 +52,16 @@ import kotlin.test.assertTrue
  * here, so that a change on either side fails a test on the other.
  */
 class AbdProtocolTest {
+    @Test
+    fun givenATemporaryException_whenReadingItsState_thenTheOriginalProfileAndRouteRoundTrip() {
+        val entry = parseTemporary(case("temporary.json")).entries.single()
+        assertEquals(37L, entry.app.profileSerial)
+        assertEquals(TemporaryMode.AllowPath, entry.mode)
+        assertEquals(300000L, entry.remainingMs)
+        val grant = TemporaryChange.Grant(entry.app, entry.host, entry.mode, entry.address, 5)
+        assertEquals(case("temporary-input.json").trim(), encodeTemporary(grant))
+    }
+
     private val cases = File(System.getProperty("protocolCases") ?: error("protocolCases is set by core/data/build.gradle.kts"))
 
     private fun case(name: String) = cases.resolve(name).readText()
@@ -490,7 +503,7 @@ class AbdProtocolTest {
     fun watchedRequestsAndDropsAreRead() {
         val events = case("watch.jsonl").lines().filter { it.isNotBlank() }.mapIndexed { index, line -> parseWatchLine(line, index.toLong()) }
         val requests = events.filterIsInstance<WatchEvent.Request>().map { it.event }
-        assertEquals(listOf(Verdict.Blocked, Verdict.Allowed, Verdict.HostBlocked, Verdict.Passed), requests.map { it.verdict })
+        assertEquals(listOf(Verdict.Blocked, Verdict.Allowed, Verdict.HostBlocked, Verdict.Passed, Verdict.Passed, Verdict.Allowed), requests.map { it.verdict })
         assertEquals(Instant.ofEpochMilli(1763538401123), requests.first().time)
         assertEquals("script", requests.first().kind)
         assertEquals("POST", requests.first().method)
@@ -501,7 +514,9 @@ class AbdProtocolTest {
         assertTrue(requests[1].rewritten)
         assertEquals(DecisionStage.Connection, requests[2].stage)
         assertNull(requests[2].method)
-        assertEquals(PassReason.Pinned, requests.last().reason)
+        assertEquals(PassReason.Pinned, requests[3].reason)
+        assertEquals(PassReason.Temporary, requests[4].reason)
+        assertEquals(LocalAction.Temporary, requests[5].action)
         assertEquals(WatchEvent.Dropped(12), events.last())
     }
 

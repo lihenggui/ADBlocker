@@ -27,6 +27,8 @@ import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
+import li.mercury.adblocker.core.model.TemporaryChange
+import li.mercury.adblocker.core.model.TemporaryState
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -47,6 +49,9 @@ interface RulesRepository {
 
     /** Which lines of [text] would not be applied, and why. */
     suspend fun check(text: String): RulesCheck
+
+    /** Changes or reads the active engine's in-memory exceptions. */
+    suspend fun temporary(change: TemporaryChange): TemporaryState
 
     /** Matches one draft in memory against the recording, independently of installed rules. */
     suspend fun previewRule(rule: String, event: RequestEvent): Boolean
@@ -113,6 +118,8 @@ internal class AbdRulesRepository @Inject constructor(
     override suspend fun save(text: String) = changes.changing { abd.setUserRules(text) }
 
     override suspend fun check(text: String): RulesCheck = abd.checkRules(text)
+
+    override suspend fun temporary(change: TemporaryChange): TemporaryState = abd.temporary(change)
 
     override suspend fun previewRule(rule: String, event: RequestEvent): Boolean = abd.previewRule(rule, event)
 

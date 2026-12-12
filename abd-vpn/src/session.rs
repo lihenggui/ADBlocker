@@ -91,6 +91,15 @@ pub struct Session {
 struct InApp<'a>(&'a Session);
 
 impl Host for InApp<'_> {
+    fn temporary(
+        &self,
+        command: abd_engine::protocol::TemporaryCommand,
+    ) -> Result<abd_engine::protocol::TemporaryState> {
+        self.0
+            .running(|_| self.0.engine.temporary(command))
+            .context("VPN is not running")?
+    }
+
     fn running(&self) -> Option<i32> {
         self.0.running(|_| std::process::id() as i32)
     }
@@ -481,6 +490,7 @@ impl Session {
     /// is done.
     pub fn stop(&self) {
         let running = self.tunnel.lock().unwrap().take();
+        self.engine.clear_temporary();
         if let Some(RunningTunnel { stop, task, .. }) = running {
             let _ = stop.send(());
             let _ = self.runtime().block_on(task);

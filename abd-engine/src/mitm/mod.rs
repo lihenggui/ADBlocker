@@ -274,6 +274,12 @@ macro_rules! trace {
 }
 use trace;
 
+enum NameUse {
+    Lookup,
+    Transport,
+    Alias,
+}
+
 impl Ctx {
     pub fn open(
         lists: Lists,
@@ -367,6 +373,19 @@ impl Ctx {
             .is_some_and(|package| package.as_ref() == expected)
     }
 
+    pub fn temporary(
+        &self,
+        command: crate::protocol_types::TemporaryCommand,
+    ) -> anyhow::Result<crate::protocol_types::TemporaryState> {
+        // Keep grant and selection publication ordered even during a profile replacement.
+        let active = self.selection.apps.read().unwrap();
+        self.services.policy.temporary.apply(command, |key| {
+            active.iter().any(|(uid, name)| {
+                (10_000..20_000).contains(&(uid % 100_000)) && name.as_ref() == key
+            })
+        })
+    }
+
     pub fn has_address_rules(&self) -> bool {
         self.lists.filters.read().unwrap().has_address_rules()
     }
@@ -408,8 +427,25 @@ impl Ctx {
         self.services.live.host_blocked(package, dst);
     }
 
+    pub(crate) fn temporary_host(&self, uid: u32, host: &str) -> bool {
+        self.package(uid)
+            .is_some_and(|app| self.services.policy.temporary.effect(&app, host, None).host)
+    }
+
+    pub(crate) fn blocks_lookup(&self, uid: u32, host: &str) -> bool {
+        self.blocks_name(uid, host, NameUse::Lookup)
+    }
+
+    pub(crate) fn blocks_alias(&self, uid: u32, host: &str) -> bool {
+        self.blocks_name(uid, host, NameUse::Alias)
+    }
+
     /// Evaluate a visible name only after the ingress has admitted the app.
     pub fn blocks_udp_host(&self, uid: u32, host: &str) -> bool {
+        self.blocks_name(uid, host, NameUse::Transport)
+    }
+
+    fn blocks_name(&self, uid: u32, host: &str, usage: NameUse) -> bool {
         let Some(host) = crate::host::canonical_authority(host, "https", 443)
             .filter(|name| !name.explicit_port)
             .map(|name| name.host)
@@ -421,14 +457,29 @@ impl Ctx {
         };
         let exclusions = self.lists.exclusions.read().unwrap().clone();
         let allow = self.lists.allow.read().unwrap().clone();
-        let blocked = self.services.policy.decide_named(
-            &package,
-            &host,
-            self.app_filters(&self.filters(), &package),
-            &exclusions,
-            &allow,
-            !self.selection.url_filtering.load(Relaxed),
-        ) == Verdict::Block;
+        let filters = self.filters();
+        let filters = self.app_filters(&filters, &package);
+        let domain_only = !self.selection.url_filtering.load(Relaxed);
+        let policy = &self.services.policy;
+        if matches!(usage, NameUse::Lookup)
+            && !domain_only
+            && policy.can_defer_lookup(
+                &package,
+                &host,
+                &exclusions,
+                self.can_inspect_https(self.app_https_enabled(&package)),
+            )
+        {
+            return false;
+        }
+        let blocked = if matches!(usage, NameUse::Alias) {
+            !allow.covers(&host)
+                && policy.untrusted_name(&package, &host, filters, &exclusions, domain_only)
+                    == Verdict::Block
+        } else {
+            policy.decide_named(&package, &host, filters, &exclusions, &allow, domain_only)
+                == Verdict::Block
+        };
         if blocked {
             self.services
                 .stats
@@ -460,8 +511,14 @@ impl Ctx {
         let filters = self.app_filters(&filters, package);
         // The user may have trusted the host, or taken the app out, while
         // the server was asked: neither is blocked any more.
-        let judged =
-            self.is_package(uid, package) && !self.lists.allow.read().unwrap().covers(host);
+        let judged = self.is_package(uid, package)
+            && !self.lists.allow.read().unwrap().covers(host)
+            && !self
+                .services
+                .policy
+                .temporary
+                .effect(package, host, None)
+                .host;
         let blocked = judged
             && match reason {
                 Reason::Untrusted | Reason::Unverified => filters.blocks_unread(host),

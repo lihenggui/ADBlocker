@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Simpan aturan</string>
     <string name="feature_activity_test_draft">Uji draf</string>
     <string name="feature_activity_rule_saved">Aturan disimpan</string>
+    <string name="feature_activity_temp_new">Pengecualian sementara</string>
+    <string name="feature_activity_temp_list">Pengecualian sementara</string>
+    <string name="feature_activity_temp_path">Izinkan jalur ini</string>
+    <string name="feature_activity_temp_host">Izinkan host ini</string>
+    <string name="feature_activity_temp_skip">Jeda pemeriksaan HTTPS</string>
+    <string name="feature_activity_temp_path_help">Mencakup semua kueri jalur ini jika URL dapat dibaca.</string>
+    <string name="feature_activity_temp_host_help">Semua jalur di host ini diizinkan, kecuali subdomain.</string>
+    <string name="feature_activity_temp_skip_help">Aturan domain tetap berlaku. Koneksi baru tetap terenkripsi.</string>
+    <string name="feature_activity_temp_lifetime">Berakhir saat waktu habis atau pemfilteran berhenti. Mungkin perlu tersambung ulang.</string>
+    <string name="feature_activity_temp_shared">Berlaku untuk semua aplikasi dalam grup ini.</string>
+    <string name="feature_activity_temp_apply">Terapkan pengecualian</string>
+    <string name="feature_activity_temp_revoke">Cabut</string>
+    <string name="feature_activity_temp_left">Tersisa %1$s</string>
+    <string name="feature_activity_temp_empty">Tidak ada pengecualian aktif. Buka permintaan terekam untuk menambahkan.</string>
+    <string name="feature_activity_temp_applied">Diizinkan oleh pengecualian sementara</string>
+    <string name="feature_activity_temp_conflict">Cabut dulu pengecualian HTTPS atau jalur yang bertentangan.</string>
+    <string name="feature_activity_temp_inactive">Aplikasi ini tidak lagi difilter.</string>
+    <string name="feature_activity_temp_full">Batas 64 tercapai. Cabut satu pengecualian dahulu.</string>
+    <string name="feature_activity_temp_unavailable">Pengecualian aktif tidak dapat dikonfirmasi. Periksa pemfilteran.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d mnt</string>
 </resources>

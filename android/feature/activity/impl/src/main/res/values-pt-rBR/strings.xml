@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Salvar regra</string>
     <string name="feature_activity_test_draft">Testar rascunho</string>
     <string name="feature_activity_rule_saved">Regra salva</string>
+    <string name="feature_activity_temp_new">Exceção temporária</string>
+    <string name="feature_activity_temp_list">Exceções temporárias</string>
+    <string name="feature_activity_temp_path">Permitir este caminho</string>
+    <string name="feature_activity_temp_host">Permitir este host</string>
+    <string name="feature_activity_temp_skip">Pausar inspeção HTTPS</string>
+    <string name="feature_activity_temp_path_help">Inclui todas as consultas deste caminho quando a URL é legível.</string>
+    <string name="feature_activity_temp_host_help">Permite todos os caminhos deste host, exceto subdomínios.</string>
+    <string name="feature_activity_temp_skip_help">As regras de domínio continuam. Novas conexões ficam criptografadas.</string>
+    <string name="feature_activity_temp_lifetime">Termina ao expirar ou parar a filtragem. Pode ser preciso reconectar.</string>
+    <string name="feature_activity_temp_shared">Afeta todos os apps deste grupo.</string>
+    <string name="feature_activity_temp_apply">Aplicar exceção</string>
+    <string name="feature_activity_temp_revoke">Revogar</string>
+    <string name="feature_activity_temp_left">Restam %1$s</string>
+    <string name="feature_activity_temp_empty">Sem exceções ativas. Abra uma solicitação gravada para adicionar uma.</string>
+    <string name="feature_activity_temp_applied">Permitida por exceção temporária</string>
+    <string name="feature_activity_temp_conflict">Revogue antes a exceção de HTTPS ou caminho em conflito.</string>
+    <string name="feature_activity_temp_inactive">Este app já não é filtrado.</string>
+    <string name="feature_activity_temp_full">Limite de 64 atingido. Revogue uma exceção.</string>
+    <string name="feature_activity_temp_unavailable">Não foi possível confirmar as exceções. Verifique a filtragem.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d min</string>
 </resources>

@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Regel speichern</string>
     <string name="feature_activity_test_draft">Entwurf testen</string>
     <string name="feature_activity_rule_saved">Regel gespeichert</string>
+    <string name="feature_activity_temp_new">Temporäre Ausnahme</string>
+    <string name="feature_activity_temp_list">Temporäre Ausnahmen</string>
+    <string name="feature_activity_temp_path">Diesen Pfad erlauben</string>
+    <string name="feature_activity_temp_host">Diesen Host erlauben</string>
+    <string name="feature_activity_temp_skip">HTTPS-Prüfung pausieren</string>
+    <string name="feature_activity_temp_path_help">Gilt für alle Abfragen dieses Pfads bei lesbarer URL.</string>
+    <string name="feature_activity_temp_host_help">Erlaubt alle Pfade dieses Hosts ohne Subdomains.</string>
+    <string name="feature_activity_temp_skip_help">Domainregeln bleiben aktiv. Neue Verbindungen bleiben verschlüsselt.</string>
+    <string name="feature_activity_temp_lifetime">Endet bei Zeitablauf oder Filterstopp. Eventuell neu verbinden.</string>
+    <string name="feature_activity_temp_shared">Gilt für alle Apps dieser Gruppe.</string>
+    <string name="feature_activity_temp_apply">Ausnahme anwenden</string>
+    <string name="feature_activity_temp_revoke">Widerrufen</string>
+    <string name="feature_activity_temp_left">Noch %1$s</string>
+    <string name="feature_activity_temp_empty">Keine aktiven Ausnahmen. Zum Hinzufügen eine aufgezeichnete Anfrage öffnen.</string>
+    <string name="feature_activity_temp_applied">Durch temporäre Ausnahme erlaubt</string>
+    <string name="feature_activity_temp_conflict">Zuerst die widersprüchliche HTTPS- oder Pfadausnahme widerrufen.</string>
+    <string name="feature_activity_temp_inactive">Diese App wird nicht mehr gefiltert.</string>
+    <string name="feature_activity_temp_full">Alle 64 Plätze belegt. Zuerst eine Ausnahme widerrufen.</string>
+    <string name="feature_activity_temp_unavailable">Aktive Ausnahmen unbekannt. Prüfe, ob die Filterung läuft.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d Min.</string>
 </resources>

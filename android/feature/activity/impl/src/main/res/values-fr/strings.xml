@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Enregistrer</string>
     <string name="feature_activity_test_draft">Tester le brouillon</string>
     <string name="feature_activity_rule_saved">Règle enregistrée</string>
+    <string name="feature_activity_temp_new">Exception temporaire</string>
+    <string name="feature_activity_temp_list">Exceptions temporaires</string>
+    <string name="feature_activity_temp_path">Autoriser ce chemin</string>
+    <string name="feature_activity_temp_host">Autoriser cet hôte</string>
+    <string name="feature_activity_temp_skip">Suspendre l’inspection HTTPS</string>
+    <string name="feature_activity_temp_path_help">Inclut tous les paramètres du chemin si l’URL est lisible.</string>
+    <string name="feature_activity_temp_host_help">Autorise tous les chemins de cet hôte, sans les sous-domaines.</string>
+    <string name="feature_activity_temp_skip_help">Les règles de domaine restent actives. Les nouvelles connexions restent chiffrées.</string>
+    <string name="feature_activity_temp_lifetime">Expire à la fin du délai ou à l’arrêt du filtrage. Une reconnexion peut être nécessaire.</string>
+    <string name="feature_activity_temp_shared">Concerne toutes les applis du groupe.</string>
+    <string name="feature_activity_temp_apply">Appliquer l’exception</string>
+    <string name="feature_activity_temp_revoke">Révoquer</string>
+    <string name="feature_activity_temp_left">Temps restant %1$s</string>
+    <string name="feature_activity_temp_empty">Aucune exception active. Ouvrez une requête enregistrée pour en ajouter une.</string>
+    <string name="feature_activity_temp_applied">Autorisée par une exception temporaire</string>
+    <string name="feature_activity_temp_conflict">Révoquez d’abord l’exception HTTPS ou de chemin incompatible.</string>
+    <string name="feature_activity_temp_inactive">Cette appli n’est plus filtrée.</string>
+    <string name="feature_activity_temp_full">Limite de 64 atteinte. Révoquez une exception.</string>
+    <string name="feature_activity_temp_unavailable">Impossible de confirmer les exceptions. Vérifiez que le filtrage fonctionne.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d min</string>
 </resources>

@@ -88,6 +88,12 @@ pub(super) fn guard_site(
                 .as_ref()
                 .is_some_and(|(serial, tls)| !ctx.selection.profile_tls_is_current(*serial, tls))
             || exclusions.covers(package, host)
+            || ctx
+                .services
+                .policy
+                .temporary
+                .effect(package, host, None)
+                .skip_https
             || ctx.lists.allow.read().unwrap().covers(host)
         {
             // A request on a previously terminated connection cannot be
@@ -115,7 +121,15 @@ pub(super) fn guard_domain(
     url_filtering: bool,
 ) -> Option<Response<Body>> {
     let host = host.filter(|_| !url_filtering)?;
-    if !filters.blocks_domain(host) {
+    if !filters.blocks_domain(host)
+        || shared
+            .ctx
+            .services
+            .policy
+            .temporary
+            .effect(&shared.package, host, None)
+            .host
+    {
         return None;
     }
     let Shared { ctx, package, .. } = shared;

@@ -36,8 +36,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import li.mercury.adblocker.core.engine.exclusiveAppUid
+import li.mercury.adblocker.core.model.AppIdentity
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.TemporaryChange
+import li.mercury.adblocker.core.model.TemporaryMode
 import li.mercury.adblocker.core.model.VpnState
 import java.time.Duration
 import java.time.Instant
@@ -153,7 +156,15 @@ class VpnDeviceTest {
             assertEquals(abd.stats(starts), overview.stats)
             assertEquals(abd.lists(), overview.lists)
             assertEquals("true failed", https(waitForVpn = true))
+            val grant = TemporaryChange.Grant(AppIdentity(probe), "example.com", TemporaryMode.AllowHost, null, 5)
+            val entry = abd.temporary(grant).entries.single()
+            assertEquals(grant.app, entry.app)
+            assertEquals("true 200", https(waitForVpn = true))
+            assertTrue(abd.temporary(TemporaryChange.Revoke(entry.id)).entries.isEmpty())
+            assertEquals("true failed", https(waitForVpn = true))
+            abd.temporary(grant)
             abd.pauseApp(probe, 1)
+            assertTrue(abd.temporary(TemporaryChange.List).entries.isEmpty())
             val ends = checkNotNull(abd.apps().single { it.packageName == probe }.pausedUntil)
             assertEquals("true 200", https(waitForVpn = true))
             delay(Duration.between(Instant.now(), ends).toMillis().coerceAtLeast(0))

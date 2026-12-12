@@ -194,7 +194,7 @@ impl<'a> Question<'a> {
 pub fn blocked_answer(ctx: &Ctx, uid: u32, question: &Question<'_>, ttl: u32) -> Option<Vec<u8>> {
     let host = question.host()?;
     let mode = ctx.dns_config().block_response;
-    ctx.blocks_udp_host(uid, &host)
+    ctx.blocks_lookup(uid, &host)
         .then(|| question.local_answer_with(ttl, false, mode))
 }
 
@@ -214,11 +214,11 @@ pub fn filter_reply(
         return None;
     }
     let host = question.host()?;
-    if ctx.lists.allow.read().unwrap().covers(&host) {
+    if ctx.lists.allow.read().unwrap().covers(&host) || ctx.temporary_host(uid, &host) {
         return None;
     }
     for target in cname_targets(reply, &host) {
-        if ctx.blocks_udp_host(uid, &target) {
+        if ctx.blocks_alias(uid, &target) {
             return Some(question.local_answer_with(ttl, false, cfg.block_response));
         }
     }

@@ -112,6 +112,10 @@ struct Daemon<'a> {
 }
 
 impl abd_engine::cli::Host for Daemon<'_> {
+    fn temporary(&self, command: protocol::TemporaryCommand) -> Result<protocol::TemporaryState> {
+        live::temporary(&self.paths.watch(), command)
+    }
+
     fn running(&self) -> Option<i32> {
         lifecycle::daemon(self.paths)
     }

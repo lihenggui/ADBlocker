@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Lưu quy tắc</string>
     <string name="feature_activity_test_draft">Thử bản nháp</string>
     <string name="feature_activity_rule_saved">Đã lưu quy tắc</string>
+    <string name="feature_activity_temp_new">Ngoại lệ tạm thời</string>
+    <string name="feature_activity_temp_list">Ngoại lệ tạm thời</string>
+    <string name="feature_activity_temp_path">Cho phép đường dẫn này</string>
+    <string name="feature_activity_temp_host">Cho phép máy chủ này</string>
+    <string name="feature_activity_temp_skip">Tạm dừng kiểm tra HTTPS</string>
+    <string name="feature_activity_temp_path_help">Gồm mọi truy vấn trên đường dẫn này khi đọc được URL.</string>
+    <string name="feature_activity_temp_host_help">Cho phép mọi đường dẫn trên máy chủ này, trừ miền phụ.</string>
+    <string name="feature_activity_temp_skip_help">Quy tắc tên miền vẫn áp dụng. Kết nối mới vẫn được mã hóa.</string>
+    <string name="feature_activity_temp_lifetime">Hết hiệu lực khi hết giờ hoặc ngừng lọc. Có thể cần kết nối lại.</string>
+    <string name="feature_activity_temp_shared">Áp dụng cho mọi ứng dụng trong nhóm này.</string>
+    <string name="feature_activity_temp_apply">Áp dụng ngoại lệ</string>
+    <string name="feature_activity_temp_revoke">Thu hồi</string>
+    <string name="feature_activity_temp_left">Còn %1$s</string>
+    <string name="feature_activity_temp_empty">Không có ngoại lệ nào. Mở yêu cầu đã ghi để thêm.</string>
+    <string name="feature_activity_temp_applied">Được cho phép nhờ ngoại lệ tạm thời</string>
+    <string name="feature_activity_temp_conflict">Hãy thu hồi ngoại lệ HTTPS hoặc đường dẫn xung đột trước.</string>
+    <string name="feature_activity_temp_inactive">Ứng dụng này không còn được lọc.</string>
+    <string name="feature_activity_temp_full">Đã đạt giới hạn 64. Hãy thu hồi một ngoại lệ.</string>
+    <string name="feature_activity_temp_unavailable">Không xác nhận được các ngoại lệ. Kiểm tra xem tính năng lọc có đang chạy không.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d phút</string>
 </resources>

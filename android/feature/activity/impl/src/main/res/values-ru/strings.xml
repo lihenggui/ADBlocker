@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Сохранить</string>
     <string name="feature_activity_test_draft">Проверить</string>
     <string name="feature_activity_rule_saved">Правило сохранено</string>
+    <string name="feature_activity_temp_new">Временное исключение</string>
+    <string name="feature_activity_temp_list">Временные исключения</string>
+    <string name="feature_activity_temp_path">Разрешить этот путь</string>
+    <string name="feature_activity_temp_host">Разрешить этот хост</string>
+    <string name="feature_activity_temp_skip">Приостановить проверку HTTPS</string>
+    <string name="feature_activity_temp_path_help">Все запросы к этому пути, если URL доступен.</string>
+    <string name="feature_activity_temp_host_help">Все пути хоста без поддоменов.</string>
+    <string name="feature_activity_temp_skip_help">Правила доменов действуют. Новые соединения остаются зашифрованными.</string>
+    <string name="feature_activity_temp_lifetime">Действует до истечения срока или остановки фильтрации. Может потребоваться переподключение.</string>
+    <string name="feature_activity_temp_shared">Действует для всех приложений группы.</string>
+    <string name="feature_activity_temp_apply">Применить исключение</string>
+    <string name="feature_activity_temp_revoke">Отозвать</string>
+    <string name="feature_activity_temp_left">Осталось %1$s</string>
+    <string name="feature_activity_temp_empty">Нет активных исключений. Чтобы добавить, откройте записанный запрос.</string>
+    <string name="feature_activity_temp_applied">Разрешено временным исключением</string>
+    <string name="feature_activity_temp_conflict">Сначала отзовите несовместимое исключение HTTPS или пути.</string>
+    <string name="feature_activity_temp_inactive">Приложение больше не фильтруется.</string>
+    <string name="feature_activity_temp_full">Достигнут предел в 64 записи. Отзовите исключение.</string>
+    <string name="feature_activity_temp_unavailable">Не удалось проверить исключения. Проверьте работу фильтрации.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d мин</string>
 </resources>

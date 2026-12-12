@@ -138,6 +138,15 @@ the new `.apk.zip` directly in your root manager.
   groups require an explicit choice of all filtered apps in this editor.
   **Test draft** checks only this rule against the recording. A successful
   test enables **Save rule**. Other rules can affect the final result.
+- **Temporary exception**: From a recorded request, allow one exact host or
+  path, or pause HTTPS inspection for that host. Choose 5, 15 or 60 minutes.
+  Only the recorded app in that profile is affected, including every member
+  of a shared UID. Paths include the scheme, host and port, ignore queries
+  and require a readable URL. A host exception excludes subdomains. Pausing
+  inspection leaves domain rules in effect. Open the clock in **Activity**
+  to review and revoke exceptions, even after clearing the recording. They
+  expire in memory and end when filtering stops. Existing connections and
+  cached DNS answers may persist until the app reconnects or resolves again.
 - **Settings**: Switch between Root and VPN modes, configure HTTPS filtering,
   DNS, and (in VPN mode) Outbound proxy, toggle Stealth tracking switches or
   local userscripts, export or restore configuration backups, and open
@@ -428,6 +437,7 @@ list.
 | `abd url-filtering on\|off` | Enable or disable URL filtering for all filtered apps. |
 | `abd cosmetic on\|off` | Enable or disable page element hiding on decrypted pages (on by default). |
 | `abd activity-buffer on\|off` | Enable or disable the bounded in-memory activity ring buffer (off by default). |
+| `abd temporary --json` | List, grant or revoke a temporary exception in the running engine. Supply one JSON command on stdin. |
 | `abd watch clear` | Discard events currently held in the in-memory activity ring buffer. |
 | `abd allow add <host>` | Exempt a host and its subdomains from blocking and decryption. Manage with `abd allow remove <host>` and `abd allow list`. |
 | `abd https-exclusion add <host>` | Skip HTTPS decryption for a host (prefix with `!` to override a bundled exclusion). Manage with `remove` and `list`. |

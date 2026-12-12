@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.transport.AbdTransport
 import li.mercury.adblocker.core.data.transport.TransportSource
 import li.mercury.adblocker.core.model.RequestEvent
+import li.mercury.adblocker.core.model.TemporaryChange
 import li.mercury.adblocker.core.model.Verdict
 import java.time.Instant
 import kotlin.test.Test
@@ -38,6 +39,7 @@ class CheckCommandTest {
                 override suspend fun run(args: List<String>, label: String, input: String?): String {
                     commands += args
                     inputs += input
+                    if (args.first() == "temporary") return """{"entries":[],"issue":null}"""
                     if (args.getOrNull(1) == "preview") return """{"matched":true}"""
                     if (args.first() == "rules") {
                         if (legacyDaemon && args.last() == "--json") throw AbdException.ModuleOutdated()
@@ -50,6 +52,14 @@ class CheckCommandTest {
             }
         },
     )
+
+    @Test
+    fun givenATemporaryException_whenRevoking_thenOnlyStdinContainsTheId() = runTest {
+        val id = "1234567890abcdef1234567890abcdef"
+        client.temporary(TemporaryChange.Revoke(id))
+        assertEquals(listOf("temporary", "--json"), commands.single())
+        assertTrue(id in checkNotNull(inputs.single()))
+    }
 
     @Test
     fun givenARecording_whenPreviewing_thenTheRequestAndRuleStayOutOfTheCommandArguments() = runTest {

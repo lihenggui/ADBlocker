@@ -216,7 +216,11 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   exports `ca`, `pinned`, `stats`, `pauses`, `handoff`, `userscripts/`, `proxy`, or caches. `forget` and its staging file `forget.new` name a
   package and maybe a host from `abd pinned forget` until the running
   engine confirms persistence.
-  `watch.sock` is root's only, and what happens is said on it only while somebody
+  `watch.sock` is root's only. A separate one-shot control request carries
+  temporary exceptions (app, host, optional exact path and expiration) to
+  and from the active engine without starting a recording. Up to 64 grants
+  live in memory, never in files, logs or exports. The socket carries
+  activity events only while somebody
   listens or while the user explicitly enabled `activity-buffer` (a bounded
   in-memory ring buffer, off by default, cleared when disabled or cleared via
   `abd watch clear`, and never written to disk). `state` holds opaque identities of loaded list files and can name profile serials whose HTTPS trust is ready. It

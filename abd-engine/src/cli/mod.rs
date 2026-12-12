@@ -51,6 +51,10 @@ use crate::settings::Settings;
 
 /// The program that runs the engine, as the commands need it.
 pub trait Host {
+    fn temporary(&self, _: protocol::TemporaryCommand) -> Result<protocol::TemporaryState> {
+        bail!("filtering engine unavailable")
+    }
+
     /// The process the engine runs in, if it runs.
     fn running(&self) -> Option<i32>;
     /// Has the running engine read again what the commands change. Does
@@ -218,6 +222,12 @@ pub(crate) fn run_with_defaults(
         ["https-exclusion", ..] => https_exclusion::run,
         ["list" | "lists", ..] => lists::run,
         ["rules", ..] => rules::run,
+        ["temporary", "--json"] => {
+            let text = crate::files::read_limited(input, crate::temporary::MAX_INPUT)
+                .map_err(|_| Malformed("invalid temporary exception".to_owned()))?;
+            let command = crate::temporary::parse(&text)?;
+            return print_json(out, &host.temporary(command)?);
+        }
         ["stealth", ..] => stealth::run,
         ["userscript" | "userscripts", ..] => userscript::run,
         ["status" | "overview" | "stats" | "check" | "pinned", ..] => query::run,

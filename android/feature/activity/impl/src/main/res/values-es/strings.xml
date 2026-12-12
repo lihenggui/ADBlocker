@@ -135,4 +135,24 @@
     <string name="feature_activity_save_rule">Guardar regla</string>
     <string name="feature_activity_test_draft">Probar borrador</string>
     <string name="feature_activity_rule_saved">Regla guardada</string>
+    <string name="feature_activity_temp_new">Excepción temporal</string>
+    <string name="feature_activity_temp_list">Excepciones temporales</string>
+    <string name="feature_activity_temp_path">Permitir esta ruta</string>
+    <string name="feature_activity_temp_host">Permitir este host</string>
+    <string name="feature_activity_temp_skip">Pausar inspección HTTPS</string>
+    <string name="feature_activity_temp_path_help">Incluye todas las consultas de esta ruta si la URL es legible.</string>
+    <string name="feature_activity_temp_host_help">Permite todas las rutas del host sin subdominios.</string>
+    <string name="feature_activity_temp_skip_help">Siguen las reglas de dominio. Las conexiones nuevas permanecen cifradas.</string>
+    <string name="feature_activity_temp_lifetime">Finaliza al vencer el plazo o detener el filtrado. Quizá debas reconectar.</string>
+    <string name="feature_activity_temp_shared">Se aplica a todas las apps del grupo.</string>
+    <string name="feature_activity_temp_apply">Aplicar excepción</string>
+    <string name="feature_activity_temp_revoke">Revocar</string>
+    <string name="feature_activity_temp_left">Quedan %1$s</string>
+    <string name="feature_activity_temp_empty">Sin excepciones activas. Abre una solicitud grabada para añadir una.</string>
+    <string name="feature_activity_temp_applied">Permitida por una excepción temporal</string>
+    <string name="feature_activity_temp_conflict">Revoca antes la excepción de HTTPS o de ruta incompatible.</string>
+    <string name="feature_activity_temp_inactive">Esta app ya no se filtra.</string>
+    <string name="feature_activity_temp_full">Ya hay 64 excepciones. Revoca una primero.</string>
+    <string name="feature_activity_temp_unavailable">No se pudieron confirmar las excepciones. Comprueba el filtrado.</string>
+    <string name="feature_activity_temp_short_minutes">%1$d min</string>
 </resources>

@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.withLock
 import li.mercury.adblocker.core.data.protocol.AppEligibility
 import li.mercury.adblocker.core.data.protocol.WorkProfile
 import li.mercury.adblocker.core.data.protocol.encodeRuleTrial
+import li.mercury.adblocker.core.data.protocol.encodeTemporary
 import li.mercury.adblocker.core.data.protocol.parseAllowList
 import li.mercury.adblocker.core.data.protocol.parseAppEligibility
 import li.mercury.adblocker.core.data.protocol.parseAppSelections
@@ -44,6 +45,7 @@ import li.mercury.adblocker.core.data.protocol.parseRulesCheck
 import li.mercury.adblocker.core.data.protocol.parseStats
 import li.mercury.adblocker.core.data.protocol.parseStatus
 import li.mercury.adblocker.core.data.protocol.parseStealthConfig
+import li.mercury.adblocker.core.data.protocol.parseTemporary
 import li.mercury.adblocker.core.data.protocol.parseUpdateEvent
 import li.mercury.adblocker.core.data.protocol.parseUserscript
 import li.mercury.adblocker.core.data.protocol.parseUserscripts
@@ -68,6 +70,8 @@ import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.StealthConfig
+import li.mercury.adblocker.core.model.TemporaryChange
+import li.mercury.adblocker.core.model.TemporaryState
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.WatchEvent
@@ -118,6 +122,9 @@ interface AbdClient {
     suspend fun userRules(): String
 
     suspend fun checkRules(text: String): RulesCheck
+
+    /** Changes or reads the active engine's in-memory exceptions. */
+    suspend fun temporary(change: TemporaryChange): TemporaryState
 
     /** Matches one draft in memory against the recording, independently of installed rules. */
     suspend fun previewRule(rule: String, event: RequestEvent): Boolean
@@ -298,6 +305,10 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun userRules() = abd("rules", "get", label = "rules get")
 
     override suspend fun checkRules(text: String) = parseRulesCheck(abd("rules", "check", "--json", label = "rules check", input = text))
+
+    override suspend fun temporary(change: TemporaryChange): TemporaryState = parseTemporary(
+        abd("temporary", "--json", label = "temporary", input = encodeTemporary(change)),
+    )
 
     override suspend fun previewRule(rule: String, event: RequestEvent): Boolean = parseRulePreview(
         abd("rules", "preview", "--json", label = "rules preview", input = encodeRuleTrial(rule, event)),

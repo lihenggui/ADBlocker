@@ -524,6 +524,17 @@ impl Engine {
         pins::take_requests(&self.ctx.services.policy, &self.paths.forget())
     }
 
+    pub fn temporary(
+        &self,
+        command: abd_engine::protocol::TemporaryCommand,
+    ) -> anyhow::Result<abd_engine::protocol::TemporaryState> {
+        self.ctx.temporary(command)
+    }
+
+    pub fn clear_temporary(&self) {
+        self.ctx.services.policy.temporary.retain(|_| false);
+    }
+
     /// What happens, as it happens, for whoever watches.
     pub fn live(&self) -> &Arc<live::Hub> {
         &self.ctx.services.live

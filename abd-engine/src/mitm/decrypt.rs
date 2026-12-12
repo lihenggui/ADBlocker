@@ -194,7 +194,22 @@ fn still_inspectable(ctx: &Ctx, peer: &Peer) -> Option<Reason> {
         Some(Reason::DomainOnly)
     } else if ctx.lists.allow.read().unwrap().covers(host) {
         Some(Reason::Trusted)
-    } else if exclusions.covers(package, host) {
+    } else if ctx
+        .services
+        .policy
+        .temporary
+        .effect(package, host, None)
+        .host
+    {
+        Some(Reason::Temporary)
+    } else if exclusions.covers(package, host)
+        || ctx
+            .services
+            .policy
+            .temporary
+            .effect(package, host, None)
+            .skip_https
+    {
         Some(Reason::Excluded)
     } else if !exclusions.ready() {
         Some(Reason::ExclusionsPending)
