@@ -57,11 +57,12 @@ internal class StatsPeriod(clock: Clock) {
     fun summarize(stats: DailyStats) = StatsSummary(
         today = stats.days.last(),
         week = stats.days.mapIndexed { index, blocked -> DayCount(dates[index], blocked) },
-        perApp = stats.apps.mapValues { (_, days) ->
+        perApp = stats.apps.mapValues { (app, days) ->
             AppCount(
                 today = days.last(),
                 week = days.fold(BlockedCount.Zero, BlockedCount::plus),
                 days = days.map(BlockedCount::total),
+                coverage = stats.coverage[app],
             )
         },
     )

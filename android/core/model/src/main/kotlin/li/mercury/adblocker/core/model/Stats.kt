@@ -22,6 +22,7 @@ import java.time.LocalDate
 data class DailyStats(
     val days: List<BlockedCount>,
     val apps: Map<String, List<BlockedCount>>,
+    val coverage: Map<String, FilteringCoverage> = emptyMap(),
 )
 
 /** Blocked in two ways: requests inside decrypted connections, and whole connections refused for their host. */
@@ -39,12 +40,24 @@ private fun Long.saturatingAdd(other: Long): Long = if (this > Long.MAX_VALUE - 
 
 data class DayCount(val date: LocalDate, val blocked: BlockedCount)
 
+/** Observations for the same seven local days. A TLS connection can carry many requests. */
+data class FilteringCoverage(
+    val requestsAllowed: Long,
+    val decrypted: Long,
+    val tlsPassthrough: Map<PassReason, Long>,
+    val partial: Boolean,
+) {
+    val encrypted: Long get() = tlsPassthrough.values.fold(0L, Long::saturatingAdd)
+}
+
 /** One app's counts, in days of the device's time zone. */
 data class AppCount(
     val today: BlockedCount,
     val week: BlockedCount,
     /** The last seven days, oldest first, today last. */
     val days: List<Long>,
+    /** Null if the filtering engine predates coverage reporting. */
+    val coverage: FilteringCoverage? = null,
 )
 
 /** The counts as the overview and the app pages show them. */

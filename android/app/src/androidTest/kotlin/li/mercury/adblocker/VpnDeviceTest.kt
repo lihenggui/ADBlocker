@@ -39,6 +39,7 @@ import li.mercury.adblocker.core.engine.exclusiveAppUid
 import li.mercury.adblocker.core.model.AppIdentity
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.TemporaryChange
 import li.mercury.adblocker.core.model.TemporaryMode
 import li.mercury.adblocker.core.model.VpnState
@@ -49,6 +50,7 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -178,6 +180,9 @@ class VpnDeviceTest {
                 result
             }
             assertEquals("true failed", afterExpiry)
+            val coverage = assertNotNull(abd.stats(starts).coverage[probe])
+            assertTrue(coverage.tlsPassthrough.getOrDefault(PassReason.Temporary, 0L) >= 1)
+            assertFalse(coverage.partial)
             abd.setUserRules("")
             assertEquals("true 200", https(waitForVpn = true))
             vpn.stop()

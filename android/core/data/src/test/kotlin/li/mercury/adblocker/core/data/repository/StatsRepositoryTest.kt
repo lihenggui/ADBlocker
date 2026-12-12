@@ -23,6 +23,8 @@ import li.mercury.adblocker.core.data.fixedAbdClient
 import li.mercury.adblocker.core.data.transport.AbdTransport
 import li.mercury.adblocker.core.model.AppCount
 import li.mercury.adblocker.core.model.BlockedCount
+import li.mercury.adblocker.core.model.FilteringCoverage
+import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.testing.unexpected
 import org.junit.Test
 import java.io.File
@@ -61,7 +63,7 @@ class StatsRepositoryTest {
         assertEquals(listOf(4L, 0L, 0L, 0L, 0L, 0L, 236L), summary.week.map { it.blocked.total })
         assertEquals(BlockedCount(184, 52), summary.today)
         assertEquals(
-            AppCount(BlockedCount(184, 43), BlockedCount(188, 43), listOf(4L, 0L, 0L, 0L, 0L, 0L, 227L)),
+            AppCount(BlockedCount(184, 43), BlockedCount(188, 43), listOf(4L, 0L, 0L, 0L, 0L, 0L, 227L), FilteringCoverage(1413, 62, mapOf(PassReason.Pinned to 2L, PassReason.Trusted to 1L), true)),
             summary.perApp.getValue("com.example.news"),
         )
         assertEquals(BlockedCount(0, 9), summary.perApp.getValue("com.example.shop").week)

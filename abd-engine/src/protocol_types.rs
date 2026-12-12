@@ -167,12 +167,11 @@ pub struct Dropped {
 
 /// Why a connection is handed on unread, as `abd watch` names it.
 #[derive(Debug, PartialEq, Eq, Clone, Copy, serde::Serialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(into = "&'static str")]
 pub enum Reason {
     /// The app does not accept us for the host.
     Pinned,
     /// URL filtering is off or HTTPS inspection is unavailable.
-    #[serde(rename = "hosts_only")]
     DomainOnly,
     /// One or more HTTPS exclusion sources have no usable copy.
     ExclusionsPending,
@@ -190,6 +189,39 @@ pub enum Reason {
     Untrusted,
     /// The server could not be verified.
     Unverified,
+}
+
+impl Reason {
+    pub(crate) const ALL: [Self; 10] = [
+        Self::Pinned,
+        Self::DomainOnly,
+        Self::ExclusionsPending,
+        Self::Excluded,
+        Self::Trusted,
+        Self::Temporary,
+        Self::Sensitive,
+        Self::NoName,
+        Self::Untrusted,
+        Self::Unverified,
+    ];
+}
+
+// Stats and live decisions use the same stable names across versions.
+impl From<Reason> for &'static str {
+    fn from(reason: Reason) -> Self {
+        match reason {
+            Reason::Pinned => "pinned",
+            Reason::DomainOnly => "hosts_only",
+            Reason::ExclusionsPending => "exclusions_pending",
+            Reason::Excluded => "excluded",
+            Reason::Trusted => "trusted",
+            Reason::Temporary => "temporary",
+            Reason::Sensitive => "sensitive",
+            Reason::NoName => "no_name",
+            Reason::Untrusted => "untrusted",
+            Reason::Unverified => "unverified",
+        }
+    }
 }
 
 #[derive(serde::Deserialize, Serialize, Debug, Clone, Copy, PartialEq, Eq)]

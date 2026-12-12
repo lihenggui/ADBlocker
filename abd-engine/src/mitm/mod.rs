@@ -491,7 +491,7 @@ impl Ctx {
 
     /// A connection of `package` to `host` handed on unread.
     fn passed(&self, package: &str, host: &str, reason: Reason) {
-        self.services.stats.count(Some(package), Counter::Passed);
+        self.services.stats.passed_tls(package, reason);
         self.services.live.passed(package, host, reason);
     }
 

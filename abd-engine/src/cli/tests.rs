@@ -161,7 +161,7 @@ fn stats_json_requires_eight_nondecreasing_epoch_seconds() {
     ];
     assert_eq!(
         ask(&paths, &args, "").unwrap(),
-        "{\"days\":[[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]],\"apps\":{}}\n"
+        "{\"days\":[[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0]],\"apps\":{},\"coverage\":{}}\n"
     );
 
     let mut extra = args.to_vec();

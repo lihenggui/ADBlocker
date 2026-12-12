@@ -20,7 +20,9 @@
 //! totals, and `<hour> <package> <n> <n> <n> <n> <n>` for an app's counts
 //! in an hour, in the order of [`HOURLY`]. An hour is seconds since the
 //! epoch divided by 3600, in UTC. The stats command adds hours up into
-//! days using the app's local day boundaries.
+//! days using the app's local day boundaries. An optional following row
+//! `tls <hour> <package> <classified> [reason=count ...]` attributes
+//! recognized TLS passthroughs without retaining any destinations.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
@@ -34,7 +36,11 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
+mod hour;
 use crate::clock;
+use crate::protocol_types::Reason;
+pub(crate) use hour::Coverage;
+pub use hour::Hour;
 
 /// What is counted. The first five are counted by app and hour as well.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,14 +82,14 @@ pub const KEEP_HOURS: u32 = 8 * 24;
 /// The most apps counted by hour. Only the apps the user chose are counted
 /// at all, and an app cannot add another: the table grows with the user's
 /// choices of the last [`KEEP_HOURS`], a few dozen apps at the very most.
-/// At this bound, with every app busy every hour, it is under 2 MiB in
-/// memory and a file of about as much. Beyond it an app is counted in the
+/// At this bound, with every app busy every hour, the counter arrays use about 3 MiB.
+/// Only nonzero TLS reasons are written. Beyond it an app is counted in the
 /// totals only, until hours of others have aged out: no app's counts are
 /// pushed out by another's.
 const MAX_APPS: usize = 128;
 
 /// Counts of one app, by hour.
-type Hours = BTreeMap<u32, [u64; HOURLY]>;
+type Hours = BTreeMap<u32, Hour>;
 
 /// What the file holds.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -118,6 +124,17 @@ impl Snapshot {
             let (Some(key), Some(value)) = (fields.next(), fields.next()) else {
                 continue;
             };
+            if key == "tls" {
+                // Extension records can never add identities or hours. An unreadable
+                // attribution leaves the original row marked as partial.
+                if let Ok(hour) = value.parse::<u32>()
+                    && let Some(key) = fields.next()
+                    && let Some(row) = s.apps.get_mut(key).and_then(|hours| hours.get_mut(&hour))
+                {
+                    let _ = row.read_attribution(fields);
+                }
+                continue;
+            }
             let Some(requests) = fields.next() else {
                 if key == "since" {
                     s.since = value.parse().unwrap_or(0);
@@ -140,6 +157,7 @@ impl Snapshot {
             };
             let counts =
                 [requests, hosts, allowed, passed, decrypted].map(|n| n.parse().unwrap_or(0));
+            let counts = Hour::legacy(counts);
             if let Some(hours) = s.apps.get_mut(value) {
                 hours.insert(hour, counts);
             } else if s.apps.len() < MAX_APPS && crate::apps::Identity::parse(value).is_some() {
@@ -163,11 +181,13 @@ impl Snapshot {
         let mut apps: Vec<_> = self.apps.iter().collect();
         apps.sort_unstable_by_key(|(package, _)| *package);
         for (package, hours) in apps {
-            for (hour, [requests, hosts, allowed, passed, decrypted]) in hours {
+            for (hour, row) in hours {
+                let [requests, hosts, allowed, passed, decrypted] = row.counts;
                 let _ = writeln!(
                     text,
                     "{hour} {package} {requests} {hosts} {allowed} {passed} {decrypted}"
                 );
+                row.write_attribution(&mut text, *hour, package);
             }
         }
         text
@@ -264,6 +284,14 @@ impl Stats {
     }
 
     fn count_at(&self, package: Option<&str>, what: Counter, now: u64) {
+        self.record(package, what, now, None);
+    }
+
+    pub(crate) fn passed_tls(&self, package: &str, reason: Reason) {
+        self.record(Some(package), Counter::Passed, clock::now(), Some(reason));
+    }
+
+    fn record(&self, package: Option<&str>, what: Counter, now: u64, reason: Option<Reason>) {
         let i = what as usize;
         self.totals[i].fetch_add(1, Relaxed);
         if let Some(package) = package.filter(|_| i < HOURLY) {
@@ -272,7 +300,7 @@ impl Stats {
                 apps.insert(package.to_owned(), Hours::new());
             }
             if let Some(hours) = apps.get_mut(package) {
-                hours.entry(hour_of(now)).or_default()[i] += 1;
+                hours.entry(hour_of(now)).or_default().record(what, reason);
                 // Hours age out as they are written; a clock that jumps
                 // about between two writes adds no more than this.
                 while hours.len() > KEEP_HOURS as usize + 2 {
@@ -368,6 +396,81 @@ mod tests {
 
     const NOW: u64 = 489_872 * 3600 + 100;
 
+    fn current(counts: [u64; HOURLY]) -> Hour {
+        Hour {
+            counts,
+            classified: counts[Counter::Passed as usize],
+            ..Hour::default()
+        }
+    }
+
+    #[test]
+    fn passes_with_and_without_tls_remain_distinct_across_an_upgrade() {
+        let saved = Snapshot::parse("489872 37:com.app 1 2 3 4 5\n");
+        let stats = Stats::from(saved);
+        stats.record(
+            Some("37:com.app"),
+            Counter::Passed,
+            NOW,
+            Some(Reason::Pinned),
+        );
+        stats.count_at(Some("37:com.app"), Counter::Passed, NOW);
+        stats.count_at(Some("com.app"), Counter::Passed, NOW);
+        let text = stats.snapshot(NOW).text();
+        assert!(text.contains("tls 489872 37:com.app 2 pinned=1\n"));
+        let saved = Snapshot::parse(&text);
+        let mut work = Coverage::default();
+        work.include(&saved.apps["37:com.app"][&489872]);
+        assert!(work.partial);
+        assert_eq!(work.requests_allowed, 3);
+        assert_eq!(work.decrypted, 5);
+        assert_eq!(work.tls_passthrough, BTreeMap::from([("pinned", 1)]));
+        let mut personal = Coverage::default();
+        personal.include(&saved.apps["com.app"][&489872]);
+        assert!(!personal.partial);
+        assert!(personal.tls_passthrough.is_empty());
+    }
+
+    #[test]
+    fn invalid_attribution_cannot_create_hours_or_change_original_counts() {
+        for invalid in [
+            "1 unknown=1",
+            "2 pinned=1",
+            "1 pinned=2",
+            "1 pinned=1 trusted=1",
+            "1 trusted=-1",
+            "1 pinned=1 pinned=1",
+        ] {
+            let saved = Snapshot::parse(&format!(
+                "1 com.a 2 3 4 1 6\ntls 1 com.b 1 pinned=1\ntls 2 com.a 1 trusted=1\ntls 1 com.a {invalid}\n"
+            ));
+            assert_eq!(saved.apps.len(), 1);
+            assert_eq!(saved.apps["com.a"].len(), 1);
+            assert_eq!(saved.apps["com.a"][&1], Hour::legacy([2, 3, 4, 1, 6]));
+        }
+    }
+
+    #[test]
+    fn every_tls_reason_uses_its_live_event_key_and_single_attribution_row() {
+        let stats = Stats::default();
+        for &reason in &Reason::ALL {
+            stats.record(Some("@group"), Counter::Passed, NOW, Some(reason));
+        }
+        let text = stats.snapshot(NOW).text();
+        assert_eq!(
+            text.lines().filter(|line| line.starts_with("tls ")).count(),
+            1
+        );
+        let saved = Snapshot::parse(&text);
+        let mut summary = Coverage::default();
+        summary.include(&saved.apps["@group"][&489872]);
+        assert_eq!(summary.tls_passthrough.len(), Reason::ALL.len());
+        for reason in Reason::ALL {
+            let key = serde_json::to_value(reason).unwrap();
+            assert_eq!(summary.tls_passthrough[key.as_str().unwrap()], 1);
+        }
+    }
+
     #[test]
     fn pruning_keeps_the_last_hour_without_overflow() {
         let hour = u32::MAX;
@@ -375,9 +478,9 @@ mod tests {
         let mut apps = HashMap::from([(
             "com.a".to_owned(),
             Hours::from([
-                (hour, [1; HOURLY]),
-                (oldest, [2; HOURLY]),
-                (oldest - 1, [3; HOURLY]),
+                (hour, current([1; HOURLY])),
+                (oldest, current([2; HOURLY])),
+                (oldest - 1, current([3; HOURLY])),
             ]),
         )]);
         prune(&mut apps, u64::from(hour) * 3600);
@@ -427,11 +530,14 @@ mod tests {
             HashMap::from([
                 (
                     "com.a".to_owned(),
-                    Hours::from([(489_871, [1, 0, 0, 0, 0]), (489_872, [1, 0, 0, 0, 1])]),
+                    Hours::from([
+                        (489_871, current([1, 0, 0, 0, 0])),
+                        (489_872, current([1, 0, 0, 0, 1]))
+                    ]),
                 ),
                 (
                     "com.b".to_owned(),
-                    Hours::from([(489_872, [0, 0, 0, 1, 0])])
+                    Hours::from([(489_872, current([0, 0, 0, 1, 0]))])
                 ),
             ])
         );
@@ -448,7 +554,7 @@ mod tests {
         let s = stats.snapshot(NOW);
         assert_eq!(
             s.apps["com.a"],
-            Hours::from([(489_872 - 191, [0, 0, 0, 1, 0])])
+            Hours::from([(489_872 - 191, current([0, 0, 0, 1, 0]))])
         );
         // An app with no hours left frees its place; its totals stay.
         assert!(!s.apps.contains_key("com.old"));
@@ -464,7 +570,10 @@ mod tests {
         stats.count_at(Some("com.app0"), Counter::Passed, NOW);
         let s = stats.snapshot(NOW);
         assert_eq!(s.apps.len(), MAX_APPS);
-        assert_eq!(s.apps["com.app0"][&489_872][Counter::Passed as usize], 2);
+        assert_eq!(
+            s.apps["com.app0"][&489_872].counts[Counter::Passed as usize],
+            2
+        );
         assert!(!s.apps.contains_key(&format!("com.app{MAX_APPS}")));
         assert_eq!(s.totals[Counter::Passed as usize], MAX_APPS as u64 + 11);
     }
@@ -495,7 +604,7 @@ mod tests {
         let s = next.snapshot(now);
         assert_eq!(
             s.apps["com.a"],
-            Hours::from([(hour_of(now), [0, 2, 0, 0, 0])])
+            Hours::from([(hour_of(now), current([0, 2, 0, 0, 0]))])
         );
     }
 
@@ -579,7 +688,10 @@ mod tests {
         assert_eq!(snapshot.totals, [0, 0, 0, 15, 0, 0, 0]);
         assert_eq!(
             snapshot.apps,
-            HashMap::from([("com.app".to_owned(), Hours::from([(1, [1, 0, 3, 4, 5])]))])
+            HashMap::from([(
+                "com.app".to_owned(),
+                Hours::from([(1, Hour::legacy([1, 0, 3, 4, 5]))])
+            )])
         );
     }
 
@@ -594,7 +706,7 @@ mod tests {
         let snapshot = Snapshot::parse(&text);
         assert_eq!(snapshot.apps.len(), MAX_APPS);
         assert!(!snapshot.apps.contains_key(&format!("com.app{MAX_APPS}")));
-        assert_eq!(snapshot.apps["com.app0"][&2], [2, 3, 4, 5, 6]);
+        assert_eq!(snapshot.apps["com.app0"][&2].counts, [2, 3, 4, 5, 6]);
     }
 
     #[test]
@@ -631,7 +743,7 @@ mod tests {
             let final_snapshot = Snapshot::read(&file, now).unwrap();
             assert_eq!(final_snapshot.totals, [1, 0, 0, 1, 0, 0, 0]);
             assert_eq!(
-                final_snapshot.apps["com.app"][&hour_of(now)],
+                final_snapshot.apps["com.app"][&hour_of(now)].counts,
                 [1, 0, 0, 1, 0]
             );
             stats.count(None, Counter::Refused);

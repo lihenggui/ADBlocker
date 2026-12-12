@@ -110,3 +110,40 @@ async fn user_https_exclusions_skip_decryption_and_force_include_overrides_bundl
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(!real, "!host override must restore HTTPS URL filtering");
 }
+
+#[tokio::test]
+async fn recorded_coverage_attributes_encrypted_connections_separately_from_requests() {
+    let rig = rig(Setup {
+        rules: "||site.test/ads/\n",
+        ..Setup::default()
+    })
+    .await;
+    let _ = rig.get(Trust::System, H1, "/page", None).await.unwrap();
+    let _ = rig
+        .get(Trust::System, H1, "/ads/banner", None)
+        .await
+        .unwrap();
+    *rig.ctx.selection.app_policies.write().unwrap() =
+        Arc::new(AppPolicies::parse(&format!("{PACKAGE} https=off\n")));
+    assert!(
+        rig.get(Trust::ServerOnly, H1, "/page", None)
+            .await
+            .unwrap()
+            .2
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("stats");
+    rig.ctx.services.stats.finish_writing(&file).unwrap();
+    let data = std::fs::read_to_string(&file).unwrap();
+    assert!(!data.contains(HOST));
+    assert!(!data.contains("/page"));
+    let snapshot = crate::stats::Snapshot::read(&file, crate::clock::now()).unwrap();
+    let mut coverage = crate::stats::Coverage::default();
+    for hour in snapshot.apps[PACKAGE].values() {
+        coverage.include(hour);
+    }
+    assert_eq!(coverage.requests_allowed, 1);
+    assert_eq!(coverage.decrypted, 2);
+    assert_eq!(coverage.tls_passthrough["hosts_only"], 1);
+    assert!(!coverage.partial);
+}

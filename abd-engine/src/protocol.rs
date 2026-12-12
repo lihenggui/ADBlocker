@@ -304,6 +304,7 @@ type Days = [[i64; 2]; STATS_DAYS];
 pub(crate) struct Stats {
     days: Days,
     apps: BTreeMap<String, Days>,
+    coverage: BTreeMap<String, stats::Coverage>,
 }
 
 /// `abd stats --json` takes the app's ordered local day boundaries, in Unix
@@ -316,11 +317,14 @@ pub(crate) fn stats(paths: &Paths, now: u64, boundaries: [i64; STATS_DAYS + 1]) 
     for (package, hours) in saved.apps {
         let mut days: Days = Default::default();
         let mut recorded = false;
-        for (hour, [requests, hosts, ..]) in hours {
+        let mut coverage = stats::Coverage::default();
+        for (hour, row) in hours {
             let start = i64::from(hour) * 3600;
             if !(first..last).contains(&start) {
                 continue;
             }
+            let [requests, hosts, ..] = row.counts;
+            coverage.include(&row);
             let day = boundaries[1..].partition_point(|&end| end <= start);
             for (sum, count) in days[day].iter_mut().zip([requests, hosts]) {
                 *sum = sum.saturating_add(i64::try_from(count).unwrap_or(i64::MAX));
@@ -334,6 +338,7 @@ pub(crate) fn stats(paths: &Paths, now: u64, boundaries: [i64; STATS_DAYS + 1]) 
                     *sum = sum.saturating_add(count);
                 }
             }
+            result.coverage.insert(package.clone(), coverage);
             result.apps.insert(package, days);
         }
     }
@@ -823,6 +828,8 @@ mod tests {
         ] {
             file += &format!("{hour} {counts}\n");
         }
+        file += &format!("tls {last_hour} com.example.news 3 pinned=2 trusted=1\n");
+        file += &format!("tls {} com.example.shop 27 hosts_only=16\n", last_hour - 1);
         std::fs::write(paths.stats(), file).unwrap();
         std::array::from_fn(|day| (first as i64 + day as i64 * 24) * 3600)
     }
@@ -835,6 +842,24 @@ mod tests {
             value(stats(&paths, 489_872 * 3600 + 60, boundaries).unwrap()),
             json("stats.json")
         );
+    }
+
+    #[test]
+    fn tls_attribution_uses_the_same_local_boundaries_and_saturates_per_identity() {
+        let (_dir, paths) = data();
+        let max = u64::MAX;
+        std::fs::write(paths.stats(),format!("400000 com.a 10 10 19 1 20\ntls 400000 com.a 1 trusted=1\n400001 com.a 1 2 {max} {max} 2\ntls 400001 com.a {max} pinned={max}\n400002 com.a 3 4 1 1 {max}\ntls 400002 com.a 1 pinned=1\n")).unwrap();
+        let starts = std::array::from_fn(|i| (400001 + i as i64 * 24) * 3600);
+        let report = stats(&paths, 400003 * 3600, starts).unwrap();
+        let coverage = &report.coverage["com.a"];
+        assert_eq!(report.apps["com.a"][0], [4, 6]);
+        assert_eq!(coverage.decrypted, i64::MAX);
+        assert_eq!(coverage.requests_allowed, i64::MAX);
+        assert_eq!(
+            coverage.tls_passthrough,
+            BTreeMap::from([("pinned", i64::MAX)])
+        );
+        assert!(!coverage.partial);
     }
 
     #[test]
