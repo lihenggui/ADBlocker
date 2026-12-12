@@ -1240,9 +1240,36 @@ mod tests {
         let mut watcher = hub.join(None).unwrap();
         let (news, page) = ("com.example.news", Some("https://news.example/"));
         let url = "https://ads.adnet.example/v2/serve?slot=feed_3";
-        hub.request(news, "ads.adnet.example", true, url, page, "script");
+        let observation = crate::live::Observation {
+            blocked: true,
+            url,
+            page,
+            kind: "script",
+            method: "POST",
+            stage: crate::protocol_types::Stage::Request,
+            action: None,
+            generation: Some(42),
+            matched_rule: Some("||ads.adnet.example^"),
+            rewritten: false,
+        };
+        hub.request(news, "ads.adnet.example", observation);
         let url = "https://img.news.example/cover.webp";
-        hub.request(news, "img.news.example", false, url, page, "image");
+        hub.request(
+            news,
+            "img.news.example",
+            crate::live::Observation {
+                blocked: false,
+                url,
+                page,
+                kind: "image",
+                method: "GET",
+                stage: crate::protocol_types::Stage::Response,
+                action: None,
+                generation: Some(42),
+                matched_rule: None,
+                rewritten: true,
+            },
+        );
         hub.host_blocked("com.example.shop", "track.adsdk.example");
         hub.passed("com.example.video", "api.video.example", Reason::Pinned);
         // Nobody reads meanwhile: these are left out.

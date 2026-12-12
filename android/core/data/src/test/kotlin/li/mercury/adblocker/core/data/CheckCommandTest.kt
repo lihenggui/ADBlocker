@@ -55,6 +55,12 @@ class CheckCommandTest {
     }
 
     @Test
+    fun givenAPost_whenCheckingCurrentRules_thenTheVerbIsPreserved() = runTest {
+        client.check("https://ads.example/", null, null, app = "com.example.app", method = "POST")
+        assertEquals(listOf("check", "--json", "--app", "com.example.app", "--method", "POST", "https://ads.example/"), commands.single())
+    }
+
+    @Test
     fun givenNoApp_whenARequestIsChecked_thenNoAppIsNamed() = runTest {
         client.check("https://ads.example/a", page = null, kind = "image")
 

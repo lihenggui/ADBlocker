@@ -120,6 +120,7 @@ data class RuleCheckResult(
     val exceptionSource: RuleSource? = null,
     /** Daemons that support removing a rule include the `exception` key even when its value is null. */
     val hasExceptionField: Boolean = false,
+    val generation: String? = null,
 )
 
 sealed interface RuleSource {

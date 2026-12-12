@@ -282,6 +282,31 @@ class RequestViewModelTest {
     }
 
     @Test
+    fun givenARecordedPost_whenOpened_thenOnlyAnExplicitTestChecksCurrentRulesAndHistoryNeverChanges() = runTest {
+        val request = recorded(Verdict.Blocked).copy(method = "POST", generation = "000000000000002a")
+        val calls = mutableListOf<String?>()
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?, method: String?): RuleCheckResult {
+                calls += method
+                return RuleCheckResult(false, null, null, generation = "000000000000002b")
+            }
+        }
+        for (event in listOf(request, request.copy(incomplete = true))) {
+            val model = RequestViewModel(event.id, recorderOf(event), appsNaming(event, null), rules)
+            val shown = backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            assertTrue(calls.isEmpty())
+            model.testCurrentRules()
+            runCurrent()
+            assertEquals(if (event.incomplete) emptyList() else listOf("POST"), calls)
+            assertEquals(event, model.uiState.value.request)
+            assertEquals(if (event.incomplete) null else false, model.uiState.value.rule?.blocked)
+            shown.cancel()
+            calls.clear()
+        }
+    }
+
+    @Test
     fun givenARecordedUrl_whenLookupFails_thenTheRequestRemainsWithAnUnavailableRuleMatch() = runTest {
         val request = RequestEvent(1, Instant.EPOCH, "com.example.news", Verdict.Blocked, "ads.example", "https://ads.example/banner", null, null, null)
         val activity = object : ActivityRepository by unexpected() {
@@ -296,7 +321,7 @@ class RequestViewModelTest {
         }
         var fail = true
         val rules = object : RulesRepository by unexpected() {
-            override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?): RuleCheckResult {
+            override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?, method: String?): RuleCheckResult {
                 assertEquals(request.url, url)
                 assertEquals("com.example.news", app)
                 assertNull(page)
@@ -309,6 +334,7 @@ class RequestViewModelTest {
         runCurrent()
         assertEquals(0, appReads)
         val shown = backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.testCurrentRules()
         runCurrent()
         val unavailable = viewModel.uiState.value
         assertEquals(request, unavailable.request)
@@ -321,6 +347,7 @@ class RequestViewModelTest {
         assertEquals(1, appReads)
         fail = false
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.testCurrentRules()
         runCurrent()
         assertEquals(2, appReads)
         assertFalse(viewModel.uiState.value.ruleCheckUnavailable)
@@ -345,6 +372,7 @@ class RequestViewModelTest {
                 val rules = EditingRules(result)
                 val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
                 val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+                viewModel.testCurrentRules()
                 runCurrent()
 
                 val remove = when {
@@ -372,6 +400,7 @@ class RequestViewModelTest {
         val rules = EditingRules(RuleCheckResult(false, "||ads.example^", null, exception, RuleSource.UserRules, hasExceptionField = true))
         val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.testCurrentRules()
         runCurrent()
 
         assertEquals(exception, viewModel.uiState.value.ruleToRemove)
@@ -389,6 +418,7 @@ class RequestViewModelTest {
             val rules = EditingRules(result)
             val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), rules)
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.testCurrentRules()
             runCurrent()
 
             val state = viewModel.uiState.value
@@ -425,6 +455,7 @@ class RequestViewModelTest {
             val rules = EditingRules(RuleCheckResult(true, block, RuleSource.UserRules, hasExceptionField = true))
             val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.testCurrentRules()
             runCurrent()
 
             assertEquals(block, viewModel.uiState.value.ruleToRemove)
@@ -454,6 +485,7 @@ class RequestViewModelTest {
             val rules = EditingRules(userRules = lines)
             val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.testCurrentRules()
             runCurrent()
 
             val state = viewModel.uiState.value
@@ -487,6 +519,7 @@ class RequestViewModelTest {
         )
         val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.testCurrentRules()
         runCurrent()
 
         assertEquals(1, rules.userRuleReads)
@@ -504,6 +537,7 @@ class RequestViewModelTest {
             val rules = EditingRules(RuleCheckResult(blocked, block, RuleSource.UserRules), changed = false, userRules = exception)
             val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.testCurrentRules()
             runCurrent()
 
             val state = viewModel.uiState.value
@@ -544,6 +578,7 @@ class RequestViewModelTest {
             val rules = EditingRules(result)
             val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.testCurrentRules()
             runCurrent()
 
             viewModel.action()
@@ -566,6 +601,7 @@ class RequestViewModelTest {
         val rules = EditingRules(changed = false)
         val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.testCurrentRules()
         runCurrent()
 
         viewModel.allowHost()
@@ -582,6 +618,7 @@ class RequestViewModelTest {
         val rules = EditingRules(RuleCheckResult(true, line, RuleSource.UserRules, hasExceptionField = true), changed = false)
         val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
         backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.testCurrentRules()
         runCurrent()
 
         viewModel.removeRule()
@@ -614,7 +651,7 @@ class RequestViewModelTest {
 
         override suspend fun userRules(): String = userRules.also { userRuleReads++ }
 
-        override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?) = result ?: noMatch()
+        override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?, method: String?) = result ?: noMatch()
 
         override suspend fun checkHost(host: String, app: String) = (result ?: noMatch()).also { checkedHost = true }
 

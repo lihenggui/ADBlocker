@@ -50,9 +50,7 @@
     <string name="feature_activity_app">Aplikasi</string>
     <string name="feature_activity_kind">Jenis</string>
     <string name="feature_activity_page">Halaman</string>
-    <string name="feature_activity_rule">Kecocokan aturan saat ini (GET)</string>
     <string name="feature_activity_rule_unavailable">Tidak tersedia</string>
-    <string name="feature_activity_domain_rule">Aturan domain saat ini</string>
     <string name="feature_activity_why">Alasan</string>
     <string name="feature_activity_my_rules">Aturan saya</string>
     <string name="feature_activity_remove_rule">Hapus aturan ini</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Aturan jalur %1$s ditambahkan</string>
     <string name="feature_activity_exclude_https">Kecualikan dari HTTPS</string>
     <string name="feature_activity_https_excluded">%1$s dikecualikan dari dekripsi HTTPS</string>
+    <string name="feature_activity_rule">Aturan yang cocok</string>
+    <string name="feature_activity_stage">Keputusan</string>
+    <string name="feature_activity_connection">Koneksi</string>
+    <string name="feature_activity_request">Permintaan</string>
+    <string name="feature_activity_response">Respons</string>
+    <string name="feature_activity_action">Tindakan</string>
+    <string name="feature_activity_rewritten">URL ditulis ulang</string>
+    <string name="feature_activity_redirected">Pengalihan lokal</string>
+    <string name="feature_activity_substituted">Respons lokal</string>
+    <string name="feature_activity_test_rules">Uji aturan saat ini</string>
+    <string name="feature_activity_rules_same">Aturan sama seperti saat perekaman</string>
+    <string name="feature_activity_rules_changed">Aturan berubah sejak perekaman</string>
+    <string name="feature_activity_incomplete">Permintaan tidak lengkap dan tidak dapat diuji.</string>
+    <string name="feature_activity_test_result">Hasil pengujian · %1$s</string>
 </resources>

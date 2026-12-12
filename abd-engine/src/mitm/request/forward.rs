@@ -46,7 +46,8 @@ impl PendingVerdict<'_> {
     ) -> Option<Response<Body>> {
         let request = self.request;
         // As in AdGuard, the request has already been sent before its response reveals the type.
-        let (decision, selected) = request.evaluate(inferred, false);
+        let (mut decision, selected) = request.evaluate(inferred, false);
+        decision.stage = crate::protocol_types::Stage::Response;
         self.decision = None;
         if decision.blocked {
             return Some(request.blocked(decision));

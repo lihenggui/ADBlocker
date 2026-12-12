@@ -2901,6 +2901,10 @@ async fn whoever_watches_is_told_what_became_of_each_request_and_connection() {
             (some("passed"), None, None, None, some("pinned")),
         ]
     );
+    assert!(got[..2].iter().all(|e| e["method"] == "GET"));
+    assert_eq!(got[0]["stage"], "request");
+    assert_eq!(got[2]["stage"], "connection");
+    assert!(got[2].get("method").is_none());
     assert!(got.iter().all(|e| e["app"] == PACKAGE && e["host"] == HOST));
 }
 
@@ -3309,6 +3313,11 @@ async fn substitutions_send_the_resource_and_report_a_single_block() {
         assert_eq!(rig.count(Counter::RequestsAllowed), 0);
         let event = only_watch_event(&mut watcher).await;
         assert_eq!(event["verdict"], "blocked");
+        assert_eq!(event["action"], "substitute");
+        assert_eq!(
+            event["stage"],
+            if hits == 0 { "request" } else { "response" }
+        );
         assert_eq!(event["kind"], kind);
         assert_eq!(event["url"], format!("https://{HOST}{path}"));
         assert_eq!(event["app"], PACKAGE);

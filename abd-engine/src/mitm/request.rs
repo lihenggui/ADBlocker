@@ -192,8 +192,7 @@ fn prepare_request<'a>(
     };
     match transformed {
         Some(Transformed::Redirect(location)) => {
-            decision.blocked = true;
-            request.record(&decision);
+            request.record_redirect(decision);
             return RequestPlan::Respond(response::redirect(location));
         }
         Some(Transformed::Forward { url, uri }) => {

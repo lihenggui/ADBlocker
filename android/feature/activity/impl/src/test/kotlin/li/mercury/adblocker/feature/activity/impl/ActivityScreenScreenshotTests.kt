@@ -17,12 +17,17 @@
 package li.mercury.adblocker.feature.activity.impl
 
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.LoadFailure
+import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleSource
@@ -113,12 +118,35 @@ class ActivityScreenScreenshotTests {
 
     @Test
     fun givenBlockedRequest_whenOpened_thenNamesTheRuleAndOffersToAllowTheHost() {
-        val event = DemoData.requests.first()
-        val rule = RuleCheckResult(blocked = true, rule = "||adnet.example^\$third-party", source = RuleSource.List(DemoData.EASYLIST))
+        val event = DemoData.requests.first().copy(method = "POST", stage = DecisionStage.Request, generation = "def0")
+        val rule = RuleCheckResult(generation = "def0", blocked = true, rule = "||adnet.example^\$third-party", source = RuleSource.List(DemoData.EASYLIST))
         capturePhone("Request") {
             RequestContent(event, RequestUiState(request = event, app = DemoApp.News.installedApp, rule = rule), requestActions)
         }
         composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_activity_allow_in_all_apps)).assertHasClickAction()
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenChangedRules_whenAResponseIsTested_thenBothVerdictsRemainVisible() {
+        val event = DemoData.requests.first().copy(
+            verdict = Verdict.Blocked,
+            method = "POST",
+            stage = DecisionStage.Response,
+            generation = "ab12",
+        )
+        val rule = RuleCheckResult(blocked = false, rule = null, source = null, generation = "de34")
+        capturePhone("RequestChanged_zh", darkMode = true) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(1.4f)) {
+                Surface {
+                    RequestContent(event, RequestUiState(request = event, app = DemoApp.News.installedApp, rule = rule), requestActions)
+                }
+            }
+        }
+        val activity = composeTestRule.activity
+        for (text in listOf(R.string.feature_activity_rules_changed, R.string.feature_activity_verdict_blocked, R.string.feature_activity_verdict_allowed)) {
+            composeTestRule.onNodeWithText(activity.getString(text), substring = true).assertExists()
+        }
     }
 
     @Test
@@ -132,13 +160,20 @@ class ActivityScreenScreenshotTests {
 
     @Test
     fun givenBlockedByMyGlobalRule_whenOpened_thenOffersRemoveAllowInAppAndCopy() {
-        val event = DemoData.requests.first { it.verdict == Verdict.Blocked }
+        val event = DemoData.requests.first { it.verdict == Verdict.Blocked }.copy(
+            method = "POST",
+            stage = DecisionStage.Response,
+            action = LocalAction.Substitute,
+            generation = "abcd",
+        )
         val app = DemoApp.News.installedApp
-        val rule = RuleCheckResult(blocked = true, rule = "||adnet.example^", source = RuleSource.UserRules, hasExceptionField = true)
+        val rule = RuleCheckResult(blocked = true, rule = "||adnet.example^", source = RuleSource.UserRules, hasExceptionField = true, generation = "def0")
         capturePhone("RequestBlockedByMyRule") {
             RequestContent(event, RequestUiState(request = event, app = app, rule = rule), requestActions)
         }
         val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_rules_changed)).assertExists()
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_test_rules), substring = true).assertHasClickAction()
         val appLabel = appLabelArgument(app.label, checkNotNull(event.identity.rulePackage))
         composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_remove_rule)).assertHasClickAction()
         composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_allow_in_app, appLabel)).assertHasClickAction()

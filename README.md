@@ -125,9 +125,11 @@ the new `.apk.zip` directly in your root manager.
 - **Activity**: Start a live recording, or enable the rolling in-memory
   activity buffer (off by default, cleared immediately when turned off or
   cleared, and never written to disk) to inspect recent requests without
-  leaving a recording running. Open any request to see the matching rule, block
-  its domain or exact path (`||host/path^`), allow the domain, or edit a custom
-  rule.
+  leaving a recording running. Open a request to see when it was decided and
+  what the engine did. **Test current rules** checks the recorded details
+  locally without sending the request again. It shows the current match and
+  its source when available. Rules may have changed since recording. You can
+  block the domain or path (`||host/path^`), allow the domain, or edit a custom rule.
 - **Settings**: Switch between Root and VPN modes, configure HTTPS filtering,
   DNS, and (in VPN mode) Outbound proxy, toggle Stealth tracking switches or
   local userscripts, export or restore configuration backups, and open
@@ -343,8 +345,8 @@ Open the app in **Apps**, pause filtering for an hour, and try again. If that
 resolves the issue, leave filtering off for that app, or disable only HTTPS URL
 filtering or page element hiding in its detail screen. To pinpoint a rule,
 resume filtering, enable the rolling activity buffer or start a recording in
-**Activity**, and repeat the failing action. Open blocked requests to inspect
-which rule matched, allow the domain for that app or all apps, or delete a
+**Activity**, and repeat the failing action. Open blocked requests to test
+the current rules, allow the domain for that app or all apps, or delete a
 custom rule from **My rules** (you can also tap **Undo** right after changing a
 rule). When reporting a broken app, include its name.
 
@@ -436,7 +438,7 @@ list.
 | `abd backup import [--json]` | Atomically restore a configuration backup from standard input. |
 | `abd reload` | Reload lists, rules, and app selections. |
 | `abd stats` | Show filtering statistics. |
-| `abd check [--app <package>] <url>` | Test whether the lists block a URL and show the matching list. With `--app`, app-specific rules apply as well. |
+| `abd check [--app <package>] [--method <verb>] <url>` | Check a URL against the current rules and show the matching list. The method defaults to GET. Use `--app` to include app-specific rules. |
 
 **Addressing work apps and shared UIDs:**
 

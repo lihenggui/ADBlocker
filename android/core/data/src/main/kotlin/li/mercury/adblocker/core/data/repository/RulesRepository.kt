@@ -48,7 +48,7 @@ interface RulesRepository {
     suspend fun check(text: String): RulesCheck
 
     /** What the lists say about a request to [url], made by [app] when it is known. */
-    suspend fun checkUrl(url: String, page: String?, kind: String?, app: String? = null): RuleCheckResult
+    suspend fun checkUrl(url: String, page: String?, kind: String?, app: String? = null, method: String? = null): RuleCheckResult
 
     /** Which whole-domain rule matches [host] in [app]. */
     suspend fun checkHost(host: String, app: String): RuleCheckResult
@@ -125,7 +125,7 @@ internal class AbdRulesRepository @Inject constructor(
 
     override suspend fun check(text: String): RulesCheck = abd.checkRules(text)
 
-    override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?): RuleCheckResult = abd.check(url, page, kind, app)
+    override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?, method: String?): RuleCheckResult = abd.check(url, page, kind, app, method)
 
     override suspend fun checkHost(host: String, app: String): RuleCheckResult = abd.checkHost(host, app)
 

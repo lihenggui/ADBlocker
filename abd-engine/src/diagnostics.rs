@@ -343,10 +343,10 @@ impl Diagnostics {
     }
 }
 
-fn load(dirs: &[&Path], cache: &Path) -> Result<(Vec<PathBuf>, Diagnostics)> {
+fn load(dirs: &[&Path], cache: &Path) -> Result<(ListFiles, Diagnostics)> {
     let mut files = ListFiles::read(dirs)?;
     if let Some(hit) = Diagnostics::read(cache, files.generation) {
-        return Ok((files.paths, hit));
+        return Ok((files, hit));
     }
     for _ in 0..2 {
         let new = Diagnostics::build(&files.paths, read_lists(&files.paths))?;
@@ -355,7 +355,7 @@ fn load(dirs: &[&Path], cache: &Path) -> Result<(Vec<PathBuf>, Diagnostics)> {
             // The cache is optional: this check has its whole result,
             // and the next one builds the cache again.
             let _ = new.write(cache, files.generation);
-            return Ok((files.paths, new));
+            return Ok((files, new));
         }
         files = current;
     }
@@ -367,15 +367,32 @@ fn load(dirs: &[&Path], cache: &Path) -> Result<(Vec<PathBuf>, Diagnostics)> {
 /// `app` is the app that asks, as the engine names it, for the rules that
 /// are for apps; without one only the rules for every app are looked at.
 pub fn check(paths: &Paths, app: Option<&str>, url: &str, page: &str, kind: &str) -> Result<Check> {
-    diagnose(paths, |diagnostics| {
-        diagnostics
-            .rules
-            .check_for(diagnostics.app(app), url, page, kind, "GET")
+    check_method(paths, app, url, page, kind, None)
+}
+
+pub(crate) fn check_method(
+    paths: &Paths,
+    app: Option<&str>,
+    url: &str,
+    page: &str,
+    kind: &str,
+    method: Option<&str>,
+) -> Result<Check> {
+    diagnose(paths, method.is_some(), |diagnostics| {
+        diagnostics.rules.check_for(
+            diagnostics.app(app),
+            url,
+            page,
+            kind,
+            method.unwrap_or("GET"),
+        )
     })
 }
 
 pub fn check_host(paths: &Paths, app: Option<&str>, host: &str) -> Result<Check> {
-    diagnose(paths, |diagnostics| diagnostics.check_host(app, host))
+    diagnose(paths, false, |diagnostics| {
+        diagnostics.check_host(app, host)
+    })
 }
 
 impl Diagnostics {
@@ -414,6 +431,7 @@ impl Diagnostics {
 
 fn diagnose(
     paths: &Paths,
+    report_generation: bool,
     check: impl FnOnce(&Diagnostics) -> crate::filter::Check,
 ) -> Result<Check> {
     crate::public_suffix::install();
@@ -422,7 +440,7 @@ fn diagnose(
     let (files, diagnostics) = load(&[&lists, &rules], &paths.cache().join("diagnostic-v1"))?;
     let result = check(&diagnostics);
     let source_of = |rule: &str| {
-        let file = diagnostics.source(&files, rule)?;
+        let file = diagnostics.source(&files.paths, rule)?;
         if file.parent() == Some(rules.as_path()) {
             return Some("rules".to_owned());
         }
@@ -439,6 +457,7 @@ fn diagnose(
         source,
         exception: result.exception,
         exception_source,
+        generation: report_generation.then(|| format!("{:016x}", files.generation)),
     })
 }
 

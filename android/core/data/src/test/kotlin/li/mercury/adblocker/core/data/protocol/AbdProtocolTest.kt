@@ -20,6 +20,7 @@ import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.model.AppUnavailableReason
 import li.mercury.adblocker.core.model.BlockedCount
+import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
@@ -431,6 +432,14 @@ class AbdProtocolTest {
     }
 
     @Test
+    fun givenAMethodCheck_whenDecoded_thenItIdentifiesTheRuleSet() {
+        val result = parseCheck(case("check-method.json"))
+        assertTrue(result.blocked)
+        assertEquals("000000000000002a", result.generation)
+        assertEquals(RuleSource.UserRules, result.source)
+    }
+
+    @Test
     fun aUrlCheckNamesTheRuleAndItsList() {
         val result = parseCheck(case("check.json"))
         assertTrue(result.blocked)
@@ -478,6 +487,14 @@ class AbdProtocolTest {
         assertEquals(listOf(Verdict.Blocked, Verdict.Allowed, Verdict.HostBlocked, Verdict.Passed), requests.map { it.verdict })
         assertEquals(Instant.ofEpochMilli(1763538401123), requests.first().time)
         assertEquals("script", requests.first().kind)
+        assertEquals("POST", requests.first().method)
+        assertEquals("||ads.adnet.example^", requests.first().matchedRule)
+        assertEquals(DecisionStage.Request, requests.first().stage)
+        assertEquals("000000000000002a", requests.first().generation)
+        assertEquals(DecisionStage.Response, requests[1].stage)
+        assertTrue(requests[1].rewritten)
+        assertEquals(DecisionStage.Connection, requests[2].stage)
+        assertNull(requests[2].method)
         assertEquals(PassReason.Pinned, requests.last().reason)
         assertEquals(WatchEvent.Dropped(12), events.last())
     }

@@ -50,9 +50,7 @@
     <string name="feature_activity_app">App</string>
     <string name="feature_activity_kind">Tipo</string>
     <string name="feature_activity_page">Página</string>
-    <string name="feature_activity_rule">Regra correspondente (GET)</string>
     <string name="feature_activity_rule_unavailable">Indisponível</string>
-    <string name="feature_activity_domain_rule">Regra atual do domínio</string>
     <string name="feature_activity_why">Motivo</string>
     <string name="feature_activity_my_rules">Minhas regras</string>
     <string name="feature_activity_remove_rule">Remover esta regra</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Regra de caminho adicionada: %1$s</string>
     <string name="feature_activity_exclude_https">Excluir do HTTPS</string>
     <string name="feature_activity_https_excluded">%1$s excluído da descriptografia HTTPS</string>
+    <string name="feature_activity_rule">Regra correspondente</string>
+    <string name="feature_activity_stage">Decisão</string>
+    <string name="feature_activity_connection">Conexão</string>
+    <string name="feature_activity_request">Solicitação</string>
+    <string name="feature_activity_response">Resposta</string>
+    <string name="feature_activity_action">Ação</string>
+    <string name="feature_activity_rewritten">URL reescrito</string>
+    <string name="feature_activity_redirected">Redirecionamento local</string>
+    <string name="feature_activity_substituted">Resposta local</string>
+    <string name="feature_activity_test_rules">Testar regras atuais</string>
+    <string name="feature_activity_rules_same">Mesmas regras da gravação</string>
+    <string name="feature_activity_rules_changed">As regras mudaram desde a gravação</string>
+    <string name="feature_activity_incomplete">A solicitação está incompleta e não pode ser testada.</string>
+    <string name="feature_activity_test_result">Resultado do teste · %1$s</string>
 </resources>

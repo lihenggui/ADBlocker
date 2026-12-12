@@ -50,9 +50,7 @@
     <string name="feature_activity_app">Uygulama</string>
     <string name="feature_activity_kind">Tür</string>
     <string name="feature_activity_page">Sayfa</string>
-    <string name="feature_activity_rule">Geçerli kural eşleşmesi (GET)</string>
     <string name="feature_activity_rule_unavailable">Kullanılamıyor</string>
-    <string name="feature_activity_domain_rule">Geçerli alan adı kuralı</string>
     <string name="feature_activity_why">Neden</string>
     <string name="feature_activity_my_rules">Kurallarım</string>
     <string name="feature_activity_remove_rule">Bu kuralı kaldır</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Yol kuralı eklendi: %1$s</string>
     <string name="feature_activity_exclude_https">HTTPS dışı bırak</string>
     <string name="feature_activity_https_excluded">%1$s HTTPS şifre çözme dışı bırakıldı</string>
+    <string name="feature_activity_rule">Eşleşen kural</string>
+    <string name="feature_activity_stage">Karar aşaması</string>
+    <string name="feature_activity_connection">Bağlantı</string>
+    <string name="feature_activity_request">İstek</string>
+    <string name="feature_activity_response">Yanıt</string>
+    <string name="feature_activity_action">İşlem</string>
+    <string name="feature_activity_rewritten">URL yeniden yazıldı</string>
+    <string name="feature_activity_redirected">Yerel yönlendirme</string>
+    <string name="feature_activity_substituted">Yerel yanıt</string>
+    <string name="feature_activity_test_rules">Geçerli kuralları dene</string>
+    <string name="feature_activity_rules_same">Kurallar kayıt anıyla aynı</string>
+    <string name="feature_activity_rules_changed">Kurallar kayıttan sonra değişti</string>
+    <string name="feature_activity_incomplete">İstek eksik kaydedildiği için test edilemiyor.</string>
+    <string name="feature_activity_test_result">Test sonucu · %1$s</string>
 </resources>
