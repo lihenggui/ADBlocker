@@ -50,9 +50,7 @@
     <string name="feature_activity_app">应用</string>
     <string name="feature_activity_kind">类型</string>
     <string name="feature_activity_page">来源页面</string>
-    <string name="feature_activity_rule">当前规则匹配（GET）</string>
     <string name="feature_activity_rule_unavailable">无法检查</string>
-    <string name="feature_activity_domain_rule">当前匹配的域名规则</string>
     <string name="feature_activity_why">原因</string>
     <string name="feature_activity_my_rules">我的规则</string>
     <string name="feature_activity_remove_rule">删除这条规则</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">已添加路径规则 %1$s</string>
     <string name="feature_activity_exclude_https">排除 HTTPS 解密</string>
     <string name="feature_activity_https_excluded">已将 %1$s 排除出 HTTPS 解密</string>
+    <string name="feature_activity_rule">命中规则</string>
+    <string name="feature_activity_stage">判定阶段</string>
+    <string name="feature_activity_connection">连接</string>
+    <string name="feature_activity_request">请求</string>
+    <string name="feature_activity_response">响应</string>
+    <string name="feature_activity_action">处理方式</string>
+    <string name="feature_activity_rewritten">已改写网址</string>
+    <string name="feature_activity_redirected">本地重定向</string>
+    <string name="feature_activity_substituted">已返回本地内容</string>
+    <string name="feature_activity_test_rules">用当前规则测试</string>
+    <string name="feature_activity_rules_same">规则与录制时相同</string>
+    <string name="feature_activity_rules_changed">录制后规则已变化</string>
+    <string name="feature_activity_incomplete">请求记录不完整，无法测试。</string>
+    <string name="feature_activity_test_result">测试结果 · %1$s</string>
 </resources>

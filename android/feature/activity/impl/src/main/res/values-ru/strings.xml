@@ -50,9 +50,7 @@
     <string name="feature_activity_app">Приложение</string>
     <string name="feature_activity_kind">Тип</string>
     <string name="feature_activity_page">Страница</string>
-    <string name="feature_activity_rule">Совпадение с текущим правилом (GET)</string>
     <string name="feature_activity_rule_unavailable">Недоступно</string>
-    <string name="feature_activity_domain_rule">Текущее правило для домена</string>
     <string name="feature_activity_why">Причина</string>
     <string name="feature_activity_my_rules">Мои правила</string>
     <string name="feature_activity_remove_rule">Удалить это правило</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Добавлено правило пути %1$s</string>
     <string name="feature_activity_exclude_https">Исключить из HTTPS</string>
     <string name="feature_activity_https_excluded">%1$s исключён из расшифровки HTTPS</string>
+    <string name="feature_activity_rule">Сработавшее правило</string>
+    <string name="feature_activity_stage">Этап</string>
+    <string name="feature_activity_connection">Соединение</string>
+    <string name="feature_activity_request">Запрос</string>
+    <string name="feature_activity_response">Ответ</string>
+    <string name="feature_activity_action">Действие</string>
+    <string name="feature_activity_rewritten">URL изменён</string>
+    <string name="feature_activity_redirected">Локальное перенаправление</string>
+    <string name="feature_activity_substituted">Локальный ответ</string>
+    <string name="feature_activity_test_rules">Проверить по текущим правилам</string>
+    <string name="feature_activity_rules_same">Правила те же, что при записи</string>
+    <string name="feature_activity_rules_changed">После записи правила изменились</string>
+    <string name="feature_activity_incomplete">Запрос записан не полностью. Проверка недоступна.</string>
+    <string name="feature_activity_test_result">Результат проверки · %1$s</string>
 </resources>

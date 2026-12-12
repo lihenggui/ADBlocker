@@ -122,11 +122,20 @@ fn check(paths: &Paths, args: &[&str], out: &mut dyn Write) -> Result<()> {
         }
         _ => (None, args),
     };
+    let (method, args) = match args {
+        ["--method", method, rest @ ..] if crate::live::valid_method(method) => {
+            (Some(*method), rest)
+        }
+        ["--method", ..] => return unknown(&["check", "--method"]),
+        _ => (None, args),
+    };
     let found = match args {
-        ["--host", host] if !host.starts_with("--") => diagnostics::check_host(paths, app, host)?,
+        ["--host", host] if method.is_none() && !host.starts_with("--") => {
+            diagnostics::check_host(paths, app, host)?
+        }
         [url, rest @ ..] if rest.len() <= 2 && !url.starts_with("--") => {
             let (page, kind) = request(url, rest);
-            diagnostics::check(paths, app, url, page, kind)?
+            diagnostics::check_method(paths, app, url, page, kind, method)?
         }
         _ => return unknown(&[&["check"], args].concat()),
     };

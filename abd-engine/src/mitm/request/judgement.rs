@@ -19,6 +19,8 @@ use hyper::{HeaderMap, Method, Request};
 
 use super::{Shared, trace};
 use crate::filter::{AppFilters, Page, Redirect};
+use crate::live::Observation;
+use crate::protocol_types::{LocalAction, Stage};
 use crate::rewrite::RewritePlan;
 use crate::rule::action::Place;
 use crate::stats::Counter;
@@ -267,6 +269,15 @@ impl<'a, 't> RequestMetadata<'a, 't> {
         (
             RequestDecision {
                 blocked,
+                stage: Stage::Request,
+                action: (blocked && check.redirect.is_some()).then_some(LocalAction::Substitute),
+                matched_rule: if blocked {
+                    check.rule
+                } else if !check.blocked {
+                    check.exception
+                } else {
+                    None
+                },
                 redirect: check.redirect.filter(|_| blocked),
                 rewritten_url: if !blocked && include_transforms && self.permits_actions {
                     if check.blocked {
@@ -292,6 +303,9 @@ impl<'a, 't> RequestMetadata<'a, 't> {
 
 #[derive(Clone)]
 pub struct RequestDecision<'a> {
+    pub(super) stage: Stage,
+    pub(super) action: Option<LocalAction>,
+    matched_rule: Option<String>,
     pub blocked: bool,
     pub redirect: Option<Redirect>,
     pub rewritten_url: Option<String>,
@@ -318,6 +332,14 @@ impl<'a> MatchedRequest<'a> {
             .evaluate(self.filters, &self.url, kind, include_transforms)
     }
 
+    pub(super) fn record_redirect(&self, mut decision: RequestDecision<'_>) {
+        decision.action = Some(LocalAction::Redirect);
+        decision.blocked = true;
+        // A rule that allowed the original URL did not cause the redirect.
+        decision.matched_rule = None;
+        self.record(&decision);
+    }
+
     pub(super) fn record(&self, decision: &RequestDecision<'_>) {
         let Shared { ctx, package, .. } = self.shared;
         let Self {
@@ -332,9 +354,22 @@ impl<'a> MatchedRequest<'a> {
             ..
         } = *decision;
         let kind = kind.as_str();
-        ctx.services
-            .live
-            .request(package, host, blocked, url, page, kind);
+        ctx.services.live.request(
+            package,
+            host,
+            Observation {
+                blocked,
+                url,
+                page,
+                kind,
+                method: self.metadata.method,
+                stage: decision.stage,
+                action: decision.action,
+                matched_rule: decision.matched_rule.as_deref(),
+                rewritten: self.url != self.original_url,
+                generation: self.filters.generation(),
+            },
+        );
         let count = if blocked {
             Counter::RequestsBlocked
         } else {

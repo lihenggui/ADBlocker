@@ -27,9 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import li.mercury.adblocker.core.common.result.launchCatching
@@ -58,13 +56,16 @@ data class RequestUiState(
     /** The package a rule for this app alone names. */
     val rulePackage: String? = request?.identity?.rulePackage,
     val app: InstalledApp? = null,
-    /** The current rule match for the recorded URL as a GET, or the blocked domain. */
+    /** A separate, user-initiated check of the original URL or blocked domain. */
     val rule: RuleCheckResult? = null,
     val ruleCheckPending: Boolean = false,
     val ruleCheckUnavailable: Boolean = false,
     val done: Boolean = false,
     val userAllowRule: String? = null,
 ) {
+    internal val canCheck: Boolean = request != null && request.verdict != Verdict.Passed && !request.incomplete &&
+        (request.url != null || (request.verdict == Verdict.HostBlocked && exceptionHost(request.host) != null))
+
     internal val ruleToRemove: String? = when {
         request == null || request.verdict == Verdict.Passed || rule?.hasExceptionField != true -> null
         rule.blocked && rule.source == RuleSource.UserRules -> rule.rule
@@ -75,7 +76,7 @@ data class RequestUiState(
     internal val canBlock: Boolean = request?.verdict == Verdict.Allowed && ruleToRemove == null && !ruleCheckPending
 
     internal val pathRule: String? = request
-        ?.takeIf { canBlock }
+        ?.takeIf { canBlock && !it.incomplete }
         ?.let { req -> req.url?.let { pathBlockRule(req.host, it, rulePackage) } }
 
     internal val excludeHttpsHost: String? = request
@@ -92,8 +93,18 @@ data class RequestUiState(
     internal val allowHost: String? = blockedHost.takeIf { ruleToRemove == null }
     internal val allowHostInApp: String? = blockedHost.takeIf { rulePackage != null && (ruleToRemove == null || removesGlobalBlock) }
 
-    internal val displayedRule: String? = ruleToRemove ?: rule?.rule?.takeIf { request?.url != null }
-    internal val displayedRuleSource: RuleSource? = if (ruleToRemove != null) RuleSource.UserRules else rule?.source
+    internal val displayedRule: String? = when {
+        rule == null -> null
+        rule.blocked -> rule.rule
+        else -> rule.exception ?: userAllowRule
+    }
+    internal val displayedRuleSource: RuleSource? = when {
+        rule == null -> null
+        rule.blocked -> rule.source
+        rule.exception != null -> rule.exceptionSource
+        userAllowRule != null -> RuleSource.UserRules
+        else -> null
+    }
 }
 
 @HiltViewModel(assistedFactory = RequestViewModel.Factory::class)
@@ -109,7 +120,7 @@ class RequestViewModel @AssistedInject constructor(
 
     private val request: RequestEvent? = recorder.state.value.feed.events.firstOrNull { it.id == requestId }
     private val hostToCheck = request?.takeIf { it.verdict == Verdict.HostBlocked }?.let { exceptionHost(it.host) }
-    private val initial = RequestUiState(request = request, gone = request == null, ruleCheckPending = request?.url != null || hostToCheck != null)
+    private val initial = RequestUiState(request = request, gone = request == null)
     private val revision = MutableStateFlow(0)
     private val done = MutableStateFlow(false)
     private var action: Job? = null
@@ -119,21 +130,37 @@ class RequestViewModel @AssistedInject constructor(
         val entry = suspendRunCatching { apps.app(request.appKey) }.getOrNull()
         val withApp = initial.copy(app = entry?.app)
         emit(withApp)
-        if (initial.ruleCheckPending) emitAll(revision.map { checkRule(request, withApp) })
+        if (initial.canCheck) {
+            revision.collect { version ->
+                if (version > 0) {
+                    emit(withApp.copy(ruleCheckPending = true))
+                    val checked = checkRule(request, withApp)
+                    if (version == revision.value) emit(checked)
+                }
+            }
+        }
     }.combine(done) { state, complete -> state.copy(done = complete) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+    fun testCurrentRules() {
+        if (initial.canCheck && !uiState.value.ruleCheckPending) revision.update { it + 1 }
+    }
+
+    private fun refreshTest() {
+        revision.update { if (it == 0) it else it + 1 }
+    }
 
     private suspend fun checkRule(request: RequestEvent, state: RequestUiState): RequestUiState {
         val url = request.url
         val rule = suspendRunCatching {
             if (url != null) {
-                rules.checkUrl(url, request.page, request.kind, request.appKey)
+                rules.checkUrl(url, request.page, request.kind, request.appKey, request.method)
             } else {
                 rules.checkHost(checkNotNull(hostToCheck), request.appKey)
             }
         }
-        val checked = state.copy(rule = rule.getOrNull(), ruleCheckPending = false, ruleCheckUnavailable = url != null && rule.isFailure)
-        if (request.verdict != Verdict.Allowed || checked.rule?.hasExceptionField != true || checked.ruleToRemove != null) return checked
+        val checked = state.copy(rule = rule.getOrNull(), ruleCheckPending = false, ruleCheckUnavailable = rule.isFailure)
+        if (request.verdict != Verdict.Allowed || checked.rule?.hasExceptionField != true || checked.rule.exception != null) return checked
 
         // A host exception is absent from diagnostics when there was no block to override.
         val allowance = suspendRunCatching("read request allow rule") { findUserAllowRule(request.host, checked.rulePackage) }
@@ -225,7 +252,7 @@ class RequestViewModel @AssistedInject constructor(
         val rule = uiState.value.ruleToRemove ?: return
         act(closeOnSuccess = false) {
             if (!rules.removeRule(rule)) {
-                revision.update { it + 1 }
+                refreshTest()
                 messages.show(UiMessage(R.string.feature_activity_rule_not_in_my_rules))
                 return@act
             }
@@ -235,7 +262,7 @@ class RequestViewModel @AssistedInject constructor(
     }
 
     private fun showRuleEdit(text: Int, args: List<Any>, changed: Boolean, undo: suspend () -> Unit) {
-        revision.update { it + 1 }
+        refreshTest()
         if (!changed) {
             messages.show(UiMessage(text, args))
             return
@@ -243,7 +270,7 @@ class RequestViewModel @AssistedInject constructor(
         messages.show(
             UiMessage(text, args, actionLabel = R.string.feature_activity_undo) {
                 suspendRunCatching("undo request rule", undo).onFailure { showFailure() }
-                revision.update { it + 1 }
+                refreshTest()
             },
         )
     }

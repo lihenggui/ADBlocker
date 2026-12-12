@@ -103,6 +103,14 @@ the channel releases any callback waiting for the reader and cancels the
 native stream. List updates deliver progress and the final summary in
 order. With `--list <url>`, the update fetches only that enabled subscription.
 
+Watch events report the decision `stage` (`connection`, `request` or `response`).
+Requests can include the original `method`, a rule set identifier (`generation`),
+`matched_rule` when the original text is known, `rewritten` and a local `action`
+(`redirect` or `substitute`). An `incomplete` event lacks information needed
+to test it. Older engines can omit these fields. A separate `check --json`
+with `--method` returns the generation of the rules it evaluated. It never
+sends a request and cannot establish which rule produced a past decision.
+
 In `ownerUid`, `protocol` is the IP protocol number (6 for TCP, 17 for UDP),
 `local` and `remote` are 4 or 16 bytes in network order, and `local` is the
 app's end of the connection.

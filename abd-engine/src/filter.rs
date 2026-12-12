@@ -472,6 +472,10 @@ fn unguarded(guards: &Engine, request: &Request) -> bool {
 }
 
 impl AppFilters<'_> {
+    pub(crate) fn generation(&self) -> Option<u64> {
+        self.filters.generation
+    }
+
     /// Judge the socket's destination before reading the app's traffic.
     pub fn address_decision(&self, endpoint: SocketAddr) -> AddressDecision {
         self.filters.addresses.decide(endpoint, self.app)

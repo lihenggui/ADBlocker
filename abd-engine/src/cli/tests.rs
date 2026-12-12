@@ -468,3 +468,46 @@ fn what_only_one_program_does_is_not_known_here() {
         assert!(e.downcast_ref::<Malformed>().is_some());
     }
 }
+
+#[test]
+fn a_method_specific_check_uses_the_recorded_verb_and_the_loaded_generation() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    ask(
+        &paths,
+        &["rules", "set"],
+        "||ads.example/item$method=post\n",
+    )
+    .unwrap();
+    let query = |method: &str| {
+        ask(
+            &paths,
+            &[
+                "check",
+                "--json",
+                "--app",
+                "com.example.news",
+                "--method",
+                method,
+                "https://ads.example/item",
+            ],
+            "",
+        )
+    };
+    let post: serde_json::Value = serde_json::from_str(&query("POST").unwrap()).unwrap();
+    let get: serde_json::Value = serde_json::from_str(&query("GET").unwrap()).unwrap();
+    assert_eq!(post["blocked"], true);
+    assert_eq!(get["blocked"], false);
+    assert_eq!(post["generation"], get["generation"]);
+    assert_eq!(post["generation"].as_str().unwrap().len(), 16);
+    let mut expected: serde_json::Value =
+        serde_json::from_str(include_str!("../../../testdata/protocol/check-method.json")).unwrap();
+    expected["generation"] = post["generation"].clone();
+    assert_eq!(post, expected);
+    ask(&paths, &["rules", "set"], "").unwrap();
+    let updated: serde_json::Value = serde_json::from_str(&query("POST").unwrap()).unwrap();
+    assert_ne!(post["generation"], updated["generation"]);
+    for bad in ["", "P OST", "GET\n", "--app", "--host", &"A".repeat(33)] {
+        assert!(query(bad).unwrap_err().is::<crate::malformed::Malformed>());
+    }
+}

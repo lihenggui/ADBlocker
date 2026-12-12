@@ -1,0 +1,8 @@
+{
+  "blocked": true,
+  "rule": "||ads.example/item$method=post",
+  "source": "rules",
+  "exception": null,
+  "exception_source": null,
+  "generation": "000000000000002a"
+}

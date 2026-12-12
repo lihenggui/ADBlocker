@@ -79,6 +79,9 @@ pub struct Check {
     pub exception: Option<String>,
     /// The address of the list the exception is in, `rules` for the user's.
     pub exception_source: Option<String>,
+    /// Identifies the rule files used for a method-specific diagnostic.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -98,6 +101,34 @@ pub struct Event {
     pub page: Option<String>,
     pub kind: Option<&'static str>,
     pub reason: Option<Reason>,
+    pub stage: Stage,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub matched_rule: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<LocalAction>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rewritten: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub incomplete: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stage {
+    Connection,
+    Request,
+    Response,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalAction {
+    Redirect,
+    Substitute,
 }
 
 /// What became of a request or a connection.

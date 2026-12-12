@@ -50,9 +50,7 @@
     <string name="feature_activity_app">Ứng dụng</string>
     <string name="feature_activity_kind">Loại</string>
     <string name="feature_activity_page">Trang</string>
-    <string name="feature_activity_rule">Quy tắc khớp hiện tại (GET)</string>
     <string name="feature_activity_rule_unavailable">Không xác định được</string>
-    <string name="feature_activity_domain_rule">Quy tắc tên miền hiện tại</string>
     <string name="feature_activity_why">Lý do</string>
     <string name="feature_activity_my_rules">Quy tắc của tôi</string>
     <string name="feature_activity_remove_rule">Xóa quy tắc này</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Đã thêm quy tắc đường dẫn %1$s</string>
     <string name="feature_activity_exclude_https">Loại trừ khỏi HTTPS</string>
     <string name="feature_activity_https_excluded">Đã loại trừ %1$s khỏi giải mã HTTPS</string>
+    <string name="feature_activity_rule">Quy tắc khớp</string>
+    <string name="feature_activity_stage">Quyết định</string>
+    <string name="feature_activity_connection">Kết nối</string>
+    <string name="feature_activity_request">Yêu cầu</string>
+    <string name="feature_activity_response">Phản hồi</string>
+    <string name="feature_activity_action">Thao tác</string>
+    <string name="feature_activity_rewritten">Đã viết lại URL</string>
+    <string name="feature_activity_redirected">Chuyển hướng cục bộ</string>
+    <string name="feature_activity_substituted">Phản hồi cục bộ</string>
+    <string name="feature_activity_test_rules">Thử quy tắc hiện tại</string>
+    <string name="feature_activity_rules_same">Quy tắc giống lúc ghi</string>
+    <string name="feature_activity_rules_changed">Quy tắc đã thay đổi từ khi ghi</string>
+    <string name="feature_activity_incomplete">Yêu cầu không được ghi đầy đủ nên không thể kiểm tra.</string>
+    <string name="feature_activity_test_result">Kết quả kiểm tra · %1$s</string>
 </resources>

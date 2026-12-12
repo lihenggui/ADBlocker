@@ -38,7 +38,7 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWrite, AsyncWriteE
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::mpsc;
 
-use crate::protocol_types::{Dropped, Event, Reason, Seen};
+use crate::protocol_types::{Dropped, Event, LocalAction, Reason, Seen, Stage};
 
 /// The most watchers at a time: the app's screen, and a root shell.
 pub const MAX_WATCHERS: usize = 2;
@@ -108,6 +108,27 @@ fn cut(s: &str, max: usize) -> String {
     s[..s.floor_char_boundary(max)].to_owned()
 }
 
+/// Request facts borrowed until the hub knows somebody is listening.
+pub(crate) struct Observation<'a> {
+    pub blocked: bool,
+    pub url: &'a str,
+    pub page: Option<&'a str>,
+    pub kind: &'static str,
+    pub method: &'a str,
+    pub stage: Stage,
+    pub generation: Option<u64>,
+    pub matched_rule: Option<&'a str>,
+    pub action: Option<LocalAction>,
+    pub rewritten: bool,
+}
+
+/// HTTP extension methods are tokens too. Never replay a partial method.
+pub(crate) fn valid_method(method: &str) -> bool {
+    !method.starts_with("--")
+        && method.len() <= 32
+        && hyper::Method::from_bytes(method.as_bytes()).is_ok()
+}
+
 impl Hub {
     pub fn new() -> Arc<Self> {
         Self::with(QUEUE, crate::clock::now_ms)
@@ -153,29 +174,35 @@ impl Hub {
         buf.clear();
     }
 
-    /// A request in a decrypted connection, blocked or let through.
-    pub fn request(
-        &self,
-        app: &str,
-        host: &str,
-        blocked: bool,
-        url: &str,
-        page: Option<&str>,
-        kind: &'static str,
-    ) {
-        self.send(app, |time| Event {
-            time,
-            app: app.to_owned(),
-            verdict: if blocked {
-                Seen::Blocked
-            } else {
-                Seen::Allowed
-            },
-            host: host.to_owned(),
-            url: Some(cut(url, MAX_URL)),
-            page: page.map(|p| cut(p, MAX_URL)),
-            kind: Some(kind),
-            reason: None,
+    pub(crate) fn request(&self, app: &str, host: &str, request: Observation<'_>) {
+        self.send(app, |time| {
+            let valid = valid_method(request.method);
+            Event {
+                time,
+                app: app.to_owned(),
+                verdict: if request.blocked {
+                    Seen::Blocked
+                } else {
+                    Seen::Allowed
+                },
+                host: host.to_owned(),
+                url: Some(cut(request.url, MAX_URL)),
+                page: request.page.map(|p| cut(p, MAX_URL)),
+                kind: Some(request.kind),
+                reason: None,
+                method: valid.then(|| request.method.to_owned()),
+                generation: request.generation.map(|id| format!("{id:016x}")),
+                matched_rule: request
+                    .matched_rule
+                    .filter(|rule| rule.len() <= 512)
+                    .map(str::to_owned),
+                stage: request.stage,
+                action: request.action,
+                rewritten: request.rewritten,
+                incomplete: request.url.len() > MAX_URL
+                    || request.page.is_some_and(|p| p.len() > MAX_URL)
+                    || !valid,
+            }
         });
     }
 
@@ -209,6 +236,13 @@ impl Hub {
             page: None,
             kind: None,
             reason,
+            stage: Stage::Connection,
+            method: None,
+            generation: None,
+            matched_rule: None,
+            action: None,
+            rewritten: false,
+            incomplete: false,
         });
     }
 
@@ -559,6 +593,47 @@ mod tests {
         assert_eq!(got[0]["app"], "com.b");
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn incomplete_observations_cannot_be_mistaken_for_replayable_requests() {
+        let hub = Hub::with(8, || 1);
+        let mut watcher = hub.join(None).unwrap();
+        let long = "a".repeat(MAX_URL + 1);
+        for (url, page, method) in [
+            (&*long, None, "GET"),
+            ("x", Some(&*long), "POST"),
+            ("x", None, &*long),
+        ] {
+            hub.request(
+                "com.a",
+                "example.test",
+                Observation {
+                    blocked: false,
+                    url,
+                    page,
+                    method,
+                    kind: "image",
+                    generation: Some(1),
+                    stage: Stage::Response,
+                    action: None,
+                    matched_rule: Some(&long),
+                    rewritten: false,
+                },
+            );
+        }
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(1), feed(&mut watcher, &mut out)).await;
+        let got = lines(&out);
+        assert_eq!(got.len(), 3);
+        assert!(
+            got.iter()
+                .all(|e| e["incomplete"] == true && e.get("matched_rule").is_none())
+        );
+        assert_eq!(got[0]["url"].as_str().unwrap().len(), MAX_URL);
+        assert_eq!(got[1]["page"].as_str().unwrap().len(), MAX_URL);
+        assert_eq!(got[1]["method"], "POST");
+        assert!(got[2].get("method").is_none());
+    }
+
     #[test]
     fn no_more_than_a_few_watch_at_a_time() {
         let hub = Hub::new();
@@ -645,7 +720,7 @@ mod tests {
         assert_eq!(
             lines(&out),
             [serde_json::json!({
-                "time": 7, "app": "37:@com.shared", "verdict": "host_blocked", "host": "ads.example",
+                "time": 7, "app": "37:@com.shared", "stage": "connection", "verdict": "host_blocked", "host": "ads.example",
                 "url": null, "page": null, "kind": null, "reason": null
             })]
         );

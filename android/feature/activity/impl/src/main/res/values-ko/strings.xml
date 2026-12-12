@@ -50,9 +50,7 @@
     <string name="feature_activity_app">앱</string>
     <string name="feature_activity_kind">유형</string>
     <string name="feature_activity_page">페이지</string>
-    <string name="feature_activity_rule">현재 일치하는 규칙(GET)</string>
     <string name="feature_activity_rule_unavailable">확인할 수 없음</string>
-    <string name="feature_activity_domain_rule">현재 도메인 규칙</string>
     <string name="feature_activity_why">이유</string>
     <string name="feature_activity_my_rules">내 규칙</string>
     <string name="feature_activity_remove_rule">이 규칙 삭제</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">경로 규칙 %1$s 추가됨</string>
     <string name="feature_activity_exclude_https">HTTPS 복호화 제외</string>
     <string name="feature_activity_https_excluded">%1$s을(를) HTTPS 복호화에서 제외함</string>
+    <string name="feature_activity_rule">일치한 규칙</string>
+    <string name="feature_activity_stage">판정 단계</string>
+    <string name="feature_activity_connection">연결</string>
+    <string name="feature_activity_request">요청</string>
+    <string name="feature_activity_response">응답</string>
+    <string name="feature_activity_action">처리</string>
+    <string name="feature_activity_rewritten">URL 변경</string>
+    <string name="feature_activity_redirected">로컬 리디렉션</string>
+    <string name="feature_activity_substituted">로컬 응답</string>
+    <string name="feature_activity_test_rules">현재 규칙으로 테스트</string>
+    <string name="feature_activity_rules_same">기록 당시와 같은 규칙</string>
+    <string name="feature_activity_rules_changed">기록 후 규칙이 변경됨</string>
+    <string name="feature_activity_incomplete">요청 기록이 불완전하여 테스트할 수 없습니다.</string>
+    <string name="feature_activity_test_result">테스트 결과 · %1$s</string>
 </resources>

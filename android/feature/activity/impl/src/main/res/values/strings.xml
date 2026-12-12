@@ -58,9 +58,7 @@
     <string name="feature_activity_kind">Type</string>
     <!-- Label for the page that initiated the request. -->
     <string name="feature_activity_page">Page</string>
-    <string name="feature_activity_rule">Current rule match (GET)</string>
     <string name="feature_activity_rule_unavailable">Unavailable</string>
-    <string name="feature_activity_domain_rule">Current domain rule</string>
     <string name="feature_activity_why">Reason</string>
     <string name="feature_activity_my_rules">My rules</string>
     <string name="feature_activity_remove_rule">Remove this rule</string>
@@ -125,4 +123,18 @@
     <string name="feature_activity_blocked_path">Added path rule %1$s</string>
     <string name="feature_activity_exclude_https">Exclude from HTTPS</string>
     <string name="feature_activity_https_excluded">Excluded %1$s from HTTPS decryption</string>
+    <string name="feature_activity_rule">Matched rule</string>
+    <string name="feature_activity_stage">Decision</string>
+    <string name="feature_activity_connection">Connection</string>
+    <string name="feature_activity_request">Request</string>
+    <string name="feature_activity_response">Response</string>
+    <string name="feature_activity_action">Action</string>
+    <string name="feature_activity_rewritten">URL rewritten</string>
+    <string name="feature_activity_redirected">Local redirect</string>
+    <string name="feature_activity_substituted">Local response</string>
+    <string name="feature_activity_test_rules">Test current rules</string>
+    <string name="feature_activity_rules_same">Same rule set as the recording</string>
+    <string name="feature_activity_rules_changed">Rules changed since recording</string>
+    <string name="feature_activity_incomplete">Part of this request is missing. It can’t be tested.</string>
+    <string name="feature_activity_test_result">Test result · %1$s</string>
 </resources>

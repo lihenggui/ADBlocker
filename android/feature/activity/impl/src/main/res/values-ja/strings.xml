@@ -50,9 +50,7 @@
     <string name="feature_activity_app">アプリ</string>
     <string name="feature_activity_kind">種類</string>
     <string name="feature_activity_page">ページ</string>
-    <string name="feature_activity_rule">現在一致するルール（GET）</string>
     <string name="feature_activity_rule_unavailable">確認できません</string>
-    <string name="feature_activity_domain_rule">現在のドメインルール</string>
     <string name="feature_activity_why">理由</string>
     <string name="feature_activity_my_rules">マイルール</string>
     <string name="feature_activity_remove_rule">このルールを削除</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">パスルール %1$s を追加しました</string>
     <string name="feature_activity_exclude_https">HTTPS復号から除外</string>
     <string name="feature_activity_https_excluded">%1$s をHTTPS復号から除外しました</string>
+    <string name="feature_activity_rule">一致したルール</string>
+    <string name="feature_activity_stage">判定段階</string>
+    <string name="feature_activity_connection">接続</string>
+    <string name="feature_activity_request">リクエスト</string>
+    <string name="feature_activity_response">レスポンス</string>
+    <string name="feature_activity_action">処理</string>
+    <string name="feature_activity_rewritten">URL を書き換え</string>
+    <string name="feature_activity_redirected">ローカルでリダイレクト</string>
+    <string name="feature_activity_substituted">ローカルで応答</string>
+    <string name="feature_activity_test_rules">現在のルールでテスト</string>
+    <string name="feature_activity_rules_same">記録時と同じルールです</string>
+    <string name="feature_activity_rules_changed">記録後にルールが変更されました</string>
+    <string name="feature_activity_incomplete">記録に欠落があるためテストできません。</string>
+    <string name="feature_activity_test_result">テスト結果 · %1$s</string>
 </resources>

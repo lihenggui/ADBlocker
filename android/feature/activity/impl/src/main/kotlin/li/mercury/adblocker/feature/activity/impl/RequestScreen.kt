@@ -17,7 +17,6 @@
 package li.mercury.adblocker.feature.activity.impl
 
 import android.content.ClipData
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +24,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -60,11 +58,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
-import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.DecisionStage
+import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.RequestEvent
-import li.mercury.adblocker.core.model.RuleSource
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.ui.AppIcon
 import li.mercury.adblocker.core.ui.AppSnackbarHost
@@ -93,6 +91,7 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
             request = request,
             state = state,
             actions = RequestActionCallbacks(
+                onTest = viewModel::testCurrentRules,
                 onTrust = viewModel::trustSite,
                 onBlock = viewModel::blockHost,
                 onBlockInApp = viewModel::blockHostInApp,
@@ -109,6 +108,7 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
 }
 
 internal class RequestActionCallbacks(
+    val onTest: () -> Unit = {},
     val onTrust: () -> Unit,
     val onBlock: () -> Unit,
     val onBlockInApp: () -> Unit,
@@ -141,6 +141,7 @@ internal fun RequestContent(
         }
         Spacer(Modifier.padding(top = 12.dp))
         RequestFacts(request, state)
+        CurrentRules(state, actions.onTest)
         RequestActions(
             request = request,
             state = state,
@@ -155,7 +156,7 @@ internal fun RequestContent(
 @Composable
 private fun RequestVerdict(request: RequestEvent) {
     val (icon, label) = verdictLook(request.verdict)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
         // The verdict on its own container: primary for a block, tertiary for
         // what was not decrypted, neutral for what was let through.
         val (pillContainer, pillContent) = when (request.verdict) {
@@ -164,13 +165,12 @@ private fun RequestVerdict(request: RequestEvent) {
             Verdict.Allowed -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
         }
         Surface(shape = MaterialTheme.shapes.small, color = pillContainer, contentColor = pillContent) {
-            Row(Modifier.height(32.dp).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 32.dp).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(icon, contentDescription = null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
             }
         }
-        Spacer(Modifier.weight(1f))
         Text(
             formatClockTime(LocalContext.current, request.time, includeSeconds = true),
             style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontFeatureSettings = "tnum"),
@@ -189,39 +189,43 @@ private fun RequestFacts(request: RequestEvent, state: RequestUiState) {
             Text(profileAppLabel(label, request.packageName, request.profileSerial != null, request.packageName.startsWith('@')))
         }
     }
+    DecisionFacts(request)
     request.kind?.let { Fact(stringResource(R.string.feature_activity_kind)) { Text(kindName(it)) } }
     request.page?.let { Fact(stringResource(R.string.feature_activity_page)) { Text(it, fontFamily = FontFamily.Monospace) } }
-    if (state.ruleCheckUnavailable) {
-        Fact(stringResource(R.string.feature_activity_rule)) { Text(stringResource(R.string.feature_activity_rule_unavailable)) }
-    }
-    state.displayedRule?.let { rule ->
-        // The rule as code, then the list it is in, by its name.
-        val label = if (request.url == null) R.string.feature_activity_domain_rule else R.string.feature_activity_rule
-        Fact(stringResource(label)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    rule,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-                state.displayedRuleSource?.let {
-                    Text(
-                        when (it) {
-                            RuleSource.UserRules -> stringResource(R.string.feature_activity_my_rules)
-                            is RuleSource.List -> FilterCatalog.byUrl(it.url)?.title ?: it.url.substringAfter("://").substringBefore('/')
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+    request.matchedRule?.let { rule ->
+        Fact(stringResource(R.string.feature_activity_rule)) {
+            SelectionContainer { Text(rule, fontFamily = FontFamily.Monospace) }
         }
     }
     // Why a connection was refused whole, or handed on unread.
     when {
         request.verdict == Verdict.HostBlocked -> Fact(stringResource(R.string.feature_activity_why)) { Text(stringResource(R.string.feature_activity_reason_host_blocked)) }
         reason != null -> Fact(stringResource(R.string.feature_activity_why)) { Text(stringResource(reasonText(reason))) }
+    }
+}
+
+@Composable
+private fun DecisionFacts(request: RequestEvent) {
+    val stage = when (request.stage) {
+        DecisionStage.Connection -> R.string.feature_activity_connection
+        DecisionStage.Request -> R.string.feature_activity_request
+        DecisionStage.Response -> R.string.feature_activity_response
+        null -> null
+    }
+    if (stage != null || request.method != null) {
+        Fact(stringResource(R.string.feature_activity_stage)) {
+            Text(listOfNotNull(request.method?.let(::isolateLtr), stage?.let { stringResource(it) }).joinToString(" · "))
+        }
+    }
+    if (request.action != null || request.rewritten) {
+        Fact(stringResource(R.string.feature_activity_action)) {
+            if (request.rewritten) Text(stringResource(R.string.feature_activity_rewritten))
+            when (request.action) {
+                LocalAction.Redirect -> Text(stringResource(R.string.feature_activity_redirected))
+                LocalAction.Substitute -> Text(stringResource(R.string.feature_activity_substituted))
+                null -> Unit
+            }
+        }
     }
 }
 

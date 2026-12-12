@@ -37,6 +37,7 @@ import li.mercury.adblocker.core.model.BackupImportSummary
 import li.mercury.adblocker.core.model.BlockedCount
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
+import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
@@ -46,6 +47,7 @@ import li.mercury.adblocker.core.model.FilteredApp
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
 import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.RequestEvent
@@ -396,6 +398,7 @@ private class CheckDto(
     val source: String? = null,
     val exception: String? = null,
     @SerialName("exception_source") val exceptionSource: String? = null,
+    val generation: String? = null,
 )
 
 fun parseCheck(text: String): RuleCheckResult = reading("check") {
@@ -408,6 +411,7 @@ fun parseCheck(text: String): RuleCheckResult = reading("check") {
         exception = dto.exception,
         exceptionSource = ruleSource(dto.exceptionSource),
         hasExceptionField = "exception" in obj,
+        generation = dto.generation,
     )
 }
 
@@ -432,6 +436,13 @@ private class WatchDto(
     val page: String? = null,
     val kind: String? = null,
     val reason: String? = null,
+    val method: String? = null,
+    val stage: String? = null,
+    val action: String? = null,
+    val generation: String? = null,
+    @SerialName("matched_rule") val matchedRule: String? = null,
+    val rewritten: Boolean = false,
+    val incomplete: Boolean = false,
 )
 
 /**
@@ -463,6 +474,22 @@ fun parseWatchLine(line: String, id: Long): WatchEvent? = reading("watch") {
             page = dto.page,
             kind = dto.kind,
             reason = dto.reason?.let(::passReason),
+            method = dto.method,
+            stage = when (dto.stage) {
+                "connection" -> DecisionStage.Connection
+                "request" -> DecisionStage.Request
+                "response" -> DecisionStage.Response
+                else -> null
+            },
+            action = when (dto.action) {
+                "redirect" -> LocalAction.Redirect
+                "substitute" -> LocalAction.Substitute
+                else -> null
+            },
+            generation = dto.generation,
+            matchedRule = dto.matchedRule,
+            rewritten = dto.rewritten,
+            incomplete = dto.incomplete,
         ),
     )
 }

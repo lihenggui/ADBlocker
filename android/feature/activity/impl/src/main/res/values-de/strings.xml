@@ -50,9 +50,7 @@
     <string name="feature_activity_app">App</string>
     <string name="feature_activity_kind">Typ</string>
     <string name="feature_activity_page">Seite</string>
-    <string name="feature_activity_rule">Aktuell passende Regel (GET)</string>
     <string name="feature_activity_rule_unavailable">Nicht verfügbar</string>
-    <string name="feature_activity_domain_rule">Aktuell passende Domainregel</string>
     <string name="feature_activity_why">Grund</string>
     <string name="feature_activity_my_rules">Eigene Regeln</string>
     <string name="feature_activity_remove_rule">Diese Regel entfernen</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Pfadregel %1$s hinzugefügt</string>
     <string name="feature_activity_exclude_https">Von HTTPS ausschließen</string>
     <string name="feature_activity_https_excluded">%1$s von der HTTPS-Entschlüsselung ausgeschlossen</string>
+    <string name="feature_activity_rule">Passende Regel</string>
+    <string name="feature_activity_stage">Entscheidung</string>
+    <string name="feature_activity_connection">Verbindung</string>
+    <string name="feature_activity_request">Anfrage</string>
+    <string name="feature_activity_response">Antwort</string>
+    <string name="feature_activity_action">Aktion</string>
+    <string name="feature_activity_rewritten">URL geändert</string>
+    <string name="feature_activity_redirected">Lokale Umleitung</string>
+    <string name="feature_activity_substituted">Lokale Antwort</string>
+    <string name="feature_activity_test_rules">Aktuelle Regeln testen</string>
+    <string name="feature_activity_rules_same">Gleiche Regeln wie bei der Aufzeichnung</string>
+    <string name="feature_activity_rules_changed">Regeln seit der Aufzeichnung geändert</string>
+    <string name="feature_activity_incomplete">Die Anfrage ist unvollständig und kann nicht getestet werden.</string>
+    <string name="feature_activity_test_result">Testergebnis · %1$s</string>
 </resources>

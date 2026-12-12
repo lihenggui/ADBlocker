@@ -50,9 +50,7 @@
     <string name="feature_activity_app">Application</string>
     <string name="feature_activity_kind">Type</string>
     <string name="feature_activity_page">Page</string>
-    <string name="feature_activity_rule">Règle applicable (GET)</string>
     <string name="feature_activity_rule_unavailable">Indisponible</string>
-    <string name="feature_activity_domain_rule">Règle applicable au domaine</string>
     <string name="feature_activity_why">Motif</string>
     <string name="feature_activity_my_rules">Mes règles</string>
     <string name="feature_activity_remove_rule">Supprimer cette règle</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">Règle de chemin ajoutée : %1$s</string>
     <string name="feature_activity_exclude_https">Exclure du déchiffrement HTTPS</string>
     <string name="feature_activity_https_excluded">%1$s exclu du déchiffrement HTTPS</string>
+    <string name="feature_activity_rule">Règle correspondante</string>
+    <string name="feature_activity_stage">Décision</string>
+    <string name="feature_activity_connection">Connexion</string>
+    <string name="feature_activity_request">Requête</string>
+    <string name="feature_activity_response">Réponse</string>
+    <string name="feature_activity_action">Action</string>
+    <string name="feature_activity_rewritten">URL réécrite</string>
+    <string name="feature_activity_redirected">Redirection locale</string>
+    <string name="feature_activity_substituted">Réponse locale</string>
+    <string name="feature_activity_test_rules">Tester les règles actuelles</string>
+    <string name="feature_activity_rules_same">Mêmes règles que lors de l’enregistrement</string>
+    <string name="feature_activity_rules_changed">Les règles ont changé depuis l’enregistrement</string>
+    <string name="feature_activity_incomplete">La requête est incomplète et ne peut pas être testée.</string>
+    <string name="feature_activity_test_result">Résultat du test · %1$s</string>
 </resources>

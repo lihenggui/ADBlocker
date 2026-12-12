@@ -50,9 +50,7 @@
     <string name="feature_activity_app">應用程式</string>
     <string name="feature_activity_kind">類型</string>
     <string name="feature_activity_page">網頁</string>
-    <string name="feature_activity_rule">目前比對到的規則 (GET)</string>
     <string name="feature_activity_rule_unavailable">無法取得</string>
-    <string name="feature_activity_domain_rule">目前比對到的網域規則</string>
     <string name="feature_activity_why">原因</string>
     <string name="feature_activity_my_rules">我的規則</string>
     <string name="feature_activity_remove_rule">刪除這條規則</string>
@@ -100,4 +98,18 @@
     <string name="feature_activity_blocked_path">已新增路徑規則 %1$s</string>
     <string name="feature_activity_exclude_https">排除 HTTPS 解密</string>
     <string name="feature_activity_https_excluded">已將 %1$s 排除出 HTTPS 解密</string>
+    <string name="feature_activity_rule">符合的規則</string>
+    <string name="feature_activity_stage">判定階段</string>
+    <string name="feature_activity_connection">連線</string>
+    <string name="feature_activity_request">請求</string>
+    <string name="feature_activity_response">回應</string>
+    <string name="feature_activity_action">處理方式</string>
+    <string name="feature_activity_rewritten">已改寫網址</string>
+    <string name="feature_activity_redirected">本機重新導向</string>
+    <string name="feature_activity_substituted">已傳回本機內容</string>
+    <string name="feature_activity_test_rules">使用目前的規則測試</string>
+    <string name="feature_activity_rules_same">規則與錄製時相同</string>
+    <string name="feature_activity_rules_changed">錄製後規則已變更</string>
+    <string name="feature_activity_incomplete">請求記錄不完整，無法測試。</string>
+    <string name="feature_activity_test_result">測試結果 · %1$s</string>
 </resources>

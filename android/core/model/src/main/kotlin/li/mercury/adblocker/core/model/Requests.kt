@@ -49,6 +49,10 @@ enum class PassReason {
     Other,
 }
 
+enum class DecisionStage { Connection, Request, Response }
+
+enum class LocalAction { Redirect, Substitute }
+
 /** One event of `abd watch --json`. */
 data class RequestEvent(
     /** Assigned by the app, increasing, to tell events apart. */
@@ -63,6 +67,13 @@ data class RequestEvent(
     val kind: String?,
     val reason: PassReason?,
     val profileSerial: Long? = null,
+    val method: String? = null,
+    val stage: DecisionStage? = null,
+    val action: LocalAction? = null,
+    val generation: String? = null,
+    val matchedRule: String? = null,
+    val rewritten: Boolean = false,
+    val incomplete: Boolean = false,
 ) {
     val identity: AppIdentity get() = AppIdentity(packageName, profileSerial)
     val appKey: String get() = identity.key
