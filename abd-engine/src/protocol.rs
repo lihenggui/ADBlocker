@@ -27,7 +27,8 @@ pub use crate::diagnostics::check;
 use crate::paths::Paths;
 use crate::pause::Pauses;
 pub use crate::protocol_types::{
-    Check, Dropped, Event, Issue, IssueKind, ListState, RuleEdit, RulesCheck, Seen, Update,
+    Check, Dropped, Event, Issue, IssueKind, ListState, RuleEdit, RulePreview, RuleTrial,
+    RulesCheck, Seen, Update,
 };
 use crate::settings::Settings;
 use crate::{apps, policy, sources, state, stats};

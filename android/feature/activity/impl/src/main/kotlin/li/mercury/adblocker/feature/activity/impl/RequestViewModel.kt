@@ -37,7 +37,6 @@ import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.blockRule
 import li.mercury.adblocker.core.data.repository.hostOf
-import li.mercury.adblocker.core.data.repository.pathBlockRule
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
@@ -75,9 +74,7 @@ data class RequestUiState(
 
     internal val canBlock: Boolean = request?.verdict == Verdict.Allowed && ruleToRemove == null && !ruleCheckPending
 
-    internal val pathRule: String? = request
-        ?.takeIf { canBlock && !it.incomplete }
-        ?.let { req -> req.url?.let { pathBlockRule(req.host, it, rulePackage) } }
+    internal val canCreateRule = request != null && request.verdict != Verdict.Passed && exceptionHost(request.host) != null
 
     internal val excludeHttpsHost: String? = request
         ?.takeIf { it.verdict != Verdict.Passed }
@@ -193,12 +190,16 @@ class RequestViewModel @AssistedInject constructor(
 
     fun blockHostInApp() = blockHost(inApp = true)
 
-    fun blockPath() {
-        val rule = uiState.value.pathRule ?: return
-        act {
-            val changed = rules.addRule(rule)
-            showRuleEdit(R.string.feature_activity_blocked_path, listOf(isolateLtr(rule)), changed) { rules.removeRule(rule) }
+    private val composer = request?.let {
+        RuleComposer(viewModelScope, rules, it) { line ->
+            showRuleEdit(R.string.feature_activity_rule_saved, emptyList(), changed = true) { rules.removeRule(line) }
+            done.value = true
         }
+    }
+    internal val draft: StateFlow<GuidedRule?> = composer?.draft ?: MutableStateFlow(null)
+
+    internal fun edit(action: DraftAction) {
+        if (this.action?.isActive != true) composer?.dispatch(action)
     }
 
     fun excludeFromHttps() {
@@ -284,7 +285,7 @@ class RequestViewModel @AssistedInject constructor(
 
     private fun act(closeOnSuccess: Boolean = true, block: suspend (RequestEvent) -> Unit) {
         val request = request ?: return
-        if (action?.isActive == true) return
+        if (action?.isActive == true || draft.value != null) return
         action = viewModelScope.launchCatching("request action", onFailure = { showFailure() }) {
             block(request)
             if (closeOnSuccess) done.value = true

@@ -511,3 +511,65 @@ fn a_method_specific_check_uses_the_recorded_verb_and_the_loaded_generation() {
         assert!(query(bad).unwrap_err().is::<crate::malformed::Malformed>());
     }
 }
+
+#[test]
+fn a_trial_proves_an_exception_overrides_a_host_block_without_publishing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    let preview = |input: &str| ask(&paths, &["rules", "preview", "--json"], input);
+    let trial = include_str!("../../../testdata/protocol/rules-preview-input.json");
+    let yes: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../testdata/protocol/rules-preview.json"
+    ))
+    .unwrap();
+    let no: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../testdata/protocol/rules-preview-miss.json"
+    ))
+    .unwrap();
+    for input in [
+        trial.to_owned(),
+        trial.replace("@@", ""),
+        trial.replace("page=4&type=ad", "type=ad&page=4"),
+    ] {
+        let got: serde_json::Value = serde_json::from_str(&preview(&input).unwrap()).unwrap();
+        assert_eq!(got, yes, "{input}");
+    }
+    for value in ["type=ad2", "type=AD", "mytype=ad", "z=type=ad"] {
+        let input = trial.replace("page=4&type=ad", value);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&preview(&input).unwrap()).unwrap(),
+            no
+        );
+    }
+    for input in [
+        trial.replace("37:com.reader", "com.other"),
+        trial.replace("/feed?", "/feed/child?"),
+        r#"{"rule":"! comment","app":"com.reader","host":"ads.example"}"#.to_owned(),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&preview(&input).unwrap()).unwrap(),
+            no
+        );
+    }
+    for rule in ["||ads.example^", "@@||ads.example^$app=com.reader"] {
+        let input = serde_json::json!({"rule":rule, "host":"ads.example", "app":"com.reader"});
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&preview(&input.to_string()).unwrap())
+                .unwrap(),
+            yes
+        );
+    }
+    assert!(!paths.user_rules().exists());
+    assert!(!paths.cache().exists());
+    for bad in [
+        "{}",
+        "private.example",
+        &"s".repeat(32769),
+        &trial.replace("POST", "GET POST"),
+        &trial.replace("@@", r"@@\n"),
+    ] {
+        let err = preview(bad).unwrap_err();
+        assert!(err.is::<Malformed>());
+        assert!(!err.to_string().contains("example"));
+    }
+}

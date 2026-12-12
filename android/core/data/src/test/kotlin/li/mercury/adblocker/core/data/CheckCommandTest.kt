@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.transport.AbdTransport
 import li.mercury.adblocker.core.data.transport.TransportSource
+import li.mercury.adblocker.core.model.RequestEvent
+import li.mercury.adblocker.core.model.Verdict
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +38,7 @@ class CheckCommandTest {
                 override suspend fun run(args: List<String>, label: String, input: String?): String {
                     commands += args
                     inputs += input
+                    if (args.getOrNull(1) == "preview") return """{"matched":true}"""
                     if (args.first() == "rules") {
                         if (legacyDaemon && args.last() == "--json") throw AbdException.ModuleOutdated()
                         return if (args.last() == "--json") """{"changed":true}""" else ""
@@ -46,6 +50,15 @@ class CheckCommandTest {
             }
         },
     )
+
+    @Test
+    fun givenARecording_whenPreviewing_thenTheRequestAndRuleStayOutOfTheCommandArguments() = runTest {
+        val event = RequestEvent(1, Instant.EPOCH, "com.reader", Verdict.Allowed, "ads.example", "https://ads.example/", null, "image", null, profileSerial = 37, method = "POST")
+        assertTrue(client.previewRule("||ads.example^", event))
+        assertEquals(listOf("rules", "preview", "--json"), commands.single())
+        val input = checkNotNull(inputs.single())
+        assertTrue("||ads.example^" in input && "37:com.reader" in input && "POST" in input)
+    }
 
     @Test
     fun givenAnApp_whenARequestIsChecked_thenTheAppFollowsTheJsonFlag() = runTest {

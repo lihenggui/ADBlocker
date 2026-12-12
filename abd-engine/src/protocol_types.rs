@@ -84,6 +84,23 @@ pub struct Check {
     pub generation: Option<String>,
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleTrial {
+    pub rule: String,
+    pub app: String,
+    pub host: String,
+    pub url: Option<String>,
+    pub method: Option<String>,
+    pub page: Option<String>,
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RulePreview {
+    pub matched: bool,
+}
+
 #[derive(Debug, Serialize)]
 pub struct RuleEdit {
     pub changed: bool,

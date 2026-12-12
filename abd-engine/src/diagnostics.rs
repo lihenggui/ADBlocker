@@ -15,6 +15,8 @@
 //! On-demand request diagnostics. Only this engine needs original rule text.
 
 use std::borrow::Cow;
+pub(crate) mod preview;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

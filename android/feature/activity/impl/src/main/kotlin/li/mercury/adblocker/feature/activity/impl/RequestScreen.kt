@@ -17,6 +17,8 @@
 package li.mercury.adblocker.feature.activity.impl
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.designsystem.motion.rememberScreenTransitions
 import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
@@ -86,23 +89,37 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
     // The request is kept in memory only: after the process ended it is gone.
     LaunchedEffect(state.gone) { if (state.gone) onClose() }
     val request = state.request ?: return
+    val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val transitions = rememberScreenTransitions()
+    BackHandler(enabled = draft != null) { viewModel.edit(DraftAction.Close) }
     Box(modifier) {
-        RequestContent(
-            request = request,
-            state = state,
-            actions = RequestActionCallbacks(
-                onTest = viewModel::testCurrentRules,
-                onTrust = viewModel::trustSite,
-                onBlock = viewModel::blockHost,
-                onBlockInApp = viewModel::blockHostInApp,
-                onBlockPath = viewModel::blockPath,
-                onAllow = viewModel::allowHost,
-                onAllowInApp = viewModel::allowHostInApp,
-                onExcludeHttps = viewModel::excludeFromHttps,
-                onRemove = viewModel::removeRule,
-                onForget = viewModel::forgetPinned,
-            ),
-        )
+        AnimatedContent(
+            targetState = draft,
+            contentKey = { it != null },
+            transitionSpec = { if (targetState != null) transitions.forward else transitions.backward },
+            label = "requestRule",
+        ) { editor ->
+            if (editor != null) {
+                GuidedRuleEditor(editor, state.app?.label, viewModel::edit)
+            } else {
+                RequestContent(
+                    request = request,
+                    state = state,
+                    actions = RequestActionCallbacks(
+                        onTest = viewModel::testCurrentRules,
+                        onTrust = viewModel::trustSite,
+                        onBlock = viewModel::blockHost,
+                        onBlockInApp = viewModel::blockHostInApp,
+                        onCreate = { viewModel.edit(DraftAction.Open) },
+                        onAllow = viewModel::allowHost,
+                        onAllowInApp = viewModel::allowHostInApp,
+                        onExcludeHttps = viewModel::excludeFromHttps,
+                        onRemove = viewModel::removeRule,
+                        onForget = viewModel::forgetPinned,
+                    ),
+                )
+            }
+        }
         AppSnackbarHost(Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -112,7 +129,7 @@ internal class RequestActionCallbacks(
     val onTrust: () -> Unit,
     val onBlock: () -> Unit,
     val onBlockInApp: () -> Unit,
-    val onBlockPath: () -> Unit = {},
+    val onCreate: () -> Unit = {},
     val onAllow: () -> Unit,
     val onAllowInApp: () -> Unit,
     val onExcludeHttps: () -> Unit = {},
@@ -255,7 +272,7 @@ private fun RequestActions(
 
             Verdict.Allowed -> {
                 if (state.canBlock) {
-                    BlockActions(app, state.pathRule != null, actions)
+                    BlockActions(app, actions)
                 }
                 state.trustSite?.let { site ->
                     OutlinedButton(onClick = actions.onTrust) {
@@ -266,6 +283,11 @@ private fun RequestActions(
 
             Verdict.Passed -> if (request.reason == PassReason.Pinned) {
                 FilledTonalButton(onClick = actions.onForget) { Text(stringResource(R.string.feature_activity_forget)) }
+            }
+        }
+        if (state.canCreateRule) {
+            OutlinedButton(onClick = actions.onCreate) {
+                ActionLabel(AdbIcons.Tune, stringResource(R.string.feature_activity_create_rule))
             }
         }
         if (state.excludeHttpsHost != null) {
@@ -280,17 +302,12 @@ private fun RequestActions(
 }
 
 @Composable
-private fun BlockActions(app: String?, hasPathRule: Boolean, actions: RequestActionCallbacks) {
+private fun BlockActions(app: String?, actions: RequestActionCallbacks) {
     if (app != null) {
         FilledActionButton(AdbIcons.Block, stringResource(R.string.feature_activity_block_in_app, app), actions.onBlockInApp)
         FilledTonalButton(onClick = actions.onBlock) { Text(stringResource(R.string.feature_activity_block_in_all_apps)) }
     } else {
         FilledActionButton(AdbIcons.Block, stringResource(R.string.feature_activity_block_host), actions.onBlock)
-    }
-    if (hasPathRule) {
-        OutlinedButton(onClick = actions.onBlockPath) {
-            ActionLabel(AdbIcons.Block, stringResource(R.string.feature_activity_block_path))
-        }
     }
 }
 

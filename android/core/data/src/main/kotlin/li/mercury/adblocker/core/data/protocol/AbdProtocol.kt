@@ -422,6 +422,26 @@ private fun ruleSource(source: String?): RuleSource? = when (source) {
 }
 
 @Serializable
+private class RuleTrialDto(
+    val rule: String,
+    val app: String,
+    val host: String,
+    val url: String? = null,
+    val method: String? = null,
+    val page: String? = null,
+    val kind: String? = null,
+)
+
+internal fun encodeRuleTrial(rule: String, event: RequestEvent): String = json.encodeToString(
+    RuleTrialDto(rule, event.appKey, event.host, event.url, event.method, event.page, event.kind),
+)
+
+@Serializable
+private class RulePreviewDto(val matched: Boolean)
+
+internal fun parseRulePreview(text: String): Boolean = reading("rules preview") { json.decodeFromString<RulePreviewDto>(text).matched }
+
+@Serializable
 private class RuleEditDto(val changed: Boolean)
 
 internal fun parseRuleEdit(text: String): Boolean = reading("rules edit") { json.decodeFromString<RuleEditDto>(text).changed }

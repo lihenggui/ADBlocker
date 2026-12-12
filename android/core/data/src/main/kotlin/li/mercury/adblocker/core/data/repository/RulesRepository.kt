@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.AbdClient
+import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
 import java.io.ByteArrayOutputStream
@@ -46,6 +47,9 @@ interface RulesRepository {
 
     /** Which lines of [text] would not be applied, and why. */
     suspend fun check(text: String): RulesCheck
+
+    /** Matches one draft in memory against the recording, independently of installed rules. */
+    suspend fun previewRule(rule: String, event: RequestEvent): Boolean
 
     /** What the lists say about a request to [url], made by [app] when it is known. */
     suspend fun checkUrl(url: String, page: String?, kind: String?, app: String? = null, method: String? = null): RuleCheckResult
@@ -97,21 +101,6 @@ suspend fun RulesRepository.checkEnteredUrl(url: String, page: String, kind: Str
     return checkUrl(address, page.trim().ifEmpty { null }, kind, app?.trim()?.ifEmpty { null })
 }
 
-/** Builds a path-scoped AdBlock rule when [url] has a meaningful literal path beyond root. */
-fun pathBlockRule(host: String, url: String, app: String? = null): String? {
-    val afterScheme = url.substringAfter("://", "")
-    val pathStart = afterScheme.indexOf('/')
-    if (pathStart < 0) return null
-    val rawPath = afterScheme.substring(pathStart).substringBefore('?').substringBefore('#')
-    if (rawPath.length <= 1 || rawPath == "/") return null
-    // Reject paths containing Adblock rule metacharacters or control/whitespace characters
-    // so generated rules always stay literal and cannot inject unexpected operators.
-    if (rawPath.any { it in "*$^|" || it.isWhitespace() || it.code < 0x20 }) return null
-    // Anchor the full recorded path with `^` so sibling paths and longer prefixes stay allowed.
-    val base = "||$host$rawPath^"
-    return if (app != null) "$base\$app=$app" else base
-}
-
 internal class AbdRulesRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val abd: AbdClient,
@@ -124,6 +113,8 @@ internal class AbdRulesRepository @Inject constructor(
     override suspend fun save(text: String) = changes.changing { abd.setUserRules(text) }
 
     override suspend fun check(text: String): RulesCheck = abd.checkRules(text)
+
+    override suspend fun previewRule(rule: String, event: RequestEvent): Boolean = abd.previewRule(rule, event)
 
     override suspend fun checkUrl(url: String, page: String?, kind: String?, app: String?, method: String?): RuleCheckResult = abd.check(url, page, kind, app, method)
 

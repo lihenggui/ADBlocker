@@ -22,9 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.LocalAction
@@ -147,6 +150,37 @@ class ActivityScreenScreenshotTests {
         for (text in listOf(R.string.feature_activity_rules_changed, R.string.feature_activity_verdict_blocked, R.string.feature_activity_verdict_allowed)) {
             composeTestRule.onNodeWithText(activity.getString(text), substring = true).assertExists()
         }
+    }
+
+    private fun editorDraft(): GuidedRule {
+        val event = allowedEvent.copy(url = "https://" + allowedEvent.host + "/feed?type=ad&format=video&token=hidden")
+        return checkNotNull(GuidedRule.from(event)).copy(pairs = setOf("type=ad"))
+    }
+
+    @Test
+    fun givenADraft_whenShownOnEachDevice_thenItRequiresATestBeforeSaving() {
+        val draft = editorDraft()
+        composeTestRule.captureMultiDevice("GuidedRule") {
+            Surface { GuidedRuleEditor(draft, DemoApp.News.installedApp.label, {}) }
+        }
+        val activity = composeTestRule.activity
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_save_rule)).assertIsNotEnabled()
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_test_draft)).assertIsEnabled()
+        composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_show_rule)).performClick()
+        composeTestRule.onNodeWithText("match-case", substring = true).assertExists()
+        composeTestRule.onNodeWithText("token=", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenAPassingDraft_whenShownInChinese_thenSaveIsAvailable() {
+        val draft = editorDraft().copy(test = RuleTest.Matched, allow = true)
+        capturePhone("GuidedRule_zh", darkMode = true) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(1.35f)) {
+                Surface { GuidedRuleEditor(draft, DemoApp.News.installedApp.label, {}) }
+            }
+        }
+        composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_activity_save_rule)).assertIsEnabled()
     }
 
     @Test

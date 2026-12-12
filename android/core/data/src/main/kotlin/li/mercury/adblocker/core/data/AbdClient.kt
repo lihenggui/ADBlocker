@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import li.mercury.adblocker.core.data.protocol.AppEligibility
 import li.mercury.adblocker.core.data.protocol.WorkProfile
+import li.mercury.adblocker.core.data.protocol.encodeRuleTrial
 import li.mercury.adblocker.core.data.protocol.parseAllowList
 import li.mercury.adblocker.core.data.protocol.parseAppEligibility
 import li.mercury.adblocker.core.data.protocol.parseAppSelections
@@ -38,6 +39,7 @@ import li.mercury.adblocker.core.data.protocol.parseOverview
 import li.mercury.adblocker.core.data.protocol.parsePinned
 import li.mercury.adblocker.core.data.protocol.parseProxyConfig
 import li.mercury.adblocker.core.data.protocol.parseRuleEdit
+import li.mercury.adblocker.core.data.protocol.parseRulePreview
 import li.mercury.adblocker.core.data.protocol.parseRulesCheck
 import li.mercury.adblocker.core.data.protocol.parseStats
 import li.mercury.adblocker.core.data.protocol.parseStatus
@@ -62,6 +64,7 @@ import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ProxyPasswordUpdate
+import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.StealthConfig
@@ -115,6 +118,9 @@ interface AbdClient {
     suspend fun userRules(): String
 
     suspend fun checkRules(text: String): RulesCheck
+
+    /** Matches one draft in memory against the recording, independently of installed rules. */
+    suspend fun previewRule(rule: String, event: RequestEvent): Boolean
 
     /** How the rules treat a request; with [app], as `watch` names it, the rules for that app are considered too. */
     suspend fun check(url: String, page: String?, kind: String?, app: String? = null, method: String? = null): RuleCheckResult
@@ -292,6 +298,10 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun userRules() = abd("rules", "get", label = "rules get")
 
     override suspend fun checkRules(text: String) = parseRulesCheck(abd("rules", "check", "--json", label = "rules check", input = text))
+
+    override suspend fun previewRule(rule: String, event: RequestEvent): Boolean = parseRulePreview(
+        abd("rules", "preview", "--json", label = "rules preview", input = encodeRuleTrial(rule, event)),
+    )
 
     override suspend fun check(url: String, page: String?, kind: String?, app: String?, method: String?): RuleCheckResult {
         val args = buildList {
