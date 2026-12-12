@@ -87,6 +87,7 @@ fun FiltersScreen(
         actions = FiltersActions(
             selectTab = viewModel::selectTab,
             update = viewModel::updateLists,
+            retryList = viewModel::retryList,
             setEnabled = viewModel::setEnabled,
             subscribeEntry = viewModel::subscribe,
             subscribeUrl = viewModel::subscribe,
@@ -112,6 +113,7 @@ fun FiltersScreen(
 internal data class FiltersActions(
     val selectTab: (FiltersTab) -> Unit,
     val update: () -> Unit,
+    val retryList: (String) -> Unit,
     val setEnabled: (FilterList, Boolean) -> Unit,
     val subscribeEntry: (CatalogEntry) -> Unit,
     val subscribeUrl: (String) -> Unit,
@@ -276,10 +278,22 @@ private fun FiltersOverlay(overlay: Overlay?, state: FiltersUiState, actions: Fi
             onDismiss()
         }
 
-        is Overlay.ListInfo -> ListInfoSheet(overlay.list, onRemove = {
-            actions.remove(overlay.list)
-            onDismiss()
-        }, onDismiss = onDismiss)
+        is Overlay.ListInfo -> {
+            val list = state.lists.firstOrNull { it.url == overlay.list.url } ?: overlay.list
+            ListInfoSheet(
+                list = list,
+                updating = state.updating?.containsKey(list.url) == true,
+                onRetry = {
+                    actions.retryList(list.url)
+                    onDismiss()
+                },
+                onRemove = {
+                    actions.remove(list)
+                    onDismiss()
+                },
+                onDismiss = onDismiss,
+            )
+        }
     }
 }
 

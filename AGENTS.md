@@ -219,7 +219,7 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   `watch.sock` is root's only, and what happens is said on it only while somebody
   listens or while the user explicitly enabled `activity-buffer` (a bounded
   in-memory ring buffer, off by default, cleared when disabled or cleared via
-  `abd watch clear`, and never written to disk). `state` can name profile serials whose HTTPS trust is ready. It
+  `abd watch clear`, and never written to disk). `state` holds opaque identities of loaded list files and can name profile serials whose HTTPS trust is ready. It
   stays private. `settings` holds the filtering scope and switches (`url-filtering`,
   `cosmetic`, `activity-buffer`) and names no apps or
   hosts. `list-info/`, `lock` and `boot-guard` name neither an app nor a host,

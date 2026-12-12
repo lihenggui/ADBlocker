@@ -710,7 +710,7 @@ mod tests {
             Ok(apps.iter().map(|&a| a.to_owned()).collect())
         })
         .unwrap();
-        let lists = crate::protocol::lists(&paths);
+        let lists = crate::protocol::lists(&paths, None);
         let kept = lists.iter().find(|l| l.url == local).unwrap();
         assert!(kept.enabled);
         assert_eq!(kept.rules, Some(1));

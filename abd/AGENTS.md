@@ -207,7 +207,7 @@ and `dns/rules.rs` its lookups.
 - Every table that grows with what apps do is bounded:
   `MAX_PER_PACKAGE`, `MAX_SILENT` (`policy.rs`), `retry::MAX_ENTRIES`,
   `MAX_LEAVES` (`ca.rs`), the connections (`limits.rs`), the lists
-  (`filter::MAX_LIST`), the
+  (`list_files::MAX_LIST`, `MAX_REMOTE_LIST` and `MAX_LISTS`), the
   counts by app and hour (`stats::MAX_APPS`, `KEEP_HOURS`), the watchers
   and their queues (`live.rs`). A new one needs a bound too, and one app
   must not be able to use up what is another's.

@@ -22,6 +22,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -131,16 +132,7 @@ class FiltersViewModel @Inject constructor(
         if (update != null) return
         suspendRunCatching("filters") {
             val revision = listRevision
-            val lists = listsRepository.lists()
-            state.update { current ->
-                if (revision != listRevision) return@update current
-                val changes = current.lists.filter { it.url in changingLists }.associateBy { it.url }.toMutableMap()
-                val confirmed = lists.map { list ->
-                    val choice = changes.remove(list.url)?.enabled
-                    if (choice != null) list.copy(enabled = choice) else list
-                }
-                current.copy(lists = confirmed + changes.values)
-            }
+            readLists(revision)
             val userRules = rules.userRules()
             val check = suspendRunCatching { rules.check(userRules) }
             val trusted = rules.trustedSites()
@@ -156,8 +148,33 @@ class FiltersViewModel @Inject constructor(
                     httpsExclusions = httpsExclusions,
                 )
             }
+            confirmLoadedCopies(revision)
         }.onFailure { e ->
             state.update { it.copy(loading = false, failure = e.toLoadFailure()) }
+        }
+    }
+
+    // Root publishes a new generation after the download finishes. Re-read
+    // only list metadata while the screen is visible, with a finite backoff.
+    private suspend fun confirmLoadedCopies(revision: Long) {
+        for (wait in listOf(500L, 1_000L, 2_000L, 4_000L, 8_000L)) {
+            if (state.value.lists.none { it.enabled && it.loaded == false }) return
+            delay(wait)
+            if (update != null || revision != listRevision) return
+            if (suspendRunCatching("confirm loaded lists") { readLists(revision) }.isFailure) return
+        }
+    }
+
+    private suspend fun readLists(revision: Long) {
+        val lists = listsRepository.lists()
+        state.update { current ->
+            if (revision != listRevision || update != null) return@update current
+            val changes = current.lists.filter { it.url in changingLists }.associateBy { it.url }.toMutableMap()
+            val confirmed = lists.map { list ->
+                val choice = changes.remove(list.url)?.enabled
+                if (choice != null && choice != list.enabled) list.copy(enabled = choice, loaded = null) else list
+            }
+            current.copy(lists = confirmed + changes.values)
         }
     }
 
@@ -165,6 +182,10 @@ class FiltersViewModel @Inject constructor(
 
     /** Downloads every enabled list when explicitly requested. */
     fun updateLists() = requestUpdate(null)
+
+    fun retryList(url: String) {
+        if (state.value.lists.any { it.url == url && it.enabled && !it.isLocal }) requestUpdate(url)
+    }
 
     private fun requestUpdate(url: String?) {
         if (update != null) {
@@ -196,7 +217,7 @@ class FiltersViewModel @Inject constructor(
                                         updating = (current.updating ?: emptyMap()) + (event.url to event.state),
                                         lists = current.lists.map {
                                             val count = event.rules
-                                            if (it.url == event.url && it.enabled && count != null) it.copy(rules = count) else it
+                                            if (it.url == event.url && it.enabled && count != null) it.copy(rules = count, loaded = null, error = null) else it
                                         },
                                     )
                                 }
@@ -251,7 +272,7 @@ class FiltersViewModel @Inject constructor(
         val before = state.value.lists.firstOrNull { it.url == list.url } ?: return
         if (before.enabled == enabled) return
         val saving = changingLists.put(list.url, enabled) != null
-        replaceList(before.copy(enabled = enabled))
+        replaceList(before.copy(enabled = enabled, loaded = null))
         if (saving) return
         viewModelScope.launch {
             try {

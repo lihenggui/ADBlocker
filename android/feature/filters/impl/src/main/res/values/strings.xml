@@ -43,6 +43,13 @@
     <!-- %1$s is the filter list's name. Used for the list's toggle. -->
     <string name="feature_filters_subscribe">Subscribe to %1$s</string>
     <string name="feature_filters_list_fetching">Downloading and checking</string>
+    <string name="feature_filters_list_loaded">Loaded · %1$s rules</string>
+    <string name="feature_filters_list_not_loaded">Saved · not loaded yet</string>
+    <string name="feature_filters_list_using_saved">Update failed · saved copy in use</string>
+    <string name="feature_filters_list_loaded_detail">The filtering engine has loaded this copy.</string>
+    <string name="feature_filters_list_not_loaded_detail">This copy is saved on your device. The filtering engine has not loaded it yet.</string>
+    <string name="feature_filters_list_unknown_detail">This copy is saved on your device. Its load status is unavailable.</string>
+    <string name="feature_filters_list_retry">Retry download</string>
     <string name="feature_filters_list_failed">Update failed</string>
     <string name="feature_filters_list_done">%1$s rules · just updated</string>
     <string name="feature_filters_list_off">Off</string>

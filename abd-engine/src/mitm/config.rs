@@ -56,6 +56,7 @@ impl Ctx {
             pid,
             started,
             rules: filters.rules,
+            copies: filters.copies.clone(),
             host_rules: filters.host_rules,
             exclusions: exclusions.len(),
             exclusions_ready: exclusions.ready(),

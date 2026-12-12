@@ -36,6 +36,13 @@
     <string name="feature_filters_available">Có sẵn · %1$s</string>
     <string name="feature_filters_subscribe">Đăng ký %1$s</string>
     <string name="feature_filters_list_fetching">Đang tải xuống và kiểm tra</string>
+    <string name="feature_filters_list_loaded">Đã tải vào bộ lọc · %1$s quy tắc</string>
+    <string name="feature_filters_list_not_loaded">Đã lưu · chưa tải vào bộ lọc</string>
+    <string name="feature_filters_list_using_saved">Cập nhật không thành công · đang dùng bản đã lưu</string>
+    <string name="feature_filters_list_loaded_detail">Bộ lọc đã tải bản này.</string>
+    <string name="feature_filters_list_not_loaded_detail">Bản này đã được lưu trên thiết bị. Bộ lọc chưa tải bản này.</string>
+    <string name="feature_filters_list_unknown_detail">Bản này đã được lưu trên thiết bị. Không thể xác nhận bộ lọc đã tải bản này hay chưa.</string>
+    <string name="feature_filters_list_retry">Thử tải xuống lại</string>
     <string name="feature_filters_list_failed">Cập nhật không thành công</string>
     <string name="feature_filters_list_done">%1$s quy tắc · Vừa cập nhật</string>
     <string name="feature_filters_list_off">Tắt</string>

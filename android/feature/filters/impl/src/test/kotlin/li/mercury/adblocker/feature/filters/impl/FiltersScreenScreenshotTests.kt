@@ -116,6 +116,20 @@ class FiltersScreenScreenshotTests {
     }
 
     @Test
+    fun givenDifferentEngineCopies_whenShowingSubscriptions_thenEachListShowsItsOwnState() {
+        val lists = DemoData.lists.mapIndexed { index, list ->
+            when (index) {
+                0 -> list.copy(loaded = true)
+                1 -> list.copy(loaded = true, error = "connection timed out")
+                2 -> list.copy(loaded = false)
+                3 -> list.copy(rules = null, updated = null, error = "connection timed out")
+                else -> list
+            }
+        }
+        composeTestRule.captureMultiDevice("FiltersLoadStatus", coveredByFab) { Filters(state.copy(lists = lists)) }
+    }
+
+    @Test
     fun givenLists_whenShownInDarkTheme_thenMatchesGolden() {
         composeTestRule.captureForDevice("phone_dark", DefaultTestDevices.PHONE.spec, "Filters", accessibilitySuppressions = coveredByFab, darkMode = true) { Filters(state) }
     }
@@ -306,6 +320,17 @@ class FiltersScreenScreenshotTests {
     }
 
     @Test
+    fun givenAFailedRefresh_whenRetryIsTapped_thenTheSavedListCanBeUpdated() {
+        val list = DemoData.lists.first().copy(error = "connection timed out", loaded = true)
+        var retries = 0
+        capturePhone("FiltersRetryList", darkMode = true) {
+            ListInfoSheet(list, updating = false, onRetry = { retries++ }, onRemove = {}, onDismiss = {})
+        }
+        composeTestRule.onNodeWithText("Retry download").assertIsDisplayed().performClick()
+        composeTestRule.runOnIdle { assertEquals(1, retries) }
+    }
+
+    @Test
     fun givenAUrlTested_whenShown_thenNamesTheRuleAndItsList() {
         val result = RuleCheckResult(blocked = true, rule = "||adnet.example^", source = RuleSource.List(DemoData.EASYLIST))
         capturePhone("FiltersTestUrl") { TestUrlSheet(result, onCheck = { _, _, _, _ -> }, onDismiss = {}) }
@@ -332,6 +357,7 @@ class FiltersScreenScreenshotTests {
             actions = FiltersActions(
                 selectTab = {},
                 update = {},
+                retryList = {},
                 setEnabled = { _, _ -> },
                 subscribeEntry = {},
                 subscribeUrl = {},

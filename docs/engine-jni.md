@@ -66,6 +66,9 @@ Declared in `li.mercury.adblocker.core.engine.Engine`:
 - `overview --json` takes the same eight timestamps. Its `status`, `stats`
   and `lists` fields have the same shapes as the corresponding commands.
   The status update time comes from the subscriptions in this response.
+  An enabled list with a saved copy may report a boolean `loaded`. True
+  means the running engine loaded that exact copy. False means the copy
+  differs from the active inventory. Omission means no confirmation.
 
 ## Roots
 

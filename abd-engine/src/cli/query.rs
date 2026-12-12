@@ -40,7 +40,7 @@ pub(super) fn run(
         ["overview", "--json", boundaries @ ..] => {
             let boundaries = stats_boundaries(boundaries)?;
             let now = clock::now();
-            let lists = protocol::lists(paths);
+            let lists = protocol::lists(paths, host.running());
             let updated = lists.iter().filter_map(|list| list.updated).max();
             print_json(
                 out,

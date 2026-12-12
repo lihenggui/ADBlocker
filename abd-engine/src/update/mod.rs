@@ -20,6 +20,7 @@ mod kind;
 
 use std::cell::Cell;
 use std::future::poll_fn;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -41,7 +42,6 @@ use crate::protocol_types::{ListState, Update};
 pub use crate::sources::prune_unsubscribed;
 use crate::sources::{self, Included, Info, Validator, subscribed};
 
-/// A server sending more than a list may hold is not sending a list.
 const MAX_SIZE: usize = crate::list_files::MAX_LIST;
 const TIMEOUT: Duration = Duration::from_secs(60);
 /// Caps simultaneous list fetches so one stalled server does not block the rest
@@ -64,9 +64,13 @@ pub(crate) async fn refresh(
         .with_root_certificates(roots)
         .with_no_client_auth();
     let tls = TlsConnector::from(Arc::new(config));
-    let fetch = |url: String, saved: Option<Validator>, redirects| {
+    let fetch = |dir: PathBuf, limit| {
         let tls = tls.clone();
-        async move { get(&url, &tls, saved.as_ref(), redirects).await }
+        move |url: String, saved: Option<Validator>, redirects| {
+            let tls = tls.clone();
+            let dir = dir.clone();
+            async move { get(&url, &tls, saved.as_ref(), redirects, &dir, limit).await }
+        }
     };
     let filters = fetch_validated(
         Subscription {
@@ -78,7 +82,7 @@ pub(crate) async fn refresh(
             info: Some(&paths.list_info()),
             only,
         },
-        &fetch,
+        &fetch(paths.lists(), crate::list_files::MAX_REMOTE_LIST),
         &mut |event| report(ListKind::Filter, event),
     )
     .await?;
@@ -95,7 +99,7 @@ pub(crate) async fn refresh(
             info: Some(&paths.exclusions().join("info")),
             only: None,
         },
-        &fetch,
+        &fetch(paths.exclusions(), MAX_SIZE),
         &mut |event| report(ListKind::HttpsExclusion, event),
     )
     .await?;
@@ -189,8 +193,29 @@ struct Outcome {
 }
 
 enum ListDownload {
-    Body(Bytes, Option<Validator>, Option<Vec<Included>>),
+    Body(Bytes, Box<Info>),
     Unchanged,
+}
+
+impl ListDownload {
+    fn filter(
+        url: &str,
+        text: String,
+        validator: Option<Validator>,
+        includes: Vec<Included>,
+    ) -> Self {
+        // Counting a large list must not stall edits under the sources lock.
+        let info = Info {
+            url: url.to_owned(),
+            title: sources::title(&text),
+            rules: Some(ListKind::Filter.count(&text)),
+            rules_format: sources::RULE_COUNT_FORMAT,
+            validator,
+            includes: Some(includes),
+            ..Info::default()
+        };
+        Self::Body(text.into(), Box::new(info))
+    }
 }
 
 async fn request<G, F>(
@@ -198,8 +223,6 @@ async fn request<G, F>(
     url: &str,
     saved: Option<&Validator>,
     redirects: Redirects,
-    kind: ListKind,
-    bundled: bool,
 ) -> Result<Download>
 where
     G: Fn(String, Option<Validator>, Redirects) -> F,
@@ -210,13 +233,10 @@ where
             Ok(result) => result?,
             Err(_) => bail!("timed out"),
         };
-    match &reply {
-        Download::Body(body) => ensure!(
-            kind.accepts(&body.bytes, bundled),
-            "the answer is not a list"
-        ),
-        Download::Unchanged => ensure!(saved.is_some(), "the answer is not a list"),
-    }
+    ensure!(
+        !matches!(reply, Download::Unchanged) || saved.is_some(),
+        "the answer is not a list"
+    );
     Ok(reply)
 }
 
@@ -356,16 +376,28 @@ impl Subscription<'_> {
         F: Future<Output = Result<Download>>,
     {
         if matches!(self.kind, ListKind::Filter) {
-            return includes::download(url, saved, get).await;
+            return includes::download(url, saved, get, self.dir).await;
         }
         let bundled = subscribed(self.default).any(|source| source == url);
         let validator = saved.and_then(|info| info.validator.as_ref());
-        Ok(
-            match request(get, url, validator, Redirects::List, self.kind, bundled).await? {
-                Download::Body(body) => ListDownload::Body(body.bytes, body.validator, None),
-                Download::Unchanged => ListDownload::Unchanged,
-            },
-        )
+        Ok(match request(get, url, validator, Redirects::List).await? {
+            Download::Body(body) => {
+                let bytes = files::read_file_bytes(body.file, MAX_SIZE)?;
+                ensure!(
+                    self.kind.accepts(&bytes, bundled),
+                    "the answer is not a list"
+                );
+                ListDownload::Body(
+                    bytes.into(),
+                    Box::new(Info {
+                        url: url.to_owned(),
+                        validator: body.validator,
+                        ..Info::default()
+                    }),
+                )
+            }
+            Download::Unchanged => ListDownload::Unchanged,
+        })
     }
 
     fn commit(
@@ -409,9 +441,14 @@ impl Subscription<'_> {
                     ..Info::default()
                 })
         };
+        let failed = |why| {
+            let mut known = previous();
+            known.error = Some(why);
+            (ListState::Failed, known)
+        };
         let (state, known) = match fetched {
-            Ok(ListDownload::Body(body, validator, includes)) => {
-                commit_body(self.kind, url, file, body, validator, includes)?
+            Ok(ListDownload::Body(body, info)) => {
+                commit_body(file, body, *info).unwrap_or_else(|e| failed(reason(&e)))
             }
             Ok(ListDownload::Unchanged) => {
                 let mut known = previous();
@@ -433,11 +470,7 @@ impl Subscription<'_> {
                 }
                 (ListState::Unchanged, known)
             }
-            Err(why) => {
-                let mut known = previous();
-                known.error = Some(why);
-                (ListState::Failed, known)
-            }
+            Err(why) => failed(why),
         };
         // From here on a metadata error cannot undo the renamed file.
         if state == ListState::Updated && enabled {
@@ -471,7 +504,7 @@ impl Subscription<'_> {
         parked_previous: Option<&Path>,
         download: ListDownload,
     ) -> Result<ListDownload> {
-        let ListDownload::Body(body, validator, includes) = download else {
+        let ListDownload::Body(body, mut info) = download else {
             return Ok(download);
         };
         let body = if let Some(previous) = parked_previous {
@@ -480,7 +513,13 @@ impl Subscription<'_> {
         } else {
             self.prepare_body(url, file, body)?
         };
-        Ok(ListDownload::Body(body, validator, includes))
+        if matches!(self.kind, ListKind::HttpsExclusion) {
+            let text = std::str::from_utf8(&body)?;
+            info.rules = Some(self.kind.count(text));
+            info.rules_format = sources::RULE_COUNT_FORMAT;
+            info.title = sources::title(text);
+        }
+        Ok(ListDownload::Body(body, info))
     }
 
     fn prepare_body(self, url: &str, file: &Path, body: Bytes) -> Result<Bytes> {
@@ -509,42 +548,55 @@ impl Subscription<'_> {
     }
 }
 
-fn commit_body(
-    kind: ListKind,
-    url: &str,
-    file: &Path,
-    body: Bytes,
-    validator: Option<Validator>,
-    includes: Option<Vec<Included>>,
-) -> Result<(ListState, Info)> {
-    let same = files::read_bytes(file, body.len()).is_ok_and(|old| old == body);
-    let state = if same {
+fn commit_body(file: &Path, body: Bytes, mut info: Info) -> Result<(ListState, Info)> {
+    let state = if identical(file, &body)? {
         ListState::Unchanged
     } else {
-        files::replace(file, &body)?;
+        let stage = file.with_extension("new");
+        let options = &mut std::fs::OpenOptions::new();
+        options.create(true).write(true).truncate(true);
+        if let Err(error) = files::replace_synced(file, &stage, options, |f| f.write_all(&body)) {
+            if let Err(cleanup) = files::remove_if_present(&stage) {
+                return Err(
+                    anyhow::Error::new(error).context(format!("stage cleanup failed: {cleanup}"))
+                );
+            }
+            return Err(error.into());
+        }
         ListState::Updated
     };
-    let text = std::str::from_utf8(&body).unwrap_or_default();
-    let known = Info {
-        url: url.to_owned(),
-        title: sources::title(text),
-        rules: Some(kind.count(text)),
-        rules_format: sources::RULE_COUNT_FORMAT,
-        updated: Some(crate::clock::now()),
-        error: None,
-        includes,
-        validator: validator.and_then(|mut v| {
-            v.file = file_stamp(file)?;
-            Some(v)
-        }),
+    info.updated = Some(crate::clock::now());
+    info.validator = info.validator.and_then(|mut validator| {
+        validator.file = file_stamp(file)?;
+        Some(validator)
+    });
+    Ok((state, info))
+}
+
+/// A full response to an unconditional request can still be identical.
+fn identical(path: &Path, body: &[u8]) -> std::io::Result<bool> {
+    let mut old = match std::fs::File::open(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        result => result?,
     };
-    Ok((state, known))
+    if old.metadata()?.len() != body.len() as u64 {
+        return Ok(false);
+    }
+    let mut buffer = [0u8; 8192];
+    for chunk in body.chunks(buffer.len()) {
+        let read = &mut buffer[..chunk.len()];
+        old.read_exact(read)?;
+        if read != chunk {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn file_stamp(file: &Path) -> Option<[u64; 5]> {
     use std::os::unix::fs::MetadataExt as _;
     let m = file.metadata().ok()?;
-    (m.is_file() && m.len() <= MAX_SIZE as u64).then(|| {
+    (m.is_file() && m.len() <= crate::list_files::input_limit(file) as u64).then(|| {
         [
             m.dev(),
             m.ino(),

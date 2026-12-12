@@ -38,6 +38,13 @@
     <string name="feature_filters_available">Disponibles · %1$s</string>
     <string name="feature_filters_subscribe">S\'abonner à %1$s</string>
     <string name="feature_filters_list_fetching">Téléchargement et vérification</string>
+    <string name="feature_filters_list_loaded">Chargée · %1$s règles</string>
+    <string name="feature_filters_list_not_loaded">Enregistrée · pas encore chargée</string>
+    <string name="feature_filters_list_using_saved">Échec de la mise à jour · copie enregistrée en cours d’utilisation</string>
+    <string name="feature_filters_list_loaded_detail">Le moteur de filtrage a chargé cette copie.</string>
+    <string name="feature_filters_list_not_loaded_detail">Cette copie est enregistrée sur votre appareil. Le moteur de filtrage ne l’a pas encore chargée.</string>
+    <string name="feature_filters_list_unknown_detail">Cette copie est enregistrée sur votre appareil. Impossible de confirmer si elle a été chargée.</string>
+    <string name="feature_filters_list_retry">Réessayer le téléchargement</string>
     <string name="feature_filters_list_failed">Échec de la mise à jour</string>
     <string name="feature_filters_list_done">%1$s règles · mise à jour à l\'instant</string>
     <string name="feature_filters_list_off">Désactivée</string>

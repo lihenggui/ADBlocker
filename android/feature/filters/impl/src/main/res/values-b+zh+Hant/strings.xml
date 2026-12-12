@@ -36,6 +36,13 @@
     <string name="feature_filters_available">可訂閱 · %1$s</string>
     <string name="feature_filters_subscribe">訂閱 %1$s</string>
     <string name="feature_filters_list_fetching">正在下載並檢查</string>
+    <string name="feature_filters_list_loaded">已載入 · %1$s 條規則</string>
+    <string name="feature_filters_list_not_loaded">已儲存 · 尚未載入</string>
+    <string name="feature_filters_list_using_saved">更新失敗 · 仍在使用先前的版本</string>
+    <string name="feature_filters_list_loaded_detail">過濾引擎已載入這個版本。</string>
+    <string name="feature_filters_list_not_loaded_detail">這個版本已儲存在裝置上，過濾引擎尚未載入。</string>
+    <string name="feature_filters_list_unknown_detail">這個版本已儲存在裝置上，目前無法確認是否已載入。</string>
+    <string name="feature_filters_list_retry">重新下載</string>
     <string name="feature_filters_list_failed">更新失敗</string>
     <string name="feature_filters_list_done">%1$s 條規則 · 剛剛更新</string>
     <string name="feature_filters_list_off">已關閉</string>

@@ -58,6 +58,51 @@ class FiltersViewModelTest {
     }
 
     @Test
+    fun givenPendingCopies_whenTheEnginePublishes_thenOnlyListMetadataIsRefreshed() = runTest {
+        var reads = 0
+        var rulesReads = 0
+        val saved = FilterList("https://lists.example/ads.txt", true, null, 40, null, null)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = listOf(saved.copy(loaded = ++reads > 1))
+        }
+        val rules = object : RulesRepository by noCustomRules {
+            override suspend fun userRules() = "".also { rulesReads++ }
+        }
+        val model = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        assertEquals(false, model.uiState.value.lists.single().loaded)
+        advanceTimeBy(20_000)
+        assertEquals(true, model.uiState.value.lists.single().loaded)
+        assertEquals(2, reads)
+        assertEquals(1, rulesReads)
+    }
+
+    @Test
+    fun givenAPendingCopy_whenConfirmationStallsOrFails_thenPollingStopsAndTheCopyRemainsVisible() = runTest {
+        for (fail in listOf(false, true)) {
+            var reads = 0
+            val saved = FilterList("https://lists.example/ads.txt", true, null, 40, null, null, loaded = false)
+            val lists = object : ListsRepository by unexpected() {
+                override val updateStatus = MutableStateFlow(ListUpdateStatus())
+
+                override suspend fun lists(): List<FilterList> {
+                    if (++reads > 1 && fail) throw AbdException.TimedOut()
+                    return listOf(saved)
+                }
+            }
+            val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+            val visible = backgroundScope.launch { model.uiState.collect {} }
+            advanceTimeBy(60_000)
+            assertEquals(if (fail) 2 else 6, reads)
+            assertEquals(saved, model.uiState.value.lists.single())
+            assertNull(model.uiState.value.failure)
+            visible.cancel()
+        }
+    }
+
+    @Test
     fun givenAnEnableIsSaving_whenDisabledAgain_thenTheLatestChoiceWins() = runTest {
         for (failedWrite in listOf(null, true, false)) {
             val write = CompletableDeferred<Unit>()

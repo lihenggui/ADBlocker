@@ -30,12 +30,14 @@ data class FilterList(
     val error: String?,
     /** The active copy was downloaded from the catalog's previous address. */
     val usingPreviousAddress: Boolean = false,
+    /** Whether the running engine loaded this exact copy. Null if unconfirmed. */
+    val loaded: Boolean? = null,
 ) {
     /** Whether this subscription was imported from a local file rather than fetched over HTTPS. */
     val isLocal: Boolean get() = url.startsWith("local://")
 
     /** On but never downloaded: it contributes no rules until a download succeeds. One that is off is not downloaded. */
-    val awaitsFirstDownload: Boolean get() = enabled && updated == null && !usingPreviousAddress
+    val awaitsFirstDownload: Boolean get() = enabled && updated == null && rules == null && !usingPreviousAddress
 }
 
 /** What `abd update --json` reports as it goes. */

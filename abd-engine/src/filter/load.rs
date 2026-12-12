@@ -65,10 +65,11 @@ impl ListFiles {
     pub fn filters(&self, cache: Option<&Path>, debug: bool) -> Result<Filters> {
         crate::public_suffix::install();
         let cache = cache.filter(|_| !debug);
-        if let Some(kept) = cache.and_then(|dir| Filters::read_cache(dir, self.generation)) {
+        if let Some(mut kept) = cache.and_then(|dir| Filters::read_cache(dir, self.generation)) {
+            kept.copies = self.copies.clone();
             return Ok(kept);
         }
-        let built = Filters::build(
+        let mut built = Filters::build(
             read_lists(&self.paths),
             Some(self.generation),
             debug,
@@ -77,6 +78,7 @@ impl ListFiles {
         if let Some(dir) = cache {
             built.write_cache(dir, self.generation);
         }
+        built.copies = self.copies.clone();
         Ok(built)
     }
 }
@@ -412,6 +414,7 @@ impl PreparedCompilation {
         omissions.report();
         Filters {
             generation,
+            copies: None,
             requests,
             parameters: Engine::new_with_filter_set(parameters),
             scripts,

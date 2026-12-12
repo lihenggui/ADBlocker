@@ -37,6 +37,13 @@
     <string name="feature_filters_available">Verfügbar · %1$s</string>
     <string name="feature_filters_subscribe">%1$s abonnieren</string>
     <string name="feature_filters_list_fetching">Wird heruntergeladen und geprüft</string>
+    <string name="feature_filters_list_loaded">Geladen · %1$s Regeln</string>
+    <string name="feature_filters_list_not_loaded">Gespeichert · noch nicht geladen</string>
+    <string name="feature_filters_list_using_saved">Update fehlgeschlagen · gespeicherte Kopie aktiv</string>
+    <string name="feature_filters_list_loaded_detail">Die Filter-Engine hat diese Kopie geladen.</string>
+    <string name="feature_filters_list_not_loaded_detail">Diese Kopie ist auf dem Gerät gespeichert. Die Filter-Engine hat sie noch nicht geladen.</string>
+    <string name="feature_filters_list_unknown_detail">Diese Kopie ist auf dem Gerät gespeichert. Der Ladestatus ist unbekannt.</string>
+    <string name="feature_filters_list_retry">Download wiederholen</string>
     <string name="feature_filters_list_failed">Aktualisierung fehlgeschlagen</string>
     <string name="feature_filters_list_done">%1$s Regeln · gerade aktualisiert</string>
     <string name="feature_filters_list_off">Aus</string>

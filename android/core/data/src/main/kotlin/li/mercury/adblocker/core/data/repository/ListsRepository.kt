@@ -111,7 +111,7 @@ interface ListsRepository {
      */
     fun update(): Flow<UpdateEvent>
 
-    /** Downloads this list if it is enabled and is still missing a local copy. */
+    /** Downloads an enabled remote list if its copy is missing or its last update failed. */
     fun updateList(url: String): Flow<UpdateEvent>
 
     /** Refreshes the root module's lists, including after cancelling a root handoff. */
@@ -267,7 +267,7 @@ internal class AbdListsRepository(
                         val stream = when {
                             url == null -> client.update()
 
-                            client.lists().any { it.url == url && it.enabled && it.rules == null } -> client.updateList(url)
+                            client.lists().any { it.url == url && it.enabled && !it.isLocal && (it.rules == null || it.error != null) } -> client.updateList(url)
 
                             else -> {
                                 skippedSingle = true

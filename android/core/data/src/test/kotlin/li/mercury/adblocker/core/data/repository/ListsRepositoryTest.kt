@@ -76,6 +76,37 @@ class ListsRepositoryTest {
     }
 
     @Test
+    fun givenAFailedListWithASavedCopy_whenRetried_thenOnlyThatSubscriptionIsUpdatedOnce() = runTest {
+        var saved = FilterList("https://lists.example/ads.txt", true, null, 30, null, "timeout", loaded = true)
+        val calls = mutableListOf<String>()
+        val abd = object : AbdClient by unexpected() {
+            override suspend fun lists() = listOf(saved)
+
+            override fun updateList(url: String): Flow<UpdateEvent> = flow {
+                calls.add(url)
+                saved = saved.copy(error = null)
+                emit(UpdateEvent.Finished(updated = 0, unchanged = 1, failed = 0))
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected(), DataChanges(), TestUserDataRepository())
+        repeat(2) { lists.updateList(saved.url).toList() }
+        assertEquals(listOf(saved.url), calls)
+    }
+
+    @Test
+    fun givenLocalAndDisabledSubscriptions_whenRetried_thenNeitherStartsADownload() = runTest {
+        val remote = FilterList("https://lists.example/ads.txt", false, null, null, null, "timeout")
+        val local = remote.copy(url = "local://ads", enabled = true)
+        val abd = object : AbdClient by unexpected() {
+            override suspend fun lists() = listOf(remote, local)
+        }
+        val lists = AbdListsRepository(abd, unexpected(), DataChanges(), TestUserDataRepository())
+        for (list in listOf(remote, local)) {
+            assertTrue(lists.updateList(list.url).toList().isEmpty())
+        }
+    }
+
+    @Test
     fun givenAListWasFetchedByAnOngoingUpdate_whenItsQueuedDownloadRuns_thenItUsesTheLocalCopy() = runTest {
         val started = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()

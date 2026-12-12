@@ -36,6 +36,13 @@
     <string name="feature_filters_available">可添加 · %1$s</string>
     <string name="feature_filters_subscribe">订阅 %1$s</string>
     <string name="feature_filters_list_fetching">正在下载并检查</string>
+    <string name="feature_filters_list_loaded">已加载 · %1$s 条规则</string>
+    <string name="feature_filters_list_not_loaded">已保存 · 尚未加载</string>
+    <string name="feature_filters_list_using_saved">更新失败 · 已加载上次的版本</string>
+    <string name="feature_filters_list_loaded_detail">过滤引擎已加载这个版本。</string>
+    <string name="feature_filters_list_not_loaded_detail">这个版本已保存在本机，过滤引擎尚未加载。</string>
+    <string name="feature_filters_list_unknown_detail">这个版本已保存在本机，暂时无法确认是否已加载。</string>
+    <string name="feature_filters_list_retry">重新下载</string>
     <string name="feature_filters_list_failed">更新失败</string>
     <string name="feature_filters_list_done">%1$s 条 · 刚刚更新</string>
     <string name="feature_filters_list_off">已停用</string>

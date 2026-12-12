@@ -133,7 +133,17 @@ impl Rig {
             } else {
                 url
             };
-            async move { get(&resource, &self.server.connector, saved.as_ref(), redirects).await }
+            async move {
+                get(
+                    &resource,
+                    &self.server.connector,
+                    saved.as_ref(),
+                    redirects,
+                    &self.paths.lists(),
+                    crate::list_files::MAX_REMOTE_LIST,
+                )
+                .await
+            }
         };
         fetch_validated(
             Subscription {
@@ -352,11 +362,15 @@ async fn too_many_files_fail_before_fetching_the_extra_file() {
 async fn expanded_size_includes_the_inserted_text_and_the_unmodified_suffix() {
     let rig = Rig::start(false).await;
     let mut root = String::from("!#include child.txt\n!");
-    root.push_str(&"a".repeat(MAX_SIZE / 2));
+    root.push_str(&"a".repeat(crate::list_files::MAX_REMOTE_LIST / 2));
     rig.file(ROOT, root, "\"root\"");
-    rig.file(CHILD, "!".repeat(MAX_SIZE / 2), "\"child\"");
+    rig.file(
+        CHILD,
+        "!".repeat(crate::list_files::MAX_REMOTE_LIST / 2),
+        "\"child\"",
+    );
     assert_eq!(rig.update().await.failed, 1);
-    rig.assert_failure("include child.txt: expanded list exceeds the 16 MiB limit");
+    rig.assert_failure("include child.txt: expanded list exceeds the 24 MiB limit");
     assert!(!rig.stored().exists());
 }
 
@@ -387,7 +401,7 @@ async fn failed_includes_leave_the_previous_copy_and_validators_in_use() {
         ),
         (
             Some(Reply::File(
-                Bytes::from(vec![b'a'; MAX_SIZE + 1]),
+                Bytes::from(vec![b'a'; crate::list_files::MAX_REMOTE_LIST + 1]),
                 "\"big\"",
             )),
             "reading the list",
@@ -608,4 +622,60 @@ async fn legacy_list_info_is_read_and_a_fresh_body_expands_its_includes() {
     assert_eq!(info.rules, Some(1));
     assert!(info.validator.is_some() && info.error.is_none());
     assert_eq!(info.includes.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_large_subscription_survives_revalidation_reactivation_and_cache_reload() {
+    let rig = Rig::start(false).await;
+    let mut text = String::from("! Title: Large\n!#include child.txt\n");
+    text.push_str(&"! padding line for a large list\n".repeat((16 << 20) / 32));
+    rig.file(ROOT, text, "\"root\"");
+    rig.file(CHILD, OLD, "\"child\"");
+    assert_eq!(rig.update().await.updated, 1);
+    assert!(rig.stored().metadata().unwrap().len() > MAX_SIZE as u64);
+    assert_eq!(rig.info().rules, Some(1));
+    assert!(rig.info().validator.is_some());
+    rig.requests();
+    assert_eq!(rig.update().await.unchanged, 1);
+    assert_eq!(
+        rig.requests(),
+        requests(&[(ROOT, Some("\"root\"")), (CHILD, Some("\"child\""))])
+    );
+    for change in [sources::Change::Disable, sources::Change::Enable] {
+        sources::edit(&rig.paths, &rig.url, change).unwrap();
+        assert_eq!(crate::protocol::lists(&rig.paths, None)[0].rules, Some(1));
+    }
+    let dir = rig.paths.lists();
+    let files = crate::filter::ListFiles::read(&[&dir]).unwrap();
+    for _ in 0..2 {
+        let compiled = files.filters(Some(&rig.paths.cache()), false).unwrap();
+        assert_eq!(compiled.copies, files.copies);
+        assert_eq!(compiled.rules, 1);
+    }
+}
+
+#[tokio::test]
+async fn a_staging_error_preserves_the_active_copy_and_reports_a_failure() {
+    let rig = Rig::start(false).await;
+    rig.file(ROOT, OLD, "\"old\"");
+    assert_eq!(rig.update().await.updated, 1);
+    let before = rig.info();
+    std::fs::create_dir(rig.stored().with_extension("new")).unwrap();
+    rig.file(ROOT, "||new.example^\n", "\"new\"");
+    assert_eq!(rig.update().await.failed, 1);
+    assert_eq!(rig.text(), OLD);
+    assert_eq!(rig.info().validator, before.validator);
+    assert!(rig.info().error.is_some());
+}
+
+#[tokio::test]
+async fn a_byte_order_mark_cannot_disguise_an_error_page_or_hide_the_title() {
+    let rig = Rig::start(false).await;
+    rig.file(ROOT, "\u{feff}! Title: Usable\n||old.example^\n", "\"old\"");
+    assert_eq!(rig.update().await.updated, 1);
+    assert_eq!(rig.info().title.as_deref(), Some("Usable"));
+    let saved = rig.text();
+    rig.file(ROOT, "\u{feff}  \r\n<html>Unavailable</html>", "\"bad\"");
+    assert_eq!(rig.update().await.failed, 1);
+    assert_eq!(rig.text(), saved);
 }

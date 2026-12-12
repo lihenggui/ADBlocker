@@ -192,6 +192,7 @@ impl Filters {
         let requests = read_requests(&mut engine, meta.has_redirects, &scripts)?;
         Some(Self {
             generation: Some(key),
+            copies: None,
             requests,
             parameters: engine("remove-params")?,
             scripts,

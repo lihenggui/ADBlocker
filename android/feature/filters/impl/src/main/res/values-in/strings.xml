@@ -36,6 +36,13 @@
     <string name="feature_filters_available">Tersedia · %1$s</string>
     <string name="feature_filters_subscribe">Berlangganan %1$s</string>
     <string name="feature_filters_list_fetching">Mengunduh dan memeriksa</string>
+    <string name="feature_filters_list_loaded">Dimuat · %1$s aturan</string>
+    <string name="feature_filters_list_not_loaded">Disimpan · belum dimuat</string>
+    <string name="feature_filters_list_using_saved">Pembaruan gagal · salinan tersimpan digunakan</string>
+    <string name="feature_filters_list_loaded_detail">Mesin pemfilteran telah memuat salinan ini.</string>
+    <string name="feature_filters_list_not_loaded_detail">Salinan ini tersimpan di perangkat. Mesin pemfilteran belum memuatnya.</string>
+    <string name="feature_filters_list_unknown_detail">Salinan ini tersimpan di perangkat. Status pemuatannya tidak tersedia.</string>
+    <string name="feature_filters_list_retry">Coba unduh lagi</string>
     <string name="feature_filters_list_failed">Pembaruan gagal</string>
     <string name="feature_filters_list_done">%1$s aturan · baru diperbarui</string>
     <string name="feature_filters_list_off">Nonaktif</string>

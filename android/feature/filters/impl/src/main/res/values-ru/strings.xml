@@ -39,6 +39,13 @@
     <string name="feature_filters_available">Доступные · %1$s</string>
     <string name="feature_filters_subscribe">Подписаться на %1$s</string>
     <string name="feature_filters_list_fetching">Загрузка и проверка</string>
+    <string name="feature_filters_list_loaded">Загружено правил: %1$s</string>
+    <string name="feature_filters_list_not_loaded">Список сохранён, но ещё не загружен</string>
+    <string name="feature_filters_list_using_saved">Сбой обновления · используется сохранённая копия</string>
+    <string name="feature_filters_list_loaded_detail">Движок фильтрации загрузил эту копию.</string>
+    <string name="feature_filters_list_not_loaded_detail">Эта копия сохранена на устройстве. Движок фильтрации ещё не загрузил её.</string>
+    <string name="feature_filters_list_unknown_detail">Эта копия сохранена на устройстве. Не удалось проверить, загружена ли она.</string>
+    <string name="feature_filters_list_retry">Скачать ещё раз</string>
     <string name="feature_filters_list_failed">Не удалось обновить</string>
     <string name="feature_filters_list_done">Правил: %1$s · только что обновлено</string>
     <string name="feature_filters_list_off">Отключен</string>

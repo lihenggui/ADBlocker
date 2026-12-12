@@ -13,18 +13,25 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use std::collections::HashSet;
+use std::fs::File;
+use std::io::{BufRead as _, BufReader, BufWriter, Read as _, Seek as _, Write as _};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail, ensure};
-use bytes::Bytes;
 
 use super::http::{Body, Download, Redirects};
-use super::{ListDownload, ListKind, request};
+use super::{ListDownload, request};
 use crate::limits::{MAX_EXPANDED_LIST, MAX_INCLUDE_DEPTH, MAX_INCLUDES};
 use crate::list_url::{include_address, include_identity, same_origin, trusted_download, valid};
 use crate::rule::preprocess::{DirectiveIssue, Preprocessor};
 use crate::sources::{self, Included, Info, Validator};
 
-pub(super) async fn download<G, F>(url: &str, saved: Option<&Info>, get: &G) -> Result<ListDownload>
+pub(super) async fn download<G, F>(
+    url: &str,
+    saved: Option<&Info>,
+    get: &G,
+    dir: &Path,
+) -> Result<ListDownload>
 where
     G: Fn(String, Option<Validator>, Redirects) -> F,
     F: Future<Output = Result<Download>>,
@@ -42,16 +49,7 @@ where
         redirects: Redirects::Include { trusted },
     };
     let validator = saved.and_then(|info| info.validator.as_ref());
-    let body = match request(
-        get,
-        url,
-        validator,
-        Redirects::List,
-        ListKind::Filter,
-        false,
-    )
-    .await?
-    {
+    let body = match request(get, url, validator, Redirects::List).await? {
         Download::Body(body) => body,
         Download::Unchanged => {
             let resource = if trusted {
@@ -74,23 +72,30 @@ where
             .collect(),
         included: Vec::new(),
         state: Preprocessor::default(),
-        text: String::new(),
+        output: BufWriter::new(tempfile::tempfile_in(dir)?),
+        length: 0,
+        root_title: None,
         last_path: None,
     };
-    let root = std::str::from_utf8(&body.bytes)?;
-    resolver.expand(body.resource(url), root, 0).await?;
-    if let Some(title) = sources::title(root)
-        && sources::title(&resolver.text).as_ref() != Some(&title)
+    resolver.expand(body.resource(url), &body.file, 0).await?;
+    resolver.output.rewind()?;
+    // Only the complete expansion needs to be contiguous for the rule parser.
+    // No other download can retain this allocation across an await.
+    let mut text = String::with_capacity(resolver.length + 1024);
+    resolver.output.get_ref().read_to_string(&mut text)?;
+    if let Some(title) = &resolver.root_title
+        && sources::title(&text).as_ref() != Some(title)
     {
         // An include in the header can move the title past the header scan.
         let title = format!("! Title: {title}\n");
         resolver.room(title.len())?;
-        resolver.text.insert_str(0, &title);
+        text.insert_str(0, &title);
     }
-    Ok(ListDownload::Body(
-        Bytes::from(resolver.text),
+    Ok(ListDownload::filter(
+        url,
+        text,
         body.validator,
-        Some(resolver.included),
+        resolver.included,
     ))
 }
 
@@ -156,7 +161,7 @@ impl Recheck<'_> {
         G: Fn(String, Option<Validator>, Redirects) -> F,
         F: Future<Output = Result<Download>>,
     {
-        request(get, url, saved, self.redirects, ListKind::Filter, false).await
+        request(get, url, saved, self.redirects).await
     }
 }
 
@@ -165,7 +170,7 @@ where
     G: Fn(String, Option<Validator>, Redirects) -> F,
     F: Future<Output = Result<Download>>,
 {
-    match request(get, url, None, redirects, ListKind::Filter, false).await? {
+    match request(get, url, None, redirects).await? {
         Download::Body(body) => Ok(body),
         Download::Unchanged => bail!("unexpected 304 without a conditional request"),
     }
@@ -177,7 +182,9 @@ struct Resolver<'a, G> {
     seen: HashSet<String>,
     included: Vec<Included>,
     state: Preprocessor<()>,
-    text: String,
+    output: BufWriter<File>,
+    length: usize,
+    root_title: Option<String>,
     last_path: Option<String>,
 }
 
@@ -186,13 +193,54 @@ where
     G: Fn(String, Option<Validator>, Redirects) -> F,
     F: Future<Output = Result<Download>>,
 {
-    async fn expand(&mut self, resource: &str, text: &str, depth: usize) -> Result<()> {
-        for raw in text.split_inclusive('\n') {
+    async fn expand(&mut self, resource: &str, file: &File, depth: usize) -> Result<bool> {
+        ensure!(
+            file.metadata()?.len() <= MAX_EXPANDED_LIST as u64,
+            "the answer is not a list"
+        );
+        let mut input = BufReader::new(file);
+        let mut raw = String::new();
+        let mut header = if depth == 0 { 200 } else { 0 };
+        let mut started = false;
+        let mut first_line = true;
+        let mut newline = false;
+        loop {
+            raw.clear();
+            if input
+                .read_line(&mut raw)
+                .context("the answer is not a list")?
+                == 0
+            {
+                break;
+            }
+            if first_line {
+                first_line = false;
+                if raw.starts_with('\u{feff}') {
+                    raw.remove(0);
+                }
+            }
+            if !started && let Some(first) = raw.bytes().find(|c| !c.is_ascii_whitespace()) {
+                ensure!(first != b'<', "the answer is not a list");
+                started = true;
+            }
+            newline = raw.ends_with('\n');
             let line = raw.lines().next().unwrap_or_default();
+            if header > 0 {
+                if crate::rule::is_comment(line) {
+                    header -= 1;
+                    if self.root_title.is_none() {
+                        self.root_title = sources::title(line);
+                    }
+                } else {
+                    header = 0;
+                }
+            }
             if self.state.read((), line) == Some(Err(DirectiveIssue::Include)) {
                 let path = line.trim_start()["!#include".len()..].trim();
                 if let Some(url) = include_address(resource, path) {
-                    self.insert(path, url, depth + 1).await?;
+                    let path = path.to_owned();
+                    raw = String::new();
+                    self.insert(&path, url, depth + 1).await?;
                     continue;
                 }
             }
@@ -201,9 +249,10 @@ where
                 // the list's metadata has to be rebuilt from its stored text.
                 self.push("!")?;
             }
-            self.push(raw)?;
+            self.push(&raw)?;
         }
-        Ok(())
+        ensure!(started, "the answer is not a list");
+        Ok(newline)
     }
 
     async fn insert(&mut self, path: &str, url: String, depth: usize) -> Result<()> {
@@ -216,7 +265,6 @@ where
             .await
             .with_context(|| format!("include {path}"))?;
         let resource = body.resource(&url);
-        let text = std::str::from_utf8(&body.bytes)?;
         let append = resource == url
             || include_identity(resource).is_none_or(|identity| self.seen.insert(identity));
         // Preorder lets revalidation stop before probing children removed
@@ -230,8 +278,10 @@ where
         if append {
             // The conditions see the same sequence of directives as a
             // reader of the expanded text will see.
-            Box::pin(self.expand(resource, text, depth)).await?;
-            if !text.ends_with('\n') {
+            let newline = Box::pin(self.expand(resource, &body.file, depth))
+                .await
+                .with_context(|| format!("include {path}"))?;
+            if !newline {
                 self.push("\n")?;
             }
         }
@@ -253,13 +303,14 @@ where
 
     fn push(&mut self, text: &str) -> Result<()> {
         self.room(text.len())?;
-        self.text.push_str(text);
+        self.output.write_all(text.as_bytes())?;
+        self.length += text.len();
         Ok(())
     }
 
     fn room(&self, bytes: usize) -> Result<()> {
         ensure!(
-            self.text.len() + bytes <= MAX_EXPANDED_LIST,
+            self.length + bytes <= MAX_EXPANDED_LIST,
             "include {}: expanded list exceeds the {} MiB limit",
             self.last_path.as_deref().unwrap_or_default(),
             MAX_EXPANDED_LIST >> 20

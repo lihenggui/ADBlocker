@@ -29,7 +29,7 @@ pub(super) fn run(
     let Ctx { paths, host, .. } = *ctx;
     match args {
         ["lists"] => {
-            for list in protocol::lists(paths) {
+            for list in protocol::lists(paths, host.running()) {
                 let state = if list.enabled { "on " } else { "off" };
                 match list.error {
                     Some(e) => writeln!(out, "{state} {}  ({e})", list.url)?,
@@ -38,7 +38,7 @@ pub(super) fn run(
             }
             Ok(())
         }
-        ["lists", "--json"] => print_json(out, &protocol::lists(paths)),
+        ["lists", "--json"] => print_json(out, &protocol::lists(paths, host.running())),
         ["list", "configure"] => {
             let selection = files::read_limited(input, sources::MAX_FILE)?;
             sources::configure(paths, &selection)?;

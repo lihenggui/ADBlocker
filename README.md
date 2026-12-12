@@ -236,6 +236,10 @@ matching behavior, and trusted-list rules.
   Protection; AdGuard Base already includes EasyList). Active `!#include`
   directives are followed only within the list's HTTPS origin and directory; if
   a required file fails to download, the previous copy stays active.
+- **List status** shows when the running engine has loaded a saved copy.
+  If an update fails, open the list to see the error and retry just that
+  download. Each remote list can use up to 24 MiB including its expanded
+  files. Enabled lists and custom rules share a 64 MiB limit.
 - **Local filter list import**: Import `.txt` filter list files from device
   storage (`local://`) alongside remote subscriptions.
 - **Configuration backups**: Export settings, app choices, per-app overrides,

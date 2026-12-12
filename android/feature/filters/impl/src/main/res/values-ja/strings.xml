@@ -36,6 +36,13 @@
     <string name="feature_filters_available">利用可能（%1$s）</string>
     <string name="feature_filters_subscribe">%1$s を購読</string>
     <string name="feature_filters_list_fetching">ダウンロードして確認中</string>
+    <string name="feature_filters_list_loaded">読み込み済み · ルール %1$s 件</string>
+    <string name="feature_filters_list_not_loaded">保存済み · 未読み込み</string>
+    <string name="feature_filters_list_using_saved">更新に失敗 · 保存済みのリストを使用中</string>
+    <string name="feature_filters_list_loaded_detail">フィルタリングエンジンがこのリストを読み込みました。</string>
+    <string name="feature_filters_list_not_loaded_detail">このリストは端末に保存されていますが、フィルタリングエンジンにはまだ読み込まれていません。</string>
+    <string name="feature_filters_list_unknown_detail">このリストは端末に保存されています。読み込み状況は確認できません。</string>
+    <string name="feature_filters_list_retry">ダウンロードを再試行</string>
     <string name="feature_filters_list_failed">更新に失敗</string>
     <string name="feature_filters_list_done">ルール %1$s 件（更新したばかり）</string>
     <string name="feature_filters_list_off">オフ</string>
