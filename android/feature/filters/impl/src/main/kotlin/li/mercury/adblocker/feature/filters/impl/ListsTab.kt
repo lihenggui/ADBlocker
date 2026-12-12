@@ -202,40 +202,8 @@ private fun ListRow(
 ) {
     val entry = FilterCatalog.byUrl(list.url)
     val title = listTitle(list)
-    val ruleCount = list.rules
-    val rules = formatCount(ruleCount ?: 0)
-    val added = if (before != null && ruleCount != null && ruleCount > before) ruleCount - before else null
-    val updated = list.updated
     val updateState = state.updating?.get(list.url).takeIf { list.enabled }
-    val status = when {
-        !list.enabled -> stringResource(R.string.feature_filters_list_off)
-
-        updateState == ListUpdateState.Fetching -> stringResource(R.string.feature_filters_list_fetching)
-
-        list.loaded == true && (updateState == ListUpdateState.Failed || (updateState == null && list.error != null)) ->
-            stringResource(R.string.feature_filters_list_using_saved)
-
-        updateState == ListUpdateState.Failed -> stringResource(R.string.feature_filters_list_failed)
-
-        updateState != null && ruleCount != null -> stringResource(R.string.feature_filters_list_done, rules)
-
-        list.error != null -> stringResource(R.string.feature_filters_list_error)
-
-        ruleCount == null -> stringResource(R.string.feature_filters_list_pending)
-
-        list.loaded == false -> stringResource(R.string.feature_filters_list_not_loaded)
-
-        list.loaded == true -> {
-            val count = if (added != null) "$rules (+${formatCount(added)})" else rules
-            stringResource(R.string.feature_filters_list_loaded, count)
-        }
-
-        added != null -> stringResource(R.string.feature_filters_list_added, rules, formatCount(added))
-
-        updated == null -> stringResource(R.string.feature_filters_list_rules, rules)
-
-        else -> stringResource(R.string.feature_filters_list_detail, rules, relativeTime(updated))
-    }
+    val status = listStatus(list, updateState, before)
     val statusColor by animateColorAsState(
         when {
             updateState == ListUpdateState.Fetching -> MaterialTheme.colorScheme.primary
@@ -270,6 +238,43 @@ private fun ListRow(
             },
             content = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         )
+    }
+}
+
+@Composable
+private fun listStatus(list: FilterList, updateState: ListUpdateState?, before: Int?): String {
+    val ruleCount = list.rules
+    val rules = formatCount(ruleCount ?: 0)
+    val added = if (before != null && ruleCount != null && ruleCount > before) ruleCount - before else null
+    val updated = list.updated
+    return when {
+        !list.enabled -> stringResource(R.string.feature_filters_list_off)
+
+        updateState == ListUpdateState.Fetching -> stringResource(R.string.feature_filters_list_fetching)
+
+        list.loaded == true && (updateState == ListUpdateState.Failed || (updateState == null && list.error != null)) ->
+            stringResource(R.string.feature_filters_list_using_saved)
+
+        updateState == ListUpdateState.Failed -> stringResource(R.string.feature_filters_list_failed)
+
+        updateState != null && ruleCount != null -> stringResource(R.string.feature_filters_list_done, rules)
+
+        list.error != null -> stringResource(R.string.feature_filters_list_error)
+
+        ruleCount == null -> stringResource(R.string.feature_filters_list_pending)
+
+        list.loaded == false -> stringResource(R.string.feature_filters_list_not_loaded)
+
+        list.loaded == true -> {
+            val count = if (added != null) "$rules (+${formatCount(added)})" else rules
+            stringResource(R.string.feature_filters_list_loaded, count)
+        }
+
+        added != null -> stringResource(R.string.feature_filters_list_added, rules, formatCount(added))
+
+        updated == null -> stringResource(R.string.feature_filters_list_rules, rules)
+
+        else -> stringResource(R.string.feature_filters_list_detail, rules, relativeTime(updated))
     }
 }
 
