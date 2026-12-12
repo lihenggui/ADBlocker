@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Alle 64 Plätze belegt. Zuerst eine Ausnahme widerrufen.</string>
     <string name="feature_activity_temp_unavailable">Aktive Ausnahmen unbekannt. Prüfe, ob die Filterung läuft.</string>
     <string name="feature_activity_temp_short_minutes">%1$d Min.</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS-Antwort</string>
+    <string name="feature_activity_dns_blocked">DNS blockiert</string>
+    <string name="feature_activity_dns_failed">DNS fehlgeschlagen</string>
+    <string name="feature_activity_dns_truncated">DNS-Antwort gekürzt</string>
+    <string name="feature_activity_dns_time">%1$d ms</string>
+    <string name="feature_activity_dns_local">Eine Regel hat diesen Namen blockiert. ADBlocker hat lokal geantwortet.</string>
+    <string name="feature_activity_dns_alias">Eine Regel hat einen CNAME-Alias in der Antwort blockiert. Auch wenn der ursprüngliche Name erlaubt wird, bleibt der Alias blockiert.</string>
+    <string name="feature_activity_dns_failure">Die Abfrage endete ohne verwertbare Antwort.</string>
+    <string name="feature_activity_dns_retry">Die Antwort wurde gekürzt. Die App kann es über TCP erneut versuchen.</string>
+    <string name="feature_activity_dns_answer">Der Resolver hat keinen Fehler gemeldet. Eine Verbindung zur Website ist damit nicht bestätigt.</string>
+    <string name="feature_activity_dns_missing">Laut Resolver existiert dieser Name nicht.</string>
+    <string name="feature_activity_dns_error">Der Resolver hat einen Fehler gemeldet.</string>
 </resources>

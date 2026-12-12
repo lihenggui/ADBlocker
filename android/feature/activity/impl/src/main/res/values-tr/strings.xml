@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">64 istisna sınırına ulaşıldı. Önce birini iptal edin.</string>
     <string name="feature_activity_temp_unavailable">Etkin istisnalar doğrulanamadı. Filtrelemeyi kontrol edin.</string>
     <string name="feature_activity_temp_short_minutes">%1$d dk.</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS yanıtı</string>
+    <string name="feature_activity_dns_blocked">DNS engellendi</string>
+    <string name="feature_activity_dns_failed">DNS başarısız</string>
+    <string name="feature_activity_dns_truncated">Kısmi DNS yanıtı</string>
+    <string name="feature_activity_dns_time">%1$d ms</string>
+    <string name="feature_activity_dns_local">Bir kural bu adı engelledi. ADBlocker yerel olarak yanıt verdi.</string>
+    <string name="feature_activity_dns_alias">Bir kural yanıttaki CNAME takma adını engelledi. Asıl ada izin verilse de takma ad engelli kalır.</string>
+    <string name="feature_activity_dns_failure">Sorgu kullanılabilir bir yanıt alınmadan sona erdi.</string>
+    <string name="feature_activity_dns_retry">Yanıt kesildi. Uygulama TCP üzerinden yeniden deneyebilir.</string>
+    <string name="feature_activity_dns_answer">Çözümleyici hata bildirmedi. Bu, siteye bağlanıldığını doğrulamaz.</string>
+    <string name="feature_activity_dns_missing">Çözümleyici bu adın bulunmadığını bildirdi.</string>
+    <string name="feature_activity_dns_error">Çözümleyici hata döndürdü.</string>
 </resources>

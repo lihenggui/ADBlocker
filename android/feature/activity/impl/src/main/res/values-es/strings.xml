@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Ya hay 64 excepciones. Revoca una primero.</string>
     <string name="feature_activity_temp_unavailable">No se pudieron confirmar las excepciones. Comprueba el filtrado.</string>
     <string name="feature_activity_temp_short_minutes">%1$d min</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">Respuesta DNS</string>
+    <string name="feature_activity_dns_blocked">DNS bloqueado</string>
+    <string name="feature_activity_dns_failed">Fallo de DNS</string>
+    <string name="feature_activity_dns_truncated">Respuesta DNS parcial</string>
+    <string name="feature_activity_dns_time">%1$d ms</string>
+    <string name="feature_activity_dns_local">Una regla bloqueó este nombre. ADBlocker respondió localmente.</string>
+    <string name="feature_activity_dns_alias">Una regla bloqueó un alias CNAME de la respuesta. Permitir el nombre original no desbloquea el alias.</string>
+    <string name="feature_activity_dns_failure">La consulta terminó sin una respuesta válida.</string>
+    <string name="feature_activity_dns_retry">La respuesta se truncó. La aplicación puede volver a intentarlo por TCP.</string>
+    <string name="feature_activity_dns_answer">El servidor DNS no indicó errores. Esto no confirma la conexión al sitio.</string>
+    <string name="feature_activity_dns_missing">El servidor DNS indicó que el nombre no existe.</string>
+    <string name="feature_activity_dns_error">El servidor DNS devolvió un error.</string>
 </resources>

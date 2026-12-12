@@ -41,6 +41,9 @@ import li.mercury.adblocker.core.model.DecisionStage
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.DnsObservation
+import li.mercury.adblocker.core.model.DnsOutcome
+import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilteredApp
@@ -477,6 +480,32 @@ private class RuleEditDto(val changed: Boolean)
 internal fun parseRuleEdit(text: String): Boolean = reading("rules edit") { json.decodeFromString<RuleEditDto>(text).changed }
 
 @Serializable
+private class WatchDnsDto(
+    val transport: String,
+    @SerialName("query_type") val queryType: Int,
+    val outcome: String,
+    @SerialName("elapsed_ms") val elapsedMs: Long,
+    val rcode: Int? = null,
+) {
+    fun observation(): DnsObservation? {
+        val protocol = when (transport) {
+            "udp" -> DnsTransport.Udp
+            "tcp" -> DnsTransport.Tcp
+            else -> return null
+        }
+        val result = when (outcome) {
+            "reply" -> DnsOutcome.Reply
+            "truncated" -> DnsOutcome.Truncated
+            "blocked" -> DnsOutcome.Blocked
+            "alias_blocked" -> DnsOutcome.AliasBlocked
+            "failed" -> DnsOutcome.Failed
+            else -> return null
+        }
+        return DnsObservation(protocol, queryType, result, elapsedMs, rcode)
+    }
+}
+
+@Serializable
 private class WatchDto(
     val time: Long,
     val app: String,
@@ -488,6 +517,7 @@ private class WatchDto(
     val reason: String? = null,
     val method: String? = null,
     val stage: String? = null,
+    val dns: WatchDnsDto? = null,
     val action: String? = null,
     val generation: String? = null,
     @SerialName("matched_rule") val matchedRule: String? = null,
@@ -504,9 +534,11 @@ fun parseWatchLine(line: String, id: Long): WatchEvent? = reading("watch") {
     val dropped = obj["dropped"]?.jsonPrimitive?.longOrNull
     if (dropped != null) return@reading WatchEvent.Dropped(dropped)
     val dto = json.decodeFromJsonElement(WatchDto.serializer(), obj)
+    val dns = if (dto.stage == "dns") dto.dns?.observation() ?: return@reading null else null
     val verdict = when (dto.verdict) {
         "blocked" -> Verdict.Blocked
-        "allowed" -> Verdict.Allowed
+        "allowed" -> if (dns == null) Verdict.Allowed else Verdict.DnsReply
+        "dns_failed" -> if (dns != null) Verdict.DnsFailed else return@reading null
         "host_blocked" -> Verdict.HostBlocked
         "passed" -> Verdict.Passed
         else -> return@reading null
@@ -525,7 +557,9 @@ fun parseWatchLine(line: String, id: Long): WatchEvent? = reading("watch") {
             kind = dto.kind,
             reason = dto.reason?.let(::passReason),
             method = dto.method,
+            dns = dns,
             stage = when (dto.stage) {
+                "dns" -> DecisionStage.Dns
                 "connection" -> DecisionStage.Connection
                 "request" -> DecisionStage.Request
                 "response" -> DecisionStage.Response

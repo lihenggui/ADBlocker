@@ -15,8 +15,9 @@ QUIC may fail to connect.
 
 A list can block a connection by remote address and optional port, or let it pass
 without inspection. The VPN applies these rules to TCP and UDP. Root mode
-applies them to captured TCP on ports 80 and 443. DNS queries handled by
-ADBlocker are judged by host name.
+applies them to captured TCP on ports 80 and 443. The VPN checks an app's
+own DNS destination against address rules before applying host rules.
+Queries to its virtual resolver use host rules.
 
 ## Reporting a vulnerability
 
@@ -273,10 +274,12 @@ roots using the configured bootstrap IPs. When CNAME uncloaking is enabled,
 the daemon checks returned CNAME chains against active domain rules before
 relaying the reply. For plain upstreams, the daemon relays a reply only when
 its transaction ID and question match the query's, or, for a query it cannot
-parse, when it is a response with the query's transaction ID. ADBlocker
-does not store query names. Stats count blocked lookups as blocked hosts,
-and Activity shows a blocked name only during a live recording or while the
-opt-in in-memory activity buffer is enabled.
+parse, when it is a response with the query's transaction ID. Stats count
+blocked lookups as blocked hosts. In both modes, a live recording or the
+optional in-memory activity buffer can show a lookup's original name, app,
+record type, transport, elapsed time, result and DNS response code. DNS
+events omit answer records, alias targets and resolver addresses. They
+are never written to disk or included in backups.
 
 Strict Private DNS and an app's own encrypted DNS, including DoH, bypass
 port-53 DNS filtering, and so does a socket an app bound to an address of its
@@ -368,9 +371,16 @@ unpaused app. Blocked queries receive the configured block response
 allowed queries go to the underlying network's DNS servers (or over TCP
 through the configured outbound proxy); when DoT or DoH is configured,
 queries are sent over TLS verified against Android's system roots, with
-optional CNAME uncloaking. ADBlocker does not store query names. Stats keep
-counts, and Activity shows a blocked name only during a live recording or
-while the opt-in in-memory activity buffer is enabled.
+optional CNAME uncloaking.
+
+An app can also send plain DNS directly to another address on UDP or TCP
+port 53. For an attributed, active app, the VPN checks recognizable
+queries and optionally CNAME replies. It keeps the app's resolver even
+when an encrypted upstream is configured for the virtual resolver. These
+queries can therefore leave the device in plain text. A configured proxy
+carries them over TCP unless the address is exempt. Failure of a proxied
+query does not trigger a direct retry. As in root mode, Activity can show
+query details in memory only during recording or with the buffer enabled.
 
 The virtual resolver refuses DNS over TLS for Android's automatic Private
 DNS probes. Strict Private DNS and an app's own encrypted DNS, including

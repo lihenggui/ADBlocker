@@ -18,6 +18,7 @@ package li.mercury.adblocker.feature.activity.impl
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.DnsObservation
+import li.mercury.adblocker.core.model.DnsOutcome
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.Verdict
@@ -75,7 +78,6 @@ internal fun RequestRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val (icon, label, color) = verdictLook(event.verdict)
     Box(modifier.padding(bottom = ListItemDefaults.SegmentedGap)) {
         SegmentedListItem(
             selected = selected && LocalShowsDetailBesideList.current,
@@ -84,20 +86,16 @@ internal fun RequestRow(
             colors = segmentedColors(),
             leadingContent = { AppIcon(app, app?.label ?: event.packageName) },
             supportingContent = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(icon, contentDescription = null, Modifier.size(16.dp), tint = color)
-                    Text(stringResource(label), color = color, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                    // The app and the kind give way first: the verdict is what the row is for.
-                    Text(
-                        "· " + profileAppLabel(app?.label ?: event.packageName.removePrefix("@"), event.packageName, event.profileSerial != null, event.packageName.startsWith('@')) + (event.kind?.let { " · " + kindName(it) } ?: ""),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                RequestSummary(event, app)
+            },
+            trailingContent = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatClockTime(LocalContext.current, event.time, includeSeconds = true), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+                    event.dns?.let { dns ->
+                        Text(stringResource(R.string.feature_activity_dns_time, dns.elapsedMs), style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"))
+                    }
                 }
             },
-            trailingContent = { Text(formatClockTime(LocalContext.current, event.time, includeSeconds = true), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")) },
             content = {
                 Text(event.host, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace))
             },
@@ -106,10 +104,42 @@ internal fun RequestRow(
 }
 
 @Composable
-internal fun verdictLook(verdict: Verdict) = when (verdict) {
+private fun RequestSummary(event: RequestEvent, app: InstalledApp?) {
+    val (icon, label, color) = verdictLook(event.verdict, event.dns)
+    val name = profileAppLabel(app?.label ?: event.packageName.removePrefix("@"), event.packageName, event.profileSerial != null, event.packageName.startsWith('@'))
+    event.dns?.let { dns ->
+        DnsSummary(dns, name, icon, stringResource(label), color)
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, contentDescription = null, Modifier.size(16.dp), tint = color)
+        Text(stringResource(label), color = color, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        Text(
+            "· " + name + (event.kind?.let { " · " + kindName(it) } ?: ""),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+    }
+}
+
+@Composable
+internal fun verdictLook(verdict: Verdict, dns: DnsObservation? = null) = when (verdict) {
+    Verdict.DnsFailed -> Triple(AdbIcons.Error, R.string.feature_activity_dns_failed, MaterialTheme.colorScheme.error)
+
+    Verdict.DnsReply -> if (dns?.outcome == DnsOutcome.Truncated) {
+        Triple(AdbIcons.Info, R.string.feature_activity_dns_truncated, MaterialTheme.colorScheme.tertiary)
+    } else {
+        Triple(AdbIcons.Dns, R.string.feature_activity_dns_reply, MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
     Verdict.Blocked -> Triple(AdbIcons.Block, R.string.feature_activity_verdict_blocked, MaterialTheme.colorScheme.primary)
-    Verdict.HostBlocked -> Triple(AdbIcons.Block, R.string.feature_activity_verdict_host_blocked, MaterialTheme.colorScheme.primary)
+
+    Verdict.HostBlocked -> Triple(AdbIcons.Block, if (dns != null) R.string.feature_activity_dns_blocked else R.string.feature_activity_verdict_host_blocked, MaterialTheme.colorScheme.primary)
+
     Verdict.Allowed -> Triple(AdbIcons.Check, R.string.feature_activity_verdict_allowed, MaterialTheme.colorScheme.onSurfaceVariant)
+
     Verdict.Passed -> Triple(AdbIcons.Lock, R.string.feature_activity_verdict_passed, MaterialTheme.colorScheme.tertiary)
 }
 

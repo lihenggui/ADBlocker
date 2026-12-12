@@ -31,6 +31,10 @@ enum class Verdict {
 
     /** Handed on unread. */
     Passed,
+
+    /** A DNS response, which can itself contain a resolver error. */
+    DnsReply,
+    DnsFailed,
 }
 
 /** Why a connection was handed on unread. */
@@ -50,7 +54,19 @@ enum class PassReason {
     Other,
 }
 
-enum class DecisionStage { Connection, Request, Response }
+enum class DecisionStage { Connection, Request, Response, Dns }
+
+enum class DnsTransport { Udp, Tcp }
+
+enum class DnsOutcome { Blocked, AliasBlocked, Reply, Truncated, Failed }
+
+data class DnsObservation(
+    val transport: DnsTransport,
+    val queryType: Int,
+    val outcome: DnsOutcome,
+    val elapsedMs: Long,
+    val rcode: Int?,
+)
 
 enum class LocalAction { Redirect, Substitute, Temporary }
 
@@ -75,6 +91,7 @@ data class RequestEvent(
     val matchedRule: String? = null,
     val rewritten: Boolean = false,
     val incomplete: Boolean = false,
+    val dns: DnsObservation? = null,
 ) {
     val identity: AppIdentity get() = AppIdentity(packageName, profileSerial)
     val appKey: String get() = identity.key

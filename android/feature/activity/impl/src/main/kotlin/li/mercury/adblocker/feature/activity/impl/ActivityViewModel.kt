@@ -44,7 +44,22 @@ import timber.log.Timber
 import javax.inject.Inject
 
 /** Which requests the list shows. */
-enum class VerdictFilter { All, Blocked, Allowed, Encrypted }
+enum class VerdictFilter {
+    All,
+    Blocked,
+    Dns,
+    Allowed,
+    Encrypted,
+    ;
+
+    internal fun includes(event: RequestEvent): Boolean = when (this) {
+        All -> true
+        Blocked -> event.blocked
+        Dns -> event.dns != null
+        Allowed -> event.verdict == Verdict.Allowed
+        Encrypted -> event.verdict == Verdict.Passed
+    }
+}
 
 data class ActivityApps(
     /** Names and icons for the recorded requests, indexed by app key. */
@@ -103,12 +118,7 @@ class ActivityViewModel @Inject constructor(
                 recording.feed.events
             } else {
                 recording.feed.events.filter {
-                    (app == null || it.appKey == app) && when (v) {
-                        VerdictFilter.All -> true
-                        VerdictFilter.Blocked -> it.blocked
-                        VerdictFilter.Allowed -> it.verdict == Verdict.Allowed
-                        VerdictFilter.Encrypted -> it.verdict == Verdict.Passed
-                    }
+                    (app == null || it.appKey == app) && v.includes(it)
                 }
             },
         )

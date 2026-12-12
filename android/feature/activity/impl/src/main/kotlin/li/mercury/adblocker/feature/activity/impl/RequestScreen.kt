@@ -177,14 +177,15 @@ internal fun RequestContent(
 
 @Composable
 private fun RequestVerdict(request: RequestEvent) {
-    val (icon, label) = verdictLook(request.verdict)
+    val (icon, label) = verdictLook(request.verdict, request.dns)
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
         // The verdict on its own container: primary for a block, tertiary for
         // what was not decrypted, neutral for what was let through.
         val (pillContainer, pillContent) = when (request.verdict) {
             Verdict.Blocked, Verdict.HostBlocked -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
             Verdict.Passed -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-            Verdict.Allowed -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+            Verdict.DnsFailed -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+            Verdict.DnsReply, Verdict.Allowed -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
         }
         Surface(shape = MaterialTheme.shapes.small, color = pillContainer, contentColor = pillContent) {
             Row(Modifier.heightIn(min = 32.dp).padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -211,6 +212,10 @@ private fun RequestFacts(request: RequestEvent, state: RequestUiState) {
             Text(profileAppLabel(label, request.packageName, request.profileSerial != null, request.packageName.startsWith('@')))
         }
     }
+    request.dns?.let {
+        DnsFacts(it)
+        return
+    }
     DecisionFacts(request)
     request.kind?.let { Fact(stringResource(R.string.feature_activity_kind)) { Text(kindName(it)) } }
     request.page?.let { Fact(stringResource(R.string.feature_activity_page)) { Text(it, fontFamily = FontFamily.Monospace) } }
@@ -229,6 +234,7 @@ private fun RequestFacts(request: RequestEvent, state: RequestUiState) {
 @Composable
 private fun DecisionFacts(request: RequestEvent) {
     val stage = when (request.stage) {
+        DecisionStage.Dns -> R.string.feature_activity_dns
         DecisionStage.Connection -> R.string.feature_activity_connection
         DecisionStage.Request -> R.string.feature_activity_request
         DecisionStage.Response -> R.string.feature_activity_response
@@ -287,11 +293,13 @@ private fun RequestActions(
                 }
             }
 
+            Verdict.DnsReply, Verdict.DnsFailed -> Unit
+
             Verdict.Passed -> if (request.reason == PassReason.Pinned) {
                 FilledTonalButton(onClick = actions.onForget) { Text(stringResource(R.string.feature_activity_forget)) }
             }
         }
-        if (exceptionHost(request.host) != null) {
+        if (request.canOfferTemporary && exceptionHost(request.host) != null) {
             OutlinedButton(onClick = actions.onTemporary) {
                 ActionLabel(AdbIcons.Schedule, stringResource(R.string.feature_activity_temp_new))
             }

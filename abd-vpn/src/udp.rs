@@ -126,7 +126,7 @@ impl Policy {
 }
 
 impl Policy {
-    fn proxy_config(&self) -> Option<Arc<ProxyConfig>> {
+    pub(crate) fn proxy_config(&self) -> Option<Arc<ProxyConfig>> {
         self.proxy_cfg
             .as_ref()
             .map(|cfg| cfg.read().unwrap().clone())
@@ -136,7 +136,11 @@ impl Policy {
         self.ctx.as_ref().is_some_and(|ctx| ctx.has_address_rules())
     }
 
-    fn address_decision(&self, admission: Admission, peer: SocketAddr) -> AddressDecision {
+    pub(crate) fn address_decision(
+        &self,
+        admission: Admission,
+        peer: SocketAddr,
+    ) -> AddressDecision {
         self.ctx
             .as_ref()
             .zip(Origin::of(peer, 0, Some(admission.uid)))
@@ -145,7 +149,7 @@ impl Policy {
             })
     }
 
-    async fn admission(&self, app: SocketAddr, peer: SocketAddr) -> Option<Admission> {
+    pub(crate) async fn admission(&self, app: SocketAddr, peer: SocketAddr) -> Option<Admission> {
         static LOOKUPS: Semaphore = Semaphore::const_new(4);
         let lookup = self.lookup.clone();
         lookup_owner(&LOOKUPS, move || lookup(app, peer))

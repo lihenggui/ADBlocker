@@ -37,6 +37,7 @@ import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.blockRule
 import li.mercury.adblocker.core.data.repository.hostOf
+import li.mercury.adblocker.core.model.DnsOutcome
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
@@ -46,12 +47,24 @@ import li.mercury.adblocker.core.ui.UiMessage
 import li.mercury.adblocker.core.ui.appLabelArgument
 import li.mercury.adblocker.core.ui.isolateLtr
 
+// A rule on the original name cannot lift a block on a CNAME alias.
+// Also avoid offering to fix an upstream lookup failure with a local rule.
+internal val RequestEvent.canOfferTemporary: Boolean
+    get() = when (dns?.outcome) {
+        null, DnsOutcome.Blocked -> true
+        DnsOutcome.Reply -> dns?.rcode == 0
+        DnsOutcome.AliasBlocked, DnsOutcome.Failed, DnsOutcome.Truncated -> false
+    }
+
+internal val RequestEvent.canTargetHost: Boolean
+    get() = verdict != Verdict.Passed && canOfferTemporary
+
 data class RequestUiState(
     /** The request, as the feed received it; null when it is no longer kept. */
     val request: RequestEvent? = null,
     /** The request is no longer kept, as after the process ended: the page closes. */
     val gone: Boolean = false,
-    val trustSite: String? = request?.let { siteOf(it.host) },
+    val trustSite: String? = request?.takeIf { it.dns == null }?.let { siteOf(it.host) },
     /** The package a rule for this app alone names. */
     val rulePackage: String? = request?.identity?.rulePackage,
     val app: InstalledApp? = null,
@@ -62,11 +75,15 @@ data class RequestUiState(
     val done: Boolean = false,
     val userAllowRule: String? = null,
 ) {
-    internal val canCheck: Boolean = request != null && request.verdict != Verdict.Passed && !request.incomplete &&
-        (request.url != null || (request.verdict == Verdict.HostBlocked && exceptionHost(request.host) != null))
+    internal val canCheck: Boolean = request != null && request.canTargetHost && !request.incomplete &&
+        when (request.verdict) {
+            Verdict.Allowed, Verdict.Blocked -> request.url != null && request.dns == null
+            Verdict.HostBlocked -> request.url == null && exceptionHost(request.host) != null
+            Verdict.DnsReply, Verdict.DnsFailed, Verdict.Passed -> false
+        }
 
     internal val ruleToRemove: String? = when {
-        request == null || request.verdict == Verdict.Passed || rule?.hasExceptionField != true -> null
+        !canCheck || rule?.hasExceptionField != true -> null
         rule.blocked && rule.source == RuleSource.UserRules -> rule.rule
         !rule.blocked && rule.exceptionSource == RuleSource.UserRules -> rule.exception
         else -> userAllowRule
@@ -74,14 +91,14 @@ data class RequestUiState(
 
     internal val canBlock: Boolean = request?.verdict == Verdict.Allowed && ruleToRemove == null && !ruleCheckPending
 
-    internal val canCreateRule = request != null && request.verdict != Verdict.Passed && exceptionHost(request.host) != null
+    internal val canCreateRule = request != null && request.canTargetHost && exceptionHost(request.host) != null
 
     internal val excludeHttpsHost: String? = request
-        ?.takeIf { it.verdict != Verdict.Passed }
+        ?.takeIf { it.verdict != Verdict.Passed && it.dns == null }
         ?.let { hostOf(it.host) }
 
     private val blockedHost: String? = request
-        ?.takeIf { it.blocked && !ruleCheckPending }
+        ?.takeIf { it.blocked && it.canTargetHost && !ruleCheckPending }
         ?.let { exceptionHost(it.host) }
 
     private val removesGlobalBlock = ruleToRemove != null && rule?.blocked == true && rule.source == RuleSource.UserRules &&

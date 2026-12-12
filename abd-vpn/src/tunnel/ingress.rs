@@ -45,6 +45,7 @@ pub(super) enum Turn {
 
 enum Route {
     Dns,
+    DirectDns,
     Web,
     Udp,
     Refuse,
@@ -61,6 +62,8 @@ fn classify(
     if let Some(datagram) = datagram::parse(packet) {
         return if dns.is_some() && Resolver::answers(datagram.server) {
             Route::Dns
+        } else if datagram.server.port() == 53 && !Resolver::answers(datagram.server) {
+            Route::DirectDns
         } else if datagram.server.port() == 443 {
             Route::Web
         } else {
@@ -81,6 +84,7 @@ pub(super) struct Ingress {
     udp: mpsc::Sender<Vec<u8>>,
     web: mpsc::Sender<Vec<u8>>,
     dns: Option<mpsc::Sender<Vec<u8>>>,
+    direct_dns: Option<mpsc::Sender<Vec<u8>>>,
     reach: Option<Reach>,
     // The beginnings of connections whose servers are being checked.
     asked: HashMap<Ends, Vec<u8>>,
@@ -109,6 +113,18 @@ impl Ingress {
             protect.clone(),
             mtu,
         ));
+        let direct_dns = policy.ctx.as_ref().map(|_| {
+            let (send, queries) = mpsc::channel(dns::MAX_PENDING);
+            relay.spawn(dns::direct::relay(
+                queries,
+                answered.clone(),
+                udp_tx.clone(),
+                policy.clone(),
+                protect.clone(),
+                mtu,
+            ));
+            send
+        });
         relay.spawn(udp::relay(web_rx, answered.clone(), policy, protect, mtu));
         let dns_tx = dns.map(|resolver| {
             let (send, queries) = mpsc::channel(dns::MAX_PENDING);
@@ -121,6 +137,7 @@ impl Ingress {
             udp: udp_tx,
             web: web_tx,
             dns: dns_tx,
+            direct_dns,
             reach,
             asked: HashMap::new(),
             found,
@@ -169,6 +186,7 @@ impl Ingress {
     fn packet(&mut self, stack: &mut Stack, packet: &[u8]) -> Turn {
         let sender = match classify(packet, stack, self.dns.as_ref(), self.reach.as_ref()) {
             Route::Dns => self.dns.as_ref(),
+            Route::DirectDns => Some(self.direct_dns.as_ref().unwrap_or(&self.udp)),
             Route::Web => Some(&self.web),
             Route::Udp => Some(&self.udp),
             Route::Refuse => {

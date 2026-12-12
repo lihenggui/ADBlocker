@@ -254,7 +254,17 @@ pub enum SnapshotSelection {
     Vpn(usize),
 }
 
+pub type DnsStream = fn(
+    Arc<Ctx>,
+    Origin,
+    Arc<str>,
+    TcpStream,
+    TcpStream,
+) -> Pin<Box<dyn Future<Output = Result<()>> + Send>>;
+
 pub struct Hooks {
+    /// Only VPN streams use this path. Root delivers lookups to its own listener.
+    pub dns_stream: Option<DnsStream>,
     /// Log each connection and request. For development only: the log then
     /// holds what the user's apps talk to.
     pub verbose: bool,
@@ -360,11 +370,11 @@ impl Ctx {
         filters.for_app_with_pages(package, self.services.policy.has_shown_page(package))
     }
 
-    fn package(&self, uid: u32) -> Option<Arc<str>> {
+    pub(crate) fn package(&self, uid: u32) -> Option<Arc<str>> {
         self.selection.apps.read().unwrap().get(&uid).cloned()
     }
 
-    fn is_package(&self, uid: u32, expected: &str) -> bool {
+    pub(crate) fn is_package(&self, uid: u32, expected: &str) -> bool {
         self.selection
             .apps
             .read()
@@ -484,7 +494,10 @@ impl Ctx {
             self.services
                 .stats
                 .count(Some(&package), Counter::HostsBlocked);
-            self.services.live.host_blocked(&package, &host);
+            // The DNS caller records a single decision on the original question.
+            if matches!(usage, NameUse::Transport) {
+                self.services.live.host_blocked(&package, &host);
+            }
         }
         blocked
     }
@@ -579,6 +592,12 @@ pub async fn conduct(ctx: Arc<Ctx>, app: TcpStream, origin: Origin) -> Result<()
             return splice(&ctx, app, origin).await;
         }
         AddressDecision::NoMatch => {}
+    }
+    if origin.dst().port() == 53
+        && let Some(serve) = ctx.hooks.dns_stream
+    {
+        let server = upstream::connect(&ctx, &app, origin).await?;
+        return serve(ctx, origin, package, app, server).await;
     }
     let app_https = ctx.app_https_enabled(&package);
     // Port 80 can also carry TLS or another protocol. Classify the

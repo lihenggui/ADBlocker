@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">已達 64 筆上限，請先撤銷一筆例外。</string>
     <string name="feature_activity_temp_unavailable">無法確認生效中的例外，請檢查過濾是否正在執行。</string>
     <string name="feature_activity_temp_short_minutes">%1$d 分鐘</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS 已回應</string>
+    <string name="feature_activity_dns_blocked">DNS 已封鎖</string>
+    <string name="feature_activity_dns_failed">DNS 查詢失敗</string>
+    <string name="feature_activity_dns_truncated">DNS 回應不完整</string>
+    <string name="feature_activity_dns_time">%1$d 毫秒</string>
+    <string name="feature_activity_dns_local">規則封鎖了此網域，ADBlocker 已在本機回應。</string>
+    <string name="feature_activity_dns_alias">規則封鎖了回應中的 CNAME 別名。僅允許原始網域，別名仍會被封鎖。</string>
+    <string name="feature_activity_dns_failure">查詢結束時未取得可用的回應。</string>
+    <string name="feature_activity_dns_retry">回應遭截斷，應用程式可能會透過 TCP 重試。</string>
+    <string name="feature_activity_dns_answer">解析器未回報錯誤。僅憑這筆記錄無法確認應用程式是否已連上網站。</string>
+    <string name="feature_activity_dns_missing">解析器回報此網域不存在。</string>
+    <string name="feature_activity_dns_error">解析器傳回錯誤。</string>
 </resources>

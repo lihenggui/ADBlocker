@@ -221,6 +221,11 @@ adb shell am instrument -w -e class li.mercury.adblocker.VpnDeviceTest \
     li.mercury.adblocker.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
+Use `li.mercury.adblocker.VpnDirectDnsDeviceTest` in the same command
+to check the client's own UDP and TCP lookups, temporary exceptions
+and Activity results. The emulator must provide a DNS relay on
+`10.0.2.3` that answers `example.com` A queries on both transports.
+
 Use `li.mercury.adblocker.VpnDnsDeviceTest` in the same instrumentation
 command to check Android's resolver with opportunistic Private DNS. To check
 strict Private DNS, set Android's Private DNS provider to `dns.google` and

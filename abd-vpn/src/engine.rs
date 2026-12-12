@@ -200,6 +200,7 @@ impl Engine {
             tls,
             records,
             Hooks {
+                dns_stream: Some(crate::dns::stream),
                 verbose: false,
                 dial,
                 server_spoke: Some(server_spoke(ready.clone())),

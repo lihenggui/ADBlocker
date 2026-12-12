@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">已达到 64 条上限，请先撤销一条例外。</string>
     <string name="feature_activity_temp_unavailable">无法确认生效中的例外，请检查过滤是否正在运行。</string>
     <string name="feature_activity_temp_short_minutes">%1$d 分钟</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">DNS 已应答</string>
+    <string name="feature_activity_dns_blocked">DNS 已拦截</string>
+    <string name="feature_activity_dns_failed">DNS 查询失败</string>
+    <string name="feature_activity_dns_truncated">DNS 应答不完整</string>
+    <string name="feature_activity_dns_time">%1$d 毫秒</string>
+    <string name="feature_activity_dns_local">规则拦截了该域名，ADBlocker 已在本地应答。</string>
+    <string name="feature_activity_dns_alias">规则拦截了应答中的 CNAME 别名。仅放行原域名，别名仍会被拦截。</string>
+    <string name="feature_activity_dns_failure">查询结束时未获得可用的应答。</string>
+    <string name="feature_activity_dns_retry">应答被截断，应用可能会通过 TCP 重试。</string>
+    <string name="feature_activity_dns_answer">解析器未报告错误。仅凭这条记录无法确认应用是否已连接到网站。</string>
+    <string name="feature_activity_dns_missing">解析器报告该域名不存在。</string>
+    <string name="feature_activity_dns_error">解析器返回了错误。</string>
 </resources>

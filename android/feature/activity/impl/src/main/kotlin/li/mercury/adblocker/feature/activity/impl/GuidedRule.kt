@@ -19,7 +19,6 @@ package li.mercury.adblocker.feature.activity.impl
 import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.blockRule
 import li.mercury.adblocker.core.model.RequestEvent
-import li.mercury.adblocker.core.model.Verdict
 
 internal const val MAX_SELECTED_PAIRS = 3
 private const val MAX_CHOICES = 12
@@ -76,9 +75,9 @@ internal data class GuidedRule(
 
     companion object {
         fun from(request: RequestEvent): GuidedRule? {
-            if (request.verdict == Verdict.Passed) return null
+            if (!request.canTargetHost) return null
             val host = exceptionHost(request.host) ?: return null
-            val target = if (request.incomplete) null else request.url?.let { pathTarget(host, it) }
+            val target = if (request.incomplete || request.dns != null) null else request.url?.let { pathTarget(host, it) }
             val app = request.identity.rulePackage?.takeIf(packagePattern::matches)
             val audience = if (app == null) null else RuleAudience.Package
             return GuidedRule(host, app, target, audience, allow = request.blocked, usePath = target != null && target.path != "/")

@@ -146,6 +146,7 @@ fn context(
         tls,
         records,
         mitm::Hooks {
+            dns_stream: None,
             verbose,
             dial: Box::new(|origin| {
                 Box::pin(capture::connect_as(

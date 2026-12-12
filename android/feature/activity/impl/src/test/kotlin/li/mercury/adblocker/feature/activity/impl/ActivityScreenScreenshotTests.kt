@@ -35,6 +35,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.model.DecisionStage
+import li.mercury.adblocker.core.model.DnsObservation
+import li.mercury.adblocker.core.model.DnsOutcome
+import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.ReadState
@@ -94,6 +97,33 @@ class ActivityScreenScreenshotTests {
             ),
             idle = ReadState.Available(false),
         )
+
+    private fun lookup(id: Long, host: String, verdict: Verdict, dns: DnsObservation) = DemoData.requests.first().copy(id = id, verdict = verdict, host = host, url = null, page = null, kind = null, stage = DecisionStage.Dns, dns = dns)
+
+    @Test
+    fun givenDnsActivity_whenFiltered_thenResponsesAndFailuresAreDistinct() {
+        val events = listOf(
+            lookup(1, "ads.example", Verdict.HostBlocked, DnsObservation(DnsTransport.Udp, 1, DnsOutcome.Blocked, 0, 0)),
+            lookup(2, "news.example", Verdict.DnsReply, DnsObservation(DnsTransport.Tcp, 28, DnsOutcome.Reply, 18, 3)),
+            lookup(3, "metrics.example", Verdict.DnsFailed, DnsObservation(DnsTransport.Udp, 65, DnsOutcome.Failed, 1000, null)),
+            lookup(4, "static.example", Verdict.DnsReply, DnsObservation(DnsTransport.Udp, 1, DnsOutcome.Truncated, 32, 0)),
+        )
+        capturePhone("DnsActivity") {
+            Activity(state.copy(events = events, shown = events, verdict = VerdictFilter.Dns))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun givenBlockedDnsAlias_whenShownInLargeType_thenExplainsTheBlockWithoutOfferingToAllowTheWrongName() {
+        val event = lookup(1, "images.example", Verdict.HostBlocked, DnsObservation(DnsTransport.Udp, 28, DnsOutcome.AliasBlocked, 21, 0))
+        capturePhone("DnsAlias_zh", darkMode = true) {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(1.35f)) {
+                Surface { RequestContent(event, RequestUiState(request = event, app = DemoApp.News.installedApp), requestActions) }
+            }
+        }
+        composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_activity_temp_new)).assertDoesNotExist()
+    }
 
     @Test
     fun givenMetadataUnavailable_whenRecordingIsShown_thenRequestsRemainVisible() {

@@ -317,6 +317,10 @@ fn as_server(server: SocketAddr, transparent: bool) -> io::Result<Socket> {
 }
 
 impl Host for System {
+    fn context(&self) -> Option<&Arc<Ctx>> {
+        Some(&self.ctx)
+    }
+
     fn blocked(&self, uid: u32, query: &[u8]) -> Option<Vec<u8>> {
         let question = dns::Question::parse(query, false)?;
         let answer = dns::blocked_answer(&self.ctx, uid, &question, TTL)?;

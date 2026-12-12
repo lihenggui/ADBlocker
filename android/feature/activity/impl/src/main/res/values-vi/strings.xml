@@ -155,4 +155,17 @@
     <string name="feature_activity_temp_full">Đã đạt giới hạn 64. Hãy thu hồi một ngoại lệ.</string>
     <string name="feature_activity_temp_unavailable">Không xác nhận được các ngoại lệ. Kiểm tra xem tính năng lọc có đang chạy không.</string>
     <string name="feature_activity_temp_short_minutes">%1$d phút</string>
+    <string name="feature_activity_dns">DNS</string>
+    <string name="feature_activity_dns_reply">Phản hồi DNS</string>
+    <string name="feature_activity_dns_blocked">Đã chặn DNS</string>
+    <string name="feature_activity_dns_failed">Lỗi DNS</string>
+    <string name="feature_activity_dns_truncated">Phản hồi DNS thiếu</string>
+    <string name="feature_activity_dns_time">%1$d mili giây</string>
+    <string name="feature_activity_dns_local">Một quy tắc đã chặn tên này. ADBlocker đã trả lời cục bộ.</string>
+    <string name="feature_activity_dns_alias">Một quy tắc đã chặn bí danh CNAME trong phản hồi. Cho phép tên gốc vẫn không bỏ chặn bí danh.</string>
+    <string name="feature_activity_dns_failure">Truy vấn kết thúc mà không có phản hồi dùng được.</string>
+    <string name="feature_activity_dns_retry">Phản hồi bị cắt ngắn. Ứng dụng có thể thử lại qua TCP.</string>
+    <string name="feature_activity_dns_answer">Trình phân giải không báo lỗi. Điều này không xác nhận kết nối tới trang web.</string>
+    <string name="feature_activity_dns_missing">Trình phân giải báo tên này không tồn tại.</string>
+    <string name="feature_activity_dns_error">Trình phân giải trả về lỗi.</string>
 </resources>

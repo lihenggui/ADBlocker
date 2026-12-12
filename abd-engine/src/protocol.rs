@@ -1255,6 +1255,41 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn dns_events_share_the_watch_wire_format_without_raw_errors_or_resolver_addresses() {
+        use crate::dns::{DnsOutcome, DnsTransport};
+        use crate::protocol_types::DnsEvent;
+        let hub = crate::live::Hub::with(4, || 1_763_538_402_777);
+        let mut watcher = hub.join(None).unwrap();
+        let app = "37:com.example.news";
+        let audience = hub.audience(app).unwrap();
+        for (transport, query_type, outcome, elapsed_ms, rcode) in [
+            (DnsTransport::Udp, 1, DnsOutcome::Blocked, 0, Some(0)),
+            (DnsTransport::Tcp, 28, DnsOutcome::Reply, 18, Some(3)),
+            (DnsTransport::Udp, 65, DnsOutcome::Failed, 1000, None),
+        ] {
+            hub.lookup(
+                audience,
+                app,
+                "news.example".into(),
+                DnsEvent {
+                    transport,
+                    query_type,
+                    outcome,
+                    elapsed_ms,
+                    rcode,
+                },
+            );
+        }
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            crate::live::feed(&mut watcher, &mut out),
+        )
+        .await;
+        assert_eq!(String::from_utf8(out).unwrap(), sample("watch-dns.jsonl"));
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn watch_tells_requests_and_connections_and_what_was_left_out() {
         static TIMES: [u64; 4] = [
             1_763_538_401_123,

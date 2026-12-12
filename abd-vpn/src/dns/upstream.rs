@@ -128,15 +128,22 @@ impl UdpResolver {
     }
 
     async fn open(&self, protect: Protect) -> std::io::Result<UdpSocket> {
-        let bind = if self.address.is_ipv4() {
-            "0.0.0.0:0"
-        } else {
-            "[::]:0"
-        };
-        let socket = protect_socket(protect, UdpSocket::bind(bind).await?).await?;
-        socket.connect(self.address).await?;
-        Ok(socket)
+        open_socket(self.address, protect).await
     }
+}
+
+pub(super) async fn open_socket(
+    address: SocketAddr,
+    protect: Protect,
+) -> std::io::Result<UdpSocket> {
+    let bind = if address.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    };
+    let socket = protect_socket(protect, UdpSocket::bind(bind).await?).await?;
+    socket.connect(address).await?;
+    Ok(socket)
 }
 
 impl Connected {

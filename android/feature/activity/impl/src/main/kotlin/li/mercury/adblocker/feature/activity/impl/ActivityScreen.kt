@@ -312,6 +312,7 @@ private fun Filters(state: ActivityUiState, onVerdict: (VerdictFilter) -> Unit, 
                             when (filter) {
                                 VerdictFilter.All -> R.string.feature_activity_all
                                 VerdictFilter.Blocked -> R.string.feature_activity_blocked
+                                VerdictFilter.Dns -> R.string.feature_activity_dns
                                 VerdictFilter.Allowed -> R.string.feature_activity_allowed
                                 VerdictFilter.Encrypted -> R.string.feature_activity_encrypted
                             },

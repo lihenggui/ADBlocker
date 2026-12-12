@@ -693,6 +693,38 @@ The engine resets TCP 853 to the virtual resolver, so Android's automatic
 Private DNS probes can retry in plain DNS. Strict Private DNS and app DoH
 can bypass this filter.
 
+### DNS sent directly by apps in the VPN
+
+An app can name a resolver other than Android's virtual one. The VPN
+handles plain single-question lookups to UDP or TCP port 53 even when the
+network has no DNS servers to advertise. The destination stays the one
+the app chose. Address rules apply first. A paused app keeps its
+connection without domain filtering. Other protocols on the same port
+keep the ordinary relay when the first message is unrecognized.
+
+A separate bounded UDP queue admits queries by socket owner. A local
+block needs no upstream socket. Otherwise a protected socket connects to
+the chosen server for one query. A proxy carries a framed TCP exchange
+unless the resolver address is exempt. A failed proxy exchange never
+uses the optional direct UDP fallback. The engine checks the question
+and transaction ID, then checks aliases if enabled. A reply too large
+for the client's UDP limit or tunnel MTU signals truncation. A change in
+admission invalidates pending replies.
+
+TCP uses the ordinary VPN connection limit and reaches the server or proxy
+before reading a query. An idle connection can wait up to 30 seconds for
+the first byte. The first frame has two seconds to complete. If the server
+speaks first or classification fails, the relay preserves the original
+bytes. Once recognized, each query gets its own decision and the engine
+waits for its reply before processing the next question.
+
+Both modes report one DNS event for the original name when recording or
+buffering is enabled. A block on a CNAME target is identified separately
+from a block on the queried name. Clearing the buffer invalidates pending
+events for it. A recording started mid-query cannot receive that query's
+result. The elapsed time runs from query processing to the local decision,
+response or failure. It excludes any later connection to the site.
+
 ## Switching to root
 
 While the app prepares a switch from VPN, the module keeps a private
