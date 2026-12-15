@@ -45,7 +45,7 @@ tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort
 ./scripts/build.sh --locked
 artifact="adblocker-$tag"
 signers="$("$tools/apksigner" verify --print-certs "out/$artifact.apk.zip")"
-if grep -Eq '^Signer #[0-9]+ certificate DN:.*CN=Android Debug([, ]|$)' <<<"$signers"; then
+if grep -Eq ' certificate DN:.*CN=Android Debug([, ]|$)' <<<"$signers"; then
     die 'the APK was signed with an Android Debug certificate'
 fi
 build_info="$(mktemp -d)"

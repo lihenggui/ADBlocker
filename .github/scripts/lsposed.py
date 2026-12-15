@@ -54,7 +54,8 @@ def verify_apk(apk, tag):
     builds = [p for p in tools.iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)]
     sdk = max(builds, key=lambda p: tuple(map(int, p.name.split("."))))
     signers = run(sdk / "apksigner", "verify", "--print-certs", apk)
-    if re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)$", signers, re.M) != [SIGNER]:
+    # Build Tools 37 labels signers by signature scheme instead of number.
+    if re.findall(r" certificate SHA-256 digest: (\S+)$", signers, re.M) != [SIGNER]:
         raise ValueError("Unexpected ADBlocker signing certificate")
 
     with ZipFile(apk) as archive:

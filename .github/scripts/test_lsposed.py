@@ -77,22 +77,30 @@ class ReleaseSync(unittest.TestCase):
     def test_checks_signer_and_manifest_against_embedded_module(self):
         Path("build-tools/36.0.0").mkdir(parents=True)
         self.api.return_value = self.source
-        cert = f"Signer #1 certificate SHA-256 digest: {lsposed.SIGNER}\n"
+        cert = f" certificate SHA-256 digest: {lsposed.SIGNER}\n"
         manifest = "package: name='li.mercury.adblocker' versionCode='21' versionName='0.1.20'"
-        self.run.side_effect = ["", cert, manifest, "Changes"]
-        result = lsposed.prepare("v0.1.20")
-        self.assertEqual(result["code"], 21)
-        self.assertIn("changelogs/21.txt?ref=v0.1.20", self.run.call_args.args[2])
-        self.assertEqual(
-            result["notes"],
-            "Changes\n\n[Upstream release](https://github.com/lihenggui/ADBlocker/releases/tag/v0.1.20)",
-        )
-        self.run.side_effect = ["", "wrong certificate"]
-        with self.assertRaisesRegex(ValueError, "signing certificate"):
-            lsposed.prepare("v0.1.20")
-        self.run.side_effect = ["", cert, manifest.replace("21", "22")]
+        for label in ("Signer #1", "V2 Signer:"):
+            with self.subTest(label=label):
+                self.run.side_effect = ["", label + cert, manifest, "Changes"]
+                result = lsposed.prepare("v0.1.20")
+                self.assertEqual(result["code"], 21)
+                self.assertIn("changelogs/21.txt?ref=v0.1.20", self.run.call_args.args[2])
+                self.assertEqual(
+                    result["notes"],
+                    "Changes\n\n[Upstream release](https://github.com/lihenggui/ADBlocker/releases/tag/v0.1.20)",
+                )
+        self.run.side_effect = ["", "V2 Signer:" + cert, manifest.replace("21", "22")]
         with self.assertRaisesRegex(ValueError, "APK package or version"):
             lsposed.prepare("v0.1.20")
+
+    def test_requires_exactly_one_trusted_signer(self):
+        Path("build-tools/37.0.0").mkdir(parents=True)
+        trusted = f"Signer #1 certificate SHA-256 digest: {lsposed.SIGNER}\n"
+        other = f"V2 Signer: certificate SHA-256 digest: {'0' * 64}\n"
+        for output in ("", other, trusted + other):
+            with self.subTest(output=output), self.assertRaisesRegex(ValueError, "signing certificate"):
+                self.run.return_value = output
+                lsposed.verify_apk(self.apk, "v0.1.20")
 
     def publish(self, pages, *responses, downloaded=None):
         self.api.side_effect = [self.access, *responses]
