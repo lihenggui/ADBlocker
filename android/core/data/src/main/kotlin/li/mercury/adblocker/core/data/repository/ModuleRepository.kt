@@ -39,7 +39,6 @@ import li.mercury.adblocker.core.data.root.ModulePaths.PENDING_UPDATE_DIR
 import li.mercury.adblocker.core.data.root.RootShell
 import li.mercury.adblocker.core.data.root.shellQuoted
 import li.mercury.adblocker.core.data.transport.RootTransport
-import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
 import java.io.IOException
 import java.io.InputStream
@@ -343,13 +342,7 @@ internal class RootModuleRepository(
 
     // stop.sh also runs before the installer replaces an existing module.
     private fun checkStartup(code: Int) {
-        val reason = when (code) {
-            30 -> LoadFailure.RootStopFailed
-            31 -> LoadFailure.RootCleanupFailed
-            32 -> LoadFailure.RootStopAndCleanupFailed
-            else -> return
-        }
-        throw AbdException.RootStartFailed(reason)
+        if (code in 30..32) throw AbdException.RootStartFailed()
     }
 
     override suspend fun turnOnAgain(): Boolean {

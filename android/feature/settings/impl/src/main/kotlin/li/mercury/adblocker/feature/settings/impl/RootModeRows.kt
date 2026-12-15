@@ -101,10 +101,7 @@ private fun restartNoticeRow(service: ServiceInfo): RootRow? {
     }
 }
 
-internal fun ModuleUpdate.Failed.startFailureText(): Int? = when (failure) {
-    LoadFailure.RootStopFailed, LoadFailure.RootCleanupFailed, LoadFailure.RootStopAndCleanupFailed -> failureTextResource(failure)
-    else -> null
-}
+internal fun ModuleUpdate.Failed.startFailureText(): Int? = if (failure == LoadFailure.RootStartFailed) failureTextResource(failure) else null
 
 @Composable
 private fun rootModuleNoticeRow(state: SettingsUiState, actions: RootActions): RootRow? {

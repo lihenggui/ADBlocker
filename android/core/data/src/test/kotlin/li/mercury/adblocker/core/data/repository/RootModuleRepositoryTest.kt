@@ -447,27 +447,22 @@ class RootModuleRepositoryTest {
     }
 
     @Test
-    fun givenStartupCleanupFails_whenStarting_thenTheAppReportsTheStepWithoutPolling() = runTest {
+    fun givenStartupCleanupFails_whenStarting_thenTheAppReportsOneFailureWithoutPolling() = runTest {
         installed(flashed)
-        val errors = mapOf(
-            30 to LoadFailure.RootStopFailed,
-            31 to LoadFailure.RootCleanupFailed,
-            32 to LoadFailure.RootStopAndCleanupFailed,
-        )
-        for ((code, expected) in errors) {
+        for (code in listOf(30, 31, 32)) {
             flashed.script("service.sh", "echo private-output >&2; exit $code")
             val error = assertFailsWith<AbdException.RootStartFailed> { module.startDaemon() }
-            assertEquals(expected, error.toLoadFailure())
+            assertEquals(LoadFailure.RootStartFailed, error.toLoadFailure())
             assertFalse(error.message.orEmpty().contains("private-output"))
         }
         assertEquals(0, checks)
     }
 
     @Test
-    fun givenAnUpdateCannotRemoveOldRules_whenInstalling_thenSetupReportsTheCleanupFailure() = runTest {
+    fun givenAnUpdateCannotRemoveOldRules_whenInstalling_thenSetupReportsTheStartupFailure() = runTest {
         installer = { CommandResult(false, 31, "! private-output", "") }
         val error = assertFailsWith<AbdException.RootStartFailed> { module.installBundled() }
-        assertEquals(LoadFailure.RootCleanupFailed, error.toLoadFailure())
+        assertEquals(LoadFailure.RootStartFailed, error.toLoadFailure())
         assertEquals(0, checks)
     }
 

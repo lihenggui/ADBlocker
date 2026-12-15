@@ -61,7 +61,6 @@ import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedItem
 import li.mercury.adblocker.core.ui.SegmentedToggleItem
-import li.mercury.adblocker.core.ui.failureTextResource
 import li.mercury.adblocker.core.ui.isolateLtr
 import li.mercury.adblocker.core.ui.relativeTime
 import li.mercury.adblocker.core.ui.segmentedColors
@@ -110,7 +109,7 @@ internal fun settingUnavailableSummary(
 )
 
 internal fun writeFailureMessage(error: Throwable, context: SettingReadContext = SettingReadContext()): Int = when (error) {
-    is AbdException.RootStartFailed -> failureTextResource(error.failure)
+    is AbdException.RootStartFailed -> CoreUiR.string.core_ui_failure_root_start_text
 
     is AbdException.TimedOut -> R.string.feature_settings_service_timeout
 

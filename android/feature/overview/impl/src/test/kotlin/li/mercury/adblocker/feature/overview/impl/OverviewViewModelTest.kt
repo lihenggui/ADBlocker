@@ -371,14 +371,14 @@ class OverviewViewModelTest {
     }
 
     @Test
-    fun givenThePreviousServiceCannotStop_whenStarting_thenOverviewExplainsTheFailure() = runTest {
+    fun givenThePreviousServiceCannotStop_whenStarting_thenOverviewReportsTheStartupFailure() = runTest {
         userData.setFilterMethod(FilterMethod.Root)
-        startFailure = AbdException.RootStartFailed(LoadFailure.RootStopFailed)
+        startFailure = AbdException.RootStartFailed()
         shown()
         viewModel.startService()
         runCurrent()
         assertEquals(
-            li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_stop_text,
+            li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_start_text,
             viewModel.pendingMessages.value.single().message.text,
         )
     }

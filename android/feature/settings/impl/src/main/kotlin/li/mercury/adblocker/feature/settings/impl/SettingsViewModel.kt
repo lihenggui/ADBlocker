@@ -73,7 +73,6 @@ import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.VpnStatus
 import li.mercury.adblocker.core.ui.MessageQueue
 import li.mercury.adblocker.core.ui.UiMessage
-import li.mercury.adblocker.core.ui.failureTextResource
 import li.mercury.adblocker.core.ui.vpnTransferMessages
 import javax.inject.Inject
 import kotlin.reflect.KProperty1
@@ -302,7 +301,7 @@ class SettingsViewModel @Inject constructor(
                 val result = suspendRunCatching("root switch") { setUpAndSwitch() }
                 val error = result.exceptionOrNull()
                 val message = when {
-                    error is AbdException.RootStartFailed -> failureTextResource(error.failure)
+                    error is AbdException.RootStartFailed -> writeFailureMessage(error)
                     result.getOrDefault(false) -> R.string.feature_settings_switched_to_root
                     else -> R.string.feature_settings_switch_root_pending
                 }

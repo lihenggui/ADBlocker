@@ -45,7 +45,7 @@ sealed class AbdException(message: String) : Exception(message) {
     class CommandFailed(message: String) : AbdException(message)
 
     /** The startup script could not stop the previous instance or remove its rules. */
-    class RootStartFailed(val failure: LoadFailure) : AbdException(failure.name)
+    class RootStartFailed : AbdException("could not start root mode")
 
     /** A root command took longer than it may, and was stopped. */
     class TimedOut : AbdException("command timed out")
@@ -64,7 +64,7 @@ fun Throwable.toLoadFailure(): LoadFailure = when (this) {
     is AbdException.ModuleMissing -> LoadFailure.ModuleMissing
     is AbdException.ModuleOutdated -> LoadFailure.ModuleOutdated
     is AbdException.EngineMissing -> LoadFailure.EngineMissing
-    is AbdException.RootStartFailed -> failure
+    is AbdException.RootStartFailed -> LoadFailure.RootStartFailed
     is AbdException.TimedOut -> LoadFailure.TimedOut
     else -> LoadFailure.Failed
 }
