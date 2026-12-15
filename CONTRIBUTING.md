@@ -36,6 +36,7 @@ for s in module/*.sh scripts/*.sh scripts/check/*.sh scripts/check/http3/*.sh; d
 sh scripts/check-module-uninstall.sh
 sh scripts/check-module-boot.sh
 sh scripts/check-module-direct.sh
+python3 -B -m unittest discover -s .github/scripts  # Python 3.11 or later
 if command -v actionlint >/dev/null; then actionlint; fi
 ./scripts/build.sh --locked
 cd android
@@ -287,3 +288,22 @@ It reads `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
 `SIGNING_KEY_ALIAS`, and `SIGNING_KEY_PASSWORD` from repository secrets.
 Set the first secret to the base64-encoded keystore. Ordinary CI builds
 use a debug certificate so contributors can install and test them.
+
+### LSPosed module repository
+
+After a stable release, **Sync LSPosed** copies its signed APK and store
+changelog to the [module repository](https://github.com/Xposed-Modules-Repo/li.mercury.adblocker).
+Set the `LSPOSED_RELEASE_TOKEN` Actions secret in the ADBlocker source
+repository to a dedicated token with permission to publish releases in the
+module repository. Only the publishing step uses it.
+
+The sync checks the immutable release digest, signing certificate, package,
+Xposed entry point and version against the APK. For example, version code
+21 and tag `v0.1.20` give the catalog tag `21-0.1.20`. It checks the draft
+APK before publishing and downloads the result to compare it byte for byte.
+
+To retry, run **Sync LSPosed** from `main` with the original tag. It resumes
+a matching draft or verifies an existing release without changing it.
+Investigate a conflicting draft, version code or checksum before retrying.
+If the signing key changes, review the certificate fingerprint in
+`.github/scripts/lsposed.py` as part of the key rotation.

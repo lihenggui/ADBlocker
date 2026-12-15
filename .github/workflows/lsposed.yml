@@ -1,0 +1,58 @@
+# Copyright (C) 2026 Mercury Li
+# SPDX-License-Identifier: GPL-3.0-only
+
+name: Sync LSPosed
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      LSPOSED_RELEASE_TOKEN:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable ADBlocker release (for example v0.1.20)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# A manual retry can overlap publication of a new version.
+concurrency:
+  group: lsposed-releases
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      github.repository == 'lihenggui/ADBlocker' &&
+      (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Verify the signed upstream APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir "$RUNNER_TEMP/lsposed"
+          cd "$RUNNER_TEMP/lsposed"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/lsposed.py" prepare "$TAG"
+
+      - name: Publish and verify the catalog APK
+        env:
+          GH_TOKEN: ${{ secrets.LSPOSED_RELEASE_TOKEN }}
+        run: |
+          : "${GH_TOKEN:?Set LSPOSED_RELEASE_TOKEN in the ADBlocker repository}"
+          cd "$RUNNER_TEMP/lsposed"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/lsposed.py" publish

@@ -67,3 +67,13 @@ jobs:
             "out/adblocker-$TAG-SHA256SUMS" \
             "out/adblocker-$TAG-mapping.txt" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "$TAG"
+
+  lsposed:
+    name: Sync LSPosed
+    needs: release
+    if: github.repository == 'lihenggui/ADBlocker' && !contains(github.ref_name, '-')
+    uses: ./.github/workflows/lsposed.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      LSPOSED_RELEASE_TOKEN: ${{ secrets.LSPOSED_RELEASE_TOKEN }}
