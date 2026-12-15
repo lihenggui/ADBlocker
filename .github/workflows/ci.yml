@@ -85,6 +85,10 @@ jobs:
       - name: Build the module
         run: ./scripts/build.sh --locked
 
+      # Verify R8 kept the obfuscated libxposed entry point and hooker bridges.
+      - name: Check Xposed entry points in release APK
+        run: python3 -B scripts/check-xposed-entry.py out/adblocker-*.apk.zip
+
       # Unit tests only; screenshot tests run in the dedicated step below.
       - name: Test the app
         working-directory: android
