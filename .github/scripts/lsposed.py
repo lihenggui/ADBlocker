@@ -1,7 +1,20 @@
-# Copyright (C) 2026 Mercury Li
 # SPDX-License-Identifier: GPL-3.0-only
+#
+# Copyright (C) 2026 Mercury Li
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 3 as
+# published by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-"""Mirror an immutable ADBlocker release, keeping the catalog token out of APK processing."""
+"""Publish a signed ADBlocker APK to the LSPosed module repository."""
 
 import argparse
 import filecmp
@@ -72,7 +85,7 @@ def prepare(tag):
         raise ValueError("Upstream APK digest mismatch")
     code = verify_apk(apk, tag)
 
-    # Read the tagged store notes even when retrying from a newer main.
+    # A retry from main may run after the next release.
     path = f"fastlane/metadata/android/en-US/changelogs/{code}.txt"
     changes = run(
         "gh",
@@ -83,14 +96,7 @@ def prepare(tag):
     ).strip()
     if not changes:
         raise ValueError("Missing release notes")
-    notes = (
-        f"{changes}\n\n"
-        "Install the APK over the existing app and open ADBlocker once.\n\n"
-        f"[Signed release](https://github.com/{SOURCE}/releases/tag/{tag}) · "
-        f"[Setup and LSPosed scope](https://github.com/{CATALOG}#readme)\n\n"
-        "更新时请覆盖安装新版 APK，然后打开一次 ADBlocker。\n\n"
-        f"[安装与 LSPosed 作用域](https://github.com/{CATALOG}#简体中文)"
-    )
+    notes = f"{changes}\n\n[Upstream release](https://github.com/{SOURCE}/releases/tag/{tag})"
     return dict(version=tag[1:], code=code, checksum=checksum, notes=notes)
 
 
@@ -109,11 +115,11 @@ def find_release(tag, code):
     target = matches[0] if matches else None
     if target and not target["draft"]:
         return target
-    # An old manual retry must never become the newest catalog version.
+    # Publishing an older build would make it the latest release.
     for release in releases:
         prefix = release["tag_name"].partition("-")[0]
         if not release["draft"] and prefix.isdecimal() and int(prefix) >= code:
-            raise ValueError("A release with this or a higher version code already exists")
+            raise ValueError("A release with the same or a higher version code already exists")
     return target
 
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Mercury Li
+# SPDX-License-Identifier: GPL-3.0-only
+
 name: CI
 
 on:
@@ -67,7 +70,7 @@ jobs:
 
       - name: Check license headers
         run: |
-          missing=$(git ls-files '*.rs' '*.sh' '*.java' '*.c' | xargs grep -L 'GNU General Public License' || true)
+          missing=$(git ls-files '*.rs' '*.sh' '*.java' '*.c' '*.py' | xargs grep -L 'GNU General Public License' || true)
           if [ -n "$missing" ]; then
             echo "Missing license header:"
             echo "$missing"

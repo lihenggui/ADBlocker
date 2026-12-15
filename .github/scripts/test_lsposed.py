@@ -1,5 +1,18 @@
-# Copyright (C) 2026 Mercury Li
 # SPDX-License-Identifier: GPL-3.0-only
+#
+# Copyright (C) 2026 Mercury Li
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License version 3 as
+# published by the Free Software Foundation.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import json
 import os
@@ -70,7 +83,10 @@ class ReleaseSync(unittest.TestCase):
         result = lsposed.prepare("v0.1.20")
         self.assertEqual(result["code"], 21)
         self.assertIn("changelogs/21.txt?ref=v0.1.20", self.run.call_args.args[2])
-        self.assertTrue(result["notes"].startswith("Changes"))
+        self.assertEqual(
+            result["notes"],
+            "Changes\n\n[Upstream release](https://github.com/lihenggui/ADBlocker/releases/tag/v0.1.20)",
+        )
         self.run.side_effect = ["", "wrong certificate"]
         with self.assertRaisesRegex(ValueError, "signing certificate"):
             lsposed.prepare("v0.1.20")
