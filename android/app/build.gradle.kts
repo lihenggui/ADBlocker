@@ -153,8 +153,11 @@ dependencies {
     implementation(projects.core.engine)
     implementation(projects.core.navigation)
     implementation(projects.core.ui)
-    // The LSPosed module ships in the same APK.
+    // The LSPosed module ships in the same APK. compileOnly dependencies of
+    // library modules are not transitive, so declare libxposed-api here too so
+    // R8 sees XposedModule and XposedInterface.Hooker on its library classpath.
     implementation(projects.hook)
+    compileOnly(libs.libxposed.api)
     implementation(projects.sync.work)
     implementation(projects.vpn)
 

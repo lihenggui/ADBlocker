@@ -1,17 +1,9 @@
-# The Xposed API is compileOnly: the framework provides it when it loads the
-# hook, so its classes are missing at build time.
+# The Xposed API is compileOnly and provided by the framework at run time.
+# The application module also declares compileOnly(libs.libxposed.api) so R8
+# sees XposedModule and XposedInterface.Hooker on its library classpath and
+# preserves their overridden callbacks automatically.
 -dontwarn io.github.libxposed.annotation.**
--dontwarn io.github.libxposed.api.**
-
-# Keep the hook package as written, members included.
-#
-# LSPosed loads the entry class by the name listed in
-# META-INF/xposed/java_init.list, a Java resource of this library module that
-# R8 does not rewrite when the app is built.
-#
-# The members must be kept too. The hookers implement an interface of the
-# Xposed API (XposedInterface.Hooker); with it missing, R8 cannot see that
-# intercept() implements a framework method, and would strip or rename it.
--keep class li.mercury.adblocker.hook.** {
-    *;
+-adaptresourcefilecontents META-INF/xposed/java_init.list
+-keep,allowoptimization,allowobfuscation public class * extends io.github.libxposed.api.XposedModule {
+    public <init>();
 }
