@@ -728,7 +728,7 @@ SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->loadPersonal$lambda
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->loadPersonal$lambda$4(Landroid/content/pm/PackageInfo;)Lkotlin/Pair;
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->loadPersonal$lambda$5(Lli/mercury/adblocker/core/data/apps/InstalledAppsSource;Ljava/util/Set;Ljava/util/Set;Lkotlin/Pair;)Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$Personal;
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->loadPersonal()Ljava/util/List;
-SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->personalApp(Landroid/content/pm/PackageInfo;Landroid/content/pm/ApplicationInfo;Z)Lli/mercury/adblocker/core/model/InstalledApp;
+HSPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->personalApp(Landroid/content/pm/PackageInfo;Landroid/content/pm/ApplicationInfo;Z)Lli/mercury/adblocker/core/model/InstalledApp;
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource;->personalInventory(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$$ExternalSyntheticLambda0;
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource$$ExternalSyntheticLambda0;-><init>(Lli/mercury/adblocker/core/data/apps/InstalledAppsSource;)V
@@ -769,6 +769,8 @@ Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$$Extern
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$$ExternalSyntheticLambda0;-><init>(Lli/mercury/adblocker/core/data/apps/InstalledAppsSource;ZLandroid/content/pm/LauncherApps;Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$callback$1;Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$receiver$1;)V
 Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$callback$1;
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$callback$1;-><init>(Lkotlinx/coroutines/channels/ProducerScope;)V
+SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$callback$1;->changed()V
+SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$callback$1;->onPackageChanged(Ljava/lang/String;Landroid/os/UserHandle;)V
 Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$receiver$1;
 SPLli/mercury/adblocker/core/data/apps/InstalledAppsSource$packageEvents$1$receiver$1;-><init>(Lkotlinx/coroutines/channels/ProducerScope;)V
 Lli/mercury/adblocker/core/data/apps/InstalledAppsSource$personalInventory$2;
@@ -1037,6 +1039,7 @@ Lli/mercury/adblocker/core/data/repository/AutoStartKt;
 SPLli/mercury/adblocker/core/data/repository/AutoStartKt;->getInRootMode(Lli/mercury/adblocker/core/model/UserData;)Z
 Lli/mercury/adblocker/core/data/repository/CachedOverview;
 SPLli/mercury/adblocker/core/data/repository/CachedOverview;-><init>(Lli/mercury/adblocker/core/model/FilterMethod;Lli/mercury/adblocker/core/model/DaemonStatus;Ljava/lang/Long;Ljava/util/List;Ljava/time/LocalDate;Ljava/time/ZoneId;Ljava/time/Instant;)V
+SPLli/mercury/adblocker/core/data/repository/CachedOverview;->equals(Ljava/lang/Object;)Z
 Lli/mercury/adblocker/core/data/repository/DaemonRepository;
 Lli/mercury/adblocker/core/data/repository/DataChanges;
 SPLli/mercury/adblocker/core/data/repository/DataChanges;-><init>(Lkotlinx/coroutines/flow/Flow;)V
@@ -1120,7 +1123,6 @@ SPLli/mercury/adblocker/core/data/repository/ModuleUpdater;->getState()Lkotlinx/
 SPLli/mercury/adblocker/core/data/repository/ModuleUpdater;->updateIfOutdated(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 Lli/mercury/adblocker/core/data/repository/ModuleUpdater$updateIfOutdated$1;
 SPLli/mercury/adblocker/core/data/repository/ModuleUpdater$updateIfOutdated$1;-><init>(Lli/mercury/adblocker/core/data/repository/ModuleUpdater;Lkotlin/coroutines/Continuation;)V
-SPLli/mercury/adblocker/core/data/repository/ModuleUpdater$updateIfOutdated$1;->invokeSuspend(Ljava/lang/Object;)Ljava/lang/Object;
 Lli/mercury/adblocker/core/data/repository/OverviewRepository;
 Lli/mercury/adblocker/core/data/repository/OverviewSnapshot;
 SPLli/mercury/adblocker/core/data/repository/OverviewSnapshot;-><init>(Lli/mercury/adblocker/core/model/DaemonStatus;Lli/mercury/adblocker/core/model/StatsSummary;Ljava/util/List;)V
@@ -1587,6 +1589,7 @@ Lli/mercury/adblocker/core/model/BlockedCount;
 SPLli/mercury/adblocker/core/model/BlockedCount;-><clinit>()V
 SPLli/mercury/adblocker/core/model/BlockedCount;-><init>(JJ)V
 SPLli/mercury/adblocker/core/model/BlockedCount;->access$getZero$cp()Lli/mercury/adblocker/core/model/BlockedCount;
+SPLli/mercury/adblocker/core/model/BlockedCount;->equals(Ljava/lang/Object;)Z
 SPLli/mercury/adblocker/core/model/BlockedCount;->getHosts()J
 SPLli/mercury/adblocker/core/model/BlockedCount;->getRequests()J
 SPLli/mercury/adblocker/core/model/BlockedCount;->getTotal()J
@@ -1602,6 +1605,7 @@ SPLli/mercury/adblocker/core/model/Capabilities;->getNeedsUserCa()Z
 SPLli/mercury/adblocker/core/model/Capabilities;->getUsesVpn()Z
 Lli/mercury/adblocker/core/model/DaemonStatus;
 SPLli/mercury/adblocker/core/model/DaemonStatus;-><init>(ZLjava/lang/Integer;Ljava/time/Instant;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;ZLjava/time/Instant;Ljava/lang/Boolean;Ljava/time/Instant;Ljava/lang/Boolean;Lli/mercury/adblocker/core/model/FilteringScope;Ljava/lang/Boolean;Ljava/time/Instant;Ljava/lang/Integer;Z)V
+SPLli/mercury/adblocker/core/model/DaemonStatus;->equals(Ljava/lang/Object;)Z
 SPLli/mercury/adblocker/core/model/DaemonStatus;->getFilteringApps()Ljava/lang/Integer;
 SPLli/mercury/adblocker/core/model/DaemonStatus;->getFilteringScope()Lli/mercury/adblocker/core/model/FilteringScope;
 SPLli/mercury/adblocker/core/model/DaemonStatus;->getListsUpdated()Ljava/time/Instant;
@@ -1613,6 +1617,7 @@ SPLli/mercury/adblocker/core/model/DailyStats;->getApps()Ljava/util/Map;
 SPLli/mercury/adblocker/core/model/DailyStats;->getDays()Ljava/util/List;
 Lli/mercury/adblocker/core/model/DayCount;
 SPLli/mercury/adblocker/core/model/DayCount;-><init>(Ljava/time/LocalDate;Lli/mercury/adblocker/core/model/BlockedCount;)V
+SPLli/mercury/adblocker/core/model/DayCount;->equals(Ljava/lang/Object;)Z
 SPLli/mercury/adblocker/core/model/DayCount;->getBlocked()Lli/mercury/adblocker/core/model/BlockedCount;
 SPLli/mercury/adblocker/core/model/DayCount;->getDate()Ljava/time/LocalDate;
 SPLli/mercury/adblocker/core/model/DayCount;->hashCode()I
@@ -1649,6 +1654,7 @@ SPLli/mercury/adblocker/core/model/StatsKt;->saturatingAdd(JJ)J
 Lli/mercury/adblocker/core/model/StatsSummary;
 SPLli/mercury/adblocker/core/model/StatsSummary;-><clinit>()V
 SPLli/mercury/adblocker/core/model/StatsSummary;-><init>(Lli/mercury/adblocker/core/model/BlockedCount;Ljava/util/List;Ljava/util/Map;)V
+SPLli/mercury/adblocker/core/model/StatsSummary;->equals(Ljava/lang/Object;)Z
 SPLli/mercury/adblocker/core/model/StatsSummary;->getToday()Lli/mercury/adblocker/core/model/BlockedCount;
 SPLli/mercury/adblocker/core/model/StatsSummary;->getWeek()Ljava/util/List;
 SPLli/mercury/adblocker/core/model/StatsSummary;->hashCode()I
@@ -1701,6 +1707,7 @@ SPLli/mercury/adblocker/core/model/VpnState;->values()[Lli/mercury/adblocker/cor
 Lli/mercury/adblocker/core/model/VpnStatus;
 SPLli/mercury/adblocker/core/model/VpnStatus;-><init>(Lli/mercury/adblocker/core/model/VpnState;ZZ)V
 SPLli/mercury/adblocker/core/model/VpnStatus;-><init>(Lli/mercury/adblocker/core/model/VpnState;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+SPLli/mercury/adblocker/core/model/VpnStatus;->equals(Ljava/lang/Object;)Z
 SPLli/mercury/adblocker/core/model/VpnStatus;->getLockdown()Z
 SPLli/mercury/adblocker/core/model/VpnStatus;->getState()Lli/mercury/adblocker/core/model/VpnState;
 SPLli/mercury/adblocker/core/model/VpnStatus;->hashCode()I
@@ -2196,6 +2203,7 @@ SPLli/mercury/adblocker/feature/overview/impl/HeroActions;->getReconnect()Lkotli
 Lli/mercury/adblocker/feature/overview/impl/HttpsSetup;
 SPLli/mercury/adblocker/feature/overview/impl/HttpsSetup;-><clinit>()V
 SPLli/mercury/adblocker/feature/overview/impl/HttpsSetup;-><init>(ZZI)V
+SPLli/mercury/adblocker/feature/overview/impl/HttpsSetup;->equals(Ljava/lang/Object;)Z
 SPLli/mercury/adblocker/feature/overview/impl/HttpsSetup;->getCertificateInstalled()Z
 SPLli/mercury/adblocker/feature/overview/impl/HttpsSetup;->hashCode()I
 Lli/mercury/adblocker/feature/overview/impl/ListDownloads;
@@ -2399,6 +2407,9 @@ Lli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$m
 SPLli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$1;-><init>(Lli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1;Lkotlin/coroutines/Continuation;)V
 Lli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$2;
 SPLli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$2;-><init>(Lkotlinx/coroutines/flow/FlowCollector;)V
+SPLli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$2;->emit(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+Lli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$2$1;
+SPLli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$2$1;-><init>(Lli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$1$2;Lkotlin/coroutines/Continuation;)V
 Lli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$2;
 SPLli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$2;-><init>(Lkotlinx/coroutines/flow/Flow;)V
 SPLli/mercury/adblocker/feature/overview/impl/OverviewViewModel$special$$inlined$map$2;->collect(Lkotlinx/coroutines/flow/FlowCollector;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
