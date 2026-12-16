@@ -24,7 +24,11 @@
 
 #![allow(unsafe_code, reason = "inotify and child process setup")]
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+mod starts;
+
+pub use self::starts::{Starts, WatchEvent};
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::CString;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
@@ -460,124 +464,8 @@ fn user_state_id(line: &str) -> Option<(u32, u32)> {
     Some((id, state))
 }
 
-/// Tells when a process of a filtered app starts.
-///
-/// The system makes a directory for every process of an app as it starts
-/// it, below one for the app's UID, in the control group tree. Both are
-/// watched: the tree for the directory of a UID, which is not there while
-/// the app has no process, and that directory for those of its processes.
-pub struct Starts {
-    fd: AsyncFd<OwnedFd>,
-    root: PathBuf,
-    /// The watch on the tree, and those on the directories of UIDs.
-    tree: i32,
-    apps: HashMap<i32, u32>,
-    wanted: BTreeSet<u32>,
-    /// The apps seen to start a process and not yet told of.
-    found: BTreeSet<u32>,
-}
-
-impl Starts {
-    /// Watches the control group tree at `root`.
-    pub fn watch(root: &Path) -> std::io::Result<Self> {
-        // SAFETY: a system call with no pointers; the result is checked.
-        let fd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        // SAFETY: just opened, and owned by nothing else.
-        let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-        let tree = add_watch(&fd, root)?;
-        // SAFETY: the descriptor is owned by the AsyncFd from here on,
-        // and so stays open for as long as it is registered.
-        let fd = unsafe { AsyncFd::register_with_interest(fd, Interest::READABLE) }?;
-        Ok(Self {
-            fd,
-            root: root.to_owned(),
-            tree,
-            apps: HashMap::new(),
-            wanted: BTreeSet::new(),
-            found: BTreeSet::new(),
-        })
-    }
-
-    /// Watches for the processes of `uids` and of no others.
-    pub fn set(&mut self, uids: &BTreeSet<u32>) {
-        let fd = self.fd.get_ref();
-        self.apps.retain(|watch, uid| {
-            let keep = uids.contains(uid);
-            if !keep {
-                // SAFETY: a system call on a descriptor we own.
-                unsafe { libc::inotify_rm_watch(fd.as_raw_fd(), *watch as _) };
-            }
-            keep
-        });
-        self.wanted.clone_from(uids);
-        for uid in uids {
-            self.watch_app(*uid);
-        }
-    }
-
-    /// Watches the directory of `uid`, if it is there. Watching one that
-    /// is watched already changes nothing.
-    fn watch_app(&mut self, uid: u32) {
-        let dir = self.root.join(format!("uid_{uid}"));
-        if let Ok(watch) = add_watch(self.fd.get_ref(), &dir) {
-            self.apps.insert(watch, uid);
-        }
-    }
-
-    /// Returns the UID of a filtered app when a process of it starts.
-    pub async fn started(&mut self) -> std::io::Result<u32> {
-        loop {
-            // Each of several in a buffer in its turn; one for an app is
-            // enough, as all its processes are gone through for any.
-            if let Some(uid) = self.found.pop_first() {
-                return Ok(uid);
-            }
-            let mut buf = [0u8; 4096];
-            let n = read_inotify(&self.fd, &mut buf).await?;
-            for (watch, mask, name) in events(&buf[..n]) {
-                let name = std::str::from_utf8(name).unwrap_or_default();
-                if mask & libc::IN_IGNORED != 0 {
-                    // The app's last process ended and its directory went
-                    // with the watch; its next start makes a new one.
-                    self.apps.remove(&watch);
-                } else if watch == self.tree {
-                    // The first process of an app: its directory is new.
-                    let uid = name.strip_prefix("uid_").and_then(|u| u.parse().ok());
-                    if let Some(uid) = uid.filter(|uid| self.wanted.contains(uid)) {
-                        self.watch_app(uid);
-                        self.found.insert(uid);
-                    }
-                } else if name.starts_with("pid_")
-                    && let Some(uid) = self.apps.get(&watch)
-                {
-                    self.found.insert(*uid);
-                }
-            }
-        }
-    }
-}
-
-fn add_watch(fd: &OwnedFd, dir: &Path) -> std::io::Result<i32> {
-    let path = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes())?;
-    // SAFETY: the path is NUL-terminated and outlives the call.
-    let watch = unsafe {
-        libc::inotify_add_watch(
-            fd.as_raw_fd(),
-            path.as_ptr(),
-            libc::IN_CREATE | libc::IN_ONLYDIR,
-        )
-    };
-    if watch < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(watch)
-}
-
 /// The watches, masks and file names in a buffer of inotify events.
-fn events(mut buf: &[u8]) -> impl Iterator<Item = (i32, u32, &[u8])> {
+pub(super) fn events(mut buf: &[u8]) -> impl Iterator<Item = (i32, u32, &[u8])> {
     std::iter::from_fn(move || {
         let header = buf.get(..EVENT_HEADER)?;
         let watch = i32::from_ne_bytes(header[0..4].try_into().ok()?);
@@ -591,7 +479,7 @@ fn events(mut buf: &[u8]) -> impl Iterator<Item = (i32, u32, &[u8])> {
     })
 }
 
-async fn read_inotify(fd: &AsyncFd<OwnedFd>, buf: &mut [u8]) -> std::io::Result<usize> {
+pub(super) async fn read_inotify(fd: &AsyncFd<OwnedFd>, buf: &mut [u8]) -> std::io::Result<usize> {
     loop {
         let result = fd
             .async_io(Interest::READABLE, |inner| {
@@ -860,44 +748,6 @@ mod tests {
         retry.arm(false);
         assert!(retry.timer.is_none());
         assert_eq!(retry.delay, FIRST_RETRY);
-    }
-
-    #[tokio::test]
-    async fn a_process_of_a_filtered_app_starting_is_told_and_of_another_is_not() {
-        let tree = tempfile::tempdir().unwrap();
-        std::fs::create_dir(tree.path().join("uid_10001")).unwrap();
-        let mut starts = Starts::watch(tree.path()).unwrap();
-        starts.set(&BTreeSet::from([10001, 10002]));
-        // Another app's, then one of a filtered app that has processes.
-        std::fs::create_dir(tree.path().join("uid_10009")).unwrap();
-        std::fs::create_dir(tree.path().join("uid_10009/pid_5")).unwrap();
-        std::fs::create_dir(tree.path().join("uid_10001/pid_6")).unwrap();
-        assert_eq!(starts.started().await.unwrap(), 10001);
-        // The first process of a filtered app that had none.
-        std::fs::create_dir(tree.path().join("uid_10002")).unwrap();
-        assert_eq!(starts.started().await.unwrap(), 10002);
-        std::fs::create_dir(tree.path().join("uid_10002/pid_7")).unwrap();
-        assert_eq!(starts.started().await.unwrap(), 10002);
-        // No longer filtered.
-        starts.set(&BTreeSet::from([10002]));
-        std::fs::create_dir(tree.path().join("uid_10001/pid_8")).unwrap();
-        std::fs::create_dir(tree.path().join("uid_10002/pid_9")).unwrap();
-        assert_eq!(starts.started().await.unwrap(), 10002);
-    }
-
-    #[tokio::test]
-    async fn the_watch_of_an_app_whose_last_process_ended_is_forgotten() {
-        let tree = tempfile::tempdir().unwrap();
-        let app = tree.path().join("uid_10001");
-        std::fs::create_dir(&app).unwrap();
-        let mut starts = Starts::watch(tree.path()).unwrap();
-        starts.set(&BTreeSet::from([10001]));
-        for _ in 0..3 {
-            std::fs::remove_dir(&app).unwrap();
-            std::fs::create_dir(&app).unwrap();
-            assert_eq!(starts.started().await.unwrap(), 10001);
-        }
-        assert_eq!(starts.apps.len(), 1);
     }
 
     #[test]

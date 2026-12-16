@@ -21,6 +21,7 @@ mod setup;
 
 use std::ops::ControlFlow;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::time::Duration;
 
 use abd_engine::mitm::SnapshotSelection;
@@ -33,6 +34,7 @@ use self::ipv6::Ipv6;
 use self::owner::Owner;
 use self::reconcile::Reconciler;
 use self::setup::{Setup, Signals};
+use crate::mounts::Mounts;
 use crate::paths::Paths;
 use crate::watch;
 
@@ -42,10 +44,11 @@ pub async fn run(paths: Paths) -> Result<()> {
         mounts,
         rules,
         accepting,
+        starts_watcher,
         event,
         signals,
     } = setup::open(&paths)?;
-    let mut reconcile = Reconciler::new(&ctx, &paths, rules, mounts);
+    let mut reconcile = Reconciler::new(&ctx, &paths, rules, mounts.clone());
     reconcile.reapply(true);
     if let Err(e) = &reconcile.packages {
         eprintln!("packages: observer unavailable ({e})");
@@ -53,8 +56,10 @@ pub async fn run(paths: Paths) -> Result<()> {
     let mut daemon = Daemon {
         ctx: &ctx,
         paths: &paths,
+        mounts,
         signals,
         accepting,
+        starts_watcher,
         listener_finished: false,
         reconcile,
         ipv6: Ipv6::new(event),
@@ -70,8 +75,10 @@ pub async fn run(paths: Paths) -> Result<()> {
 struct Daemon<'a> {
     ctx: &'a mitm::Ctx,
     paths: &'a Paths,
+    mounts: Arc<Mounts>,
     signals: Signals,
     accepting: JoinHandle<Result<()>>,
+    starts_watcher: JoinHandle<()>,
     listener_finished: bool,
     reconcile: Reconciler<'a>,
     ipv6: Ipv6,
@@ -133,13 +140,6 @@ impl Daemon<'_> {
             }
             () = reconcile::due(&mut self.reconcile.pause_timer, &mut self.reconcile.apps_retry) => self.reconcile.reapply(v6),
             () = self.reconcile.rules.dns_stopped() => self.reconcile.reapply(v6),
-            uid = app_start(&mut self.reconcile.starts) => match uid {
-                Ok(uid) => self.reconcile.on_app_started(uid),
-                Err(error) => {
-                    eprintln!("processes: watch stopped: {error}");
-                    self.reconcile.starts = None;
-                }
-            },
             Some(mitm::Event::V6Suspect) = self.ipv6.suspects.recv() => self.ipv6.on_suspect(&self.ctx.ipv6),
             Some(reachable) = self.ipv6.probe.recv() => self.ipv6.on_probe(&self.ctx.ipv6, &mut self.reconcile, reachable),
             () = &mut self.ipv6.retry, if !v6 => self.ipv6.on_retry(&self.ctx.ipv6, &mut self.reconcile),
@@ -165,8 +165,10 @@ impl Daemon<'_> {
             mut reconcile,
             ctx,
             paths,
+            mounts,
             listener_finished,
             accepting,
+            starts_watcher,
             ..
         } = self;
         // Leave both listeners running until capture has been removed.
@@ -192,6 +194,12 @@ impl Daemon<'_> {
         if let Err(error) = ctx.services.policy.write() {
             eprintln!("pins: could not save the table on shutdown: {error}");
         }
+        starts_watcher.abort();
+        let _ = starts_watcher.await;
+        let remaining = mounts.shutdown().await;
+        if remaining > 0 {
+            eprintln!("mounts: {remaining} revoked mount(s) remained on shutdown");
+        }
         // Tidiness only: the next daemon removes a stale socket before it
         // listens, and until then nothing answers on it.
         let _ = std::fs::remove_file(paths.watch());
@@ -212,13 +220,6 @@ async fn package_changes(
 async fn user_states(watch: &mut Option<watch::UserStates>) -> Option<(u32, u32)> {
     match watch {
         Some(watch) => watch.changed().await,
-        None => std::future::pending().await,
-    }
-}
-
-async fn app_start(starts: &mut Option<watch::Starts>) -> std::io::Result<u32> {
-    match starts {
-        Some(starts) => starts.started().await,
         None => std::future::pending().await,
     }
 }

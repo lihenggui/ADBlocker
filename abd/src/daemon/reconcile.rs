@@ -22,7 +22,7 @@ use abd_engine::{clock, mitm, tls};
 use anyhow::{Context as _, Result};
 
 use super::capture_rules::CaptureRules;
-use super::{setup, write_state};
+use super::write_state;
 use crate::paths::Paths;
 use crate::{android, mounts, rules, trust, watch};
 
@@ -31,7 +31,6 @@ pub(super) struct Reconciler<'a> {
     paths: &'a Paths,
     pub(super) rules: CaptureRules,
     mounts: Arc<mounts::Mounts>,
-    pub(super) starts: Option<watch::Starts>,
     pub(super) packages: std::io::Result<watch::Packages>,
     pub(super) pause_timer: Timer,
     pub(super) apps_retry: watch::Retry,
@@ -49,7 +48,6 @@ impl<'a> Reconciler<'a> {
             paths,
             rules,
             mounts,
-            starts: setup::watch_starts(),
             pause_timer: Timer::default(),
             apps_retry: watch::Retry::new(),
             packages: watch::Packages::watch(),
@@ -60,13 +58,6 @@ impl<'a> Reconciler<'a> {
         let (ends, unavailable) = self.apply(v6);
         self.pause_timer.arm(ends, clock::now());
         self.apps_retry.arm(unavailable);
-    }
-
-    pub(super) fn on_app_started(&self, uid: u32) {
-        // Not waited for: the process is looked at until it is the app's,
-        // and connections go on meanwhile.
-        let mounts = self.mounts.clone();
-        tokio::spawn(async move { mounts.started(uid).await });
     }
 
     pub(super) fn on_packages_changed(&mut self, v6: bool, changed: watch::Change) {
@@ -134,7 +125,7 @@ impl<'a> Reconciler<'a> {
         } else {
             rules::Owners::Unconfirmed
         };
-        let (count, paused) = publish(ctx, &self.mounts, &mut self.starts, &mut selection);
+        let (count, paused) = publish(ctx, &self.mounts, &mut selection);
         let failed = self.install(v6.into(), owners, count, paused).is_err();
         write_state(ctx, self.paths, v6);
         (selection.pauses.next_end(), selection.unavailable || failed)
@@ -359,7 +350,6 @@ fn profile_tls(
 fn publish(
     ctx: &mitm::Ctx,
     mounts: &Arc<mounts::Mounts>,
-    starts: &mut Option<watch::Starts>,
     selection: &mut Selection,
 ) -> (usize, usize) {
     let Selection {
@@ -388,13 +378,9 @@ fn publish(
         .filter(|(_, app)| !pauses.is_paused(app))
         .map(|(&uid, app)| (uid, app.clone()))
         .collect();
-    if let Some(starts) = starts {
-        starts.set(&mount_apps.keys().copied().collect());
-    }
     mounts.set_apps(Arc::new(mount_apps));
     // Not waited for: each process is entered by a process of its own.
-    let released = mounts.clone();
-    tokio::spawn(async move { released.release().await });
+    spawn_release(mounts);
     // A paused app, or an app whose profile is unavailable, is still chosen.
     let still_filtered = wanted.as_deref().map(|wanted| {
         abd_engine::apps::in_scope(
@@ -544,8 +530,7 @@ fn retire_changed_owners(
     if let Some(owners) = &owners
         && mounts.retain_apps(|uid, package| owners.get(&uid).is_some_and(|owner| owner == package))
     {
-        let released = mounts.clone();
-        tokio::spawn(async move { released.release().await });
+        spawn_release(mounts);
     }
     retire_apps(ctx, rules, v6, |uid, identity| {
         (identity.profile_serial.is_none()
@@ -606,14 +591,23 @@ fn retire_changed_groups(
                 .is_none_or(|groups| groups.get(&uid).is_some_and(|group| group == package))
     };
     if by_user.contains_key(&0) && mounts.retain_apps(still_selected) {
-        let released = mounts.clone();
-        tokio::spawn(async move { released.release().await });
+        spawn_release(mounts);
     }
     retire_apps(ctx, rules, v6, |uid, identity| {
         still_selected(uid, identity.package)
     });
     true
 }
+fn spawn_release(mounts: &Arc<mounts::Mounts>) {
+    let released = mounts.clone();
+    tokio::spawn(async move {
+        let remaining = released.release().await;
+        if remaining > 0 {
+            eprintln!("trust: {remaining} process(es) could not be confirmed unmounted");
+        }
+    });
+}
+
 /// Only a surviving group needs the slower scoped membership query.
 pub(super) fn changed_group_users(
     active: &mitm::ActiveApps,

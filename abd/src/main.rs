@@ -16,8 +16,8 @@
 //!
 //!   abd run                    filter the traffic of the chosen apps
 //!   abd trust remove           stop every app trusting the authority
-//!   abd trust mount <pid> <uid>   run by the daemon: see trust.rs
-//!   abd trust unmount <pid> <uid>   likewise
+//!   abd trust mount <pid> <uid> [start_ticks]   run by the daemon: see trust.rs
+//!   abd trust unmount <pid> <uid> [start_ticks] likewise
 //!   abd unhook                 remove the packet filter and routing rules
 //!   abd module-stop            stop the supervisor and the daemon
 //!   abd reload                 have the daemon read its lists and apps again
@@ -39,6 +39,7 @@ mod handoff;
 mod lifecycle;
 mod mounts;
 mod paths;
+mod processes;
 mod properties;
 
 mod rules;
@@ -102,7 +103,18 @@ fn main() -> Result<()> {
     }
     make_private_data_dir(&data)?;
 
-    let done = match args.as_slice() {
+    let done = dispatch_command(paths, &args);
+    if let Err(e) = &done
+        && let Some(malformed) = e.downcast_ref::<Malformed>()
+    {
+        eprintln!("abd: {malformed}\n\n{}", cli::USAGE);
+        std::process::exit(2);
+    }
+    done
+}
+
+fn dispatch_command(paths: Paths, args: &[&str]) -> Result<()> {
+    match args {
         ["run"] => {
             if std::env::var_os("ABD_EXPECT_PID").is_some() {
                 lifecycle::await_pid(&paths)?;
@@ -110,19 +122,18 @@ fn main() -> Result<()> {
             abd_engine::runtime::build()?.block_on(daemon::run(paths))
         }
         // Before any thread is started: see trust.rs.
-        ["trust", "mount", pid, uid] => {
-            let pid: i32 = pid.parse().context("pid")?;
-            match trust::mount_in(&paths, pid, uid.parse().context("uid")?)? {
+        ["trust", "mount", rest @ ..] if matches!(rest.len(), 2 | 3) => {
+            let (pid, uid, start) = parse_trust_target(rest)?;
+            match trust::mount_in(&paths, pid, uid, start)? {
                 trust::Mounting::Mounted => Ok(()),
                 trust::Mounting::Had => std::process::exit(trust::EXIT_HAD),
-                // Gone before it could be looked at: no failure.
                 trust::Mounting::Gone => std::process::exit(trust::EXIT_GONE),
             }
         }
         // As above: before any thread is started.
-        ["trust", "unmount", pid, uid] => {
-            let pid: i32 = pid.parse().context("pid")?;
-            match trust::unmount_from(&paths, pid, uid.parse().context("uid")?)? {
+        ["trust", "unmount", rest @ ..] if matches!(rest.len(), 2 | 3) => {
+            let (pid, uid, start) = parse_trust_target(rest)?;
+            match trust::unmount_from(&paths, pid, uid, start)? {
                 trust::Unmounted::Absent => Ok(()),
                 trust::Unmounted::Gone => std::process::exit(trust::EXIT_GONE),
                 trust::Unmounted::StillMounted => {
@@ -143,15 +154,25 @@ fn main() -> Result<()> {
             lifecycle::reload(&paths);
             Ok(())
         }
-        _ => cli::run(&paths, &args),
-    };
-    if let Err(e) = &done
-        && let Some(malformed) = e.downcast_ref::<Malformed>()
-    {
-        eprintln!("abd: {malformed}\n\n{}", cli::USAGE);
-        std::process::exit(2);
+        _ => cli::run(&paths, args),
     }
-    done
+}
+
+fn parse_trust_target(args: &[&str]) -> Result<(i32, u32, Option<u64>)> {
+    let pid: i32 = args[0]
+        .parse()
+        .map_err(|_| Malformed(format!("invalid pid: {}", args[0])))?;
+    let uid: u32 = args[1]
+        .parse()
+        .map_err(|_| Malformed(format!("invalid uid: {}", args[1])))?;
+    let start = args
+        .get(2)
+        .map(|s| {
+            s.parse()
+                .map_err(|_| Malformed(format!("invalid start_ticks: {s}")))
+        })
+        .transpose()?;
+    Ok((pid, uid, start))
 }
 
 fn module_stop(paths: &Paths) -> Result<()> {

@@ -12,817 +12,759 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-//! Sees to it that the processes of a filtered app trust the authority
-//! before any of them is shown a certificate of ours.
+//! Coordinates per-app certificate store mounts in root mode.
 //!
-//! The stores are mounted in a process when the first connection of its
-//! app arrives, whatever becomes of that connection, and before anything
-//! is sent on it in either direction. Not when a connection is first to be
-//! decrypted: an app reads the roots it trusts once, at the first
-//! certificate it is shown, and that may be the certificate of a server
-//! whose connection was handed on. An app whose processes cannot be given
-//! the mounts is not decrypted.
+//! All mount discovery, start hints, connection verifications, revocations,
+//! and trust-store broadcasts flow through a single per-UID state machine so
+//! connection cancellation never aborts a mount and early/late ordering is
+//! judged by actual connection observation vs mount commit.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::os::unix::fs::MetadataExt as _;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
+mod broadcast;
+mod coord;
+mod runner;
+mod scheduler;
+mod state;
+#[cfg(test)]
+mod tests;
 
-use tokio::sync::{Mutex, OwnedMutexGuard, Semaphore};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
-use crate::trust::{EXIT_GONE, EXIT_HAD};
 use abd_engine::mitm::Trusting;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
-/// A process, by its number and by when it was started: the number alone
-/// is given to another process once this one has ended.
-type Process = (i32, i64, i64);
+use self::broadcast::run_broadcaster;
+use self::coord::{Coord, CoordState};
+use self::runner::{MOUNT_TIME, MountOps, SystemOps};
+use self::scheduler::run_scheduler;
+use self::state::{ENSURE_WAIT, SHUTDOWN_TIMEOUT, UidState, Work};
+use crate::processes::cgroup::default_roots;
 
-/// Where the system keeps a directory for every process of an app, below
-/// one for the app's UID: the control groups it puts them in.
-pub const GROUPS: [&str; 3] = ["/sys/fs/cgroup", "/sys/fs/cgroup/apps", "/acct"];
-
-/// How long the mounting in one process may take.
-const MOUNT_TIME: Duration = Duration::from_secs(5);
-/// How long a connection or a start waits for its app's turn before
-/// going on without it: as long as one mounting may take.
-const TURN_TIME: Duration = MOUNT_TIME;
-const SCAN_TIME: Duration = Duration::from_secs(1);
-const MAX_CACHED_UIDS: usize = 1024;
-
-#[derive(Default)]
-struct Groups {
-    generation: u64,
-    members: HashMap<u32, (String, Arc<[String]>)>,
-}
-
-struct Mounted {
-    inspected_at: Instant,
-    processes: HashSet<Process>,
+struct Workers {
+    scheduler: JoinHandle<()>,
+    broadcaster: JoinHandle<()>,
 }
 
 pub struct Mounts {
-    /// This program, run again to do the mounting (`abd trust mount`).
-    program: PathBuf,
-    /// The processes that have the mounts, by UID: an entry for each app
-    /// that was ever decrypted for, of which there are as many as the
-    /// user chose. Changed only by the holder of the app's turn.
-    done: std::sync::Mutex<HashMap<u32, Mounted>>,
-    /// A turn for each app given the mounts, held while they are given to
-    /// more of its processes or taken away, so that two connections of an
-    /// app do not both set about it. One app never waits for another's.
-    turns: std::sync::Mutex<HashMap<u32, Arc<Mutex<()>>>>,
-    /// What was found for each UID when its processes were last gone
-    /// through, and what its directory was like then. The directory
-    /// changes when a process of the app starts or ends: until it does,
-    /// one look at it answers for a connection, without going through the
-    /// processes again.
-    seen: std::sync::Mutex<HashMap<u32, (State, bool)>>,
-    directories: std::sync::Mutex<HashMap<u32, Arc<Path>>>,
-    groups: std::sync::Mutex<Groups>,
-    /// Until when each app is given time to take its new roots in, and
-    /// when a process of it was last given the mounts.
-    settling: std::sync::Mutex<HashMap<u32, Instant>>,
-    mounted: std::sync::Mutex<HashMap<u32, Instant>>,
-    /// The filtered apps, as the package each UID belongs to.
-    apps: std::sync::RwLock<Arc<BTreeMap<u32, String>>>,
-    /// Told the app, by the name it is filtered under, when a process of it
-    /// has been given the mounts as it started ([`Mounts::started`]), before
-    /// it read its roots. Not when a process is given them late, at a
-    /// connection: it may hold the roots it read before.
-    trusting: Box<dyn Fn(&str) + Send + Sync>,
+    coord: Arc<Coord>,
+    workers: Mutex<Option<Workers>>,
 }
 
-/// How long an app is not decrypted after a process of it was given the
-/// mounts late: when a connection of it was already there. It may have
-/// read its roots before; it is told that they changed, and reads them
-/// again, and a certificate of ours that reached it first would be
-/// refused. A process given the mounts as it started has read nothing
-/// yet, and is not kept waiting.
-const SETTLE_TIME: Duration = Duration::from_secs(1);
-
-/// How long after a process was given the mounts its app is not held to
-/// what it refuses: see [`Trusting::Newly`].
-const NEW_TIME: Duration = Duration::from_secs(10);
-
-/// How often, and how far apart, a starting process is looked at again
-/// until it is the app's: the system starts it as root and makes it the
-/// app's a moment later, and only then is it in a namespace of its own.
-const START_TRIES: u32 = 40;
-const START_WAIT: Duration = Duration::from_millis(25);
-
-/// What an app is told when the roots it trusts have changed
-/// (`KeyChain.ACTION_TRUST_STORE_CHANGED`).
-const TRUST_STORE_CHANGED: &str = "android.security.action.TRUST_STORE_CHANGED";
-
-/// A directory as it was: when it last changed.
-type State = (u64, i64, i64);
-
-/// The directory of the processes of `uid`, if the device keeps one.
-fn directory(uid: u32) -> Option<(Arc<Path>, State)> {
-    GROUPS
-        .iter()
-        .map(|root| Path::new(root).join(format!("uid_{uid}")))
-        .find_map(|dir| state(&dir).map(|stamp| (Arc::from(dir), stamp)))
-}
-
-fn state(dir: &Path) -> Option<State> {
-    let meta = std::fs::metadata(dir).ok()?;
-    meta.is_dir()
-        .then_some((meta.ino(), meta.mtime(), meta.mtime_nsec()))
-}
-
-/// The processes with a directory in `dir`, which is the directory of
-/// their app's UID.
-fn processes_in(dir: &Path) -> Option<Vec<Process>> {
-    let entries = std::fs::read_dir(dir).ok()?;
-    Some(
-        entries
-            .flatten()
-            .filter_map(|entry| {
-                let name = entry.file_name();
-                let pid = name.to_str()?.strip_prefix("pid_")?.parse().ok()?;
-                // Made when the process was: another with the same number
-                // has another directory.
-                let meta = entry.metadata().ok()?;
-                Some((pid, meta.ctime(), meta.ctime_nsec()))
-            })
-            .collect(),
-    )
-}
-
-/// The processes of `uid`, from the list of all there are. For devices
-/// that keep no directory per app.
-fn processes_by_owner(uid: u32) -> Vec<Process> {
-    std::fs::read_dir("/proc")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let pid = entry.file_name().to_str()?.parse().ok()?;
-            let meta = entry.metadata().ok()?;
-            (meta.uid() == uid).then(|| (pid, meta.ctime(), meta.ctime_nsec()))
-        })
-        .collect()
-}
-
-fn processes(uid: u32) -> Vec<Process> {
-    GROUPS
-        .iter()
-        .find_map(|root| processes_in(&Path::new(root).join(format!("uid_{uid}"))))
-        .unwrap_or_else(|| processes_by_owner(uid))
-}
-
-async fn scan<T: Send + 'static>(read: impl FnOnce() -> T + Send + 'static) -> Option<T> {
-    static SCANNERS: Semaphore = Semaphore::const_new(2);
-    tokio::time::timeout(SCAN_TIME, async {
-        let slot = SCANNERS.acquire().await.ok()?;
-        tokio::task::spawn_blocking(move || {
-            let _slot = slot;
-            read()
-        })
-        .await
-        .ok()
-    })
-    .await
-    .ok()?
+struct EnsureRequest {
+    generation: u64,
+    ensure_seq: u64,
+    observed_at_req: u64,
+    rx: watch::Receiver<u64>,
 }
 
 impl Mounts {
     pub fn new() -> std::io::Result<Self> {
-        Ok(Self {
-            program: std::env::current_exe()?,
-            done: std::sync::Mutex::default(),
-            turns: std::sync::Mutex::default(),
-            seen: std::sync::Mutex::default(),
-            directories: std::sync::Mutex::default(),
-            groups: std::sync::Mutex::default(),
-            settling: std::sync::Mutex::default(),
-            mounted: std::sync::Mutex::default(),
-            apps: std::sync::RwLock::default(),
-            trusting: Box::new(|_| {}),
-        })
+        let program = std::env::current_exe()?;
+        let ops = Arc::new(SystemOps::new(
+            program,
+            default_roots(),
+            PathBuf::from("/proc"),
+        ));
+        Ok(Self::with_ops(ops, Arc::new(|_| {})))
     }
 
-    /// Has `trusting` told of each process given the mounts as it started.
+    /// Has `trusting` told of each process given the mounts early as it started,
+    /// before its app's connections are decrypted.
     #[must_use]
-    pub fn telling(mut self, trusting: impl Fn(&str) + Send + Sync + 'static) -> Self {
-        self.trusting = Box::new(trusting);
+    pub fn telling(self, trusting: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        *self.coord.trusting.lock().unwrap() = Arc::new(trusting);
         self
     }
 
-    async fn directory(&self, uid: u32) -> Option<Option<(Arc<Path>, State)>> {
-        let cached = self.directories.lock().unwrap().get(&uid).cloned();
-        let resolved = scan(move || {
-            if let Some(dir) = cached
-                && let Some(stamp) = state(&dir)
-            {
-                return (Some((dir, stamp)), true);
-            }
-            (directory(uid), false)
-        })
-        .await?;
-        let (resolved, cached) = resolved;
-        if cached {
-            return Some(resolved);
-        }
-        let mut cache = self.directories.lock().unwrap();
-        cache.remove(&uid);
-        if let Some((dir, _)) = &resolved
-            && cache.len() < MAX_CACHED_UIDS
-        {
-            cache.insert(uid, dir.clone());
-        }
-        Some(resolved)
-    }
-
-    /// Whether every process of `uid` has the stores mounted, having
-    /// mounted them where they were not.
-    pub async fn ensure(&self, uid: u32) -> Trusting {
-        if !self.is_given(uid)
-            || !self.all_mounted(uid).await
-            || !self.is_given(uid)
-            || self.is_settling(uid)
-        {
-            return Trusting::No;
-        }
-        let newly = self
-            .mounted
-            .lock()
-            .unwrap()
-            .get(&uid)
-            .is_some_and(|at| at.elapsed() < NEW_TIME);
-        if newly {
-            Trusting::Newly
-        } else {
-            Trusting::Yes
+    pub(crate) fn with_ops(
+        ops: Arc<dyn MountOps>,
+        trusting: Arc<dyn Fn(&str) + Send + Sync>,
+    ) -> Self {
+        let (wanted_tx, _) = watch::channel(Arc::new(BTreeSet::new()));
+        let (shutdown_tx, _) = watch::channel(false);
+        let coord = Arc::new(Coord {
+            ops,
+            trusting: Mutex::new(trusting),
+            inner: Mutex::new(CoordState::new()),
+            wake: tokio::sync::Notify::new(),
+            broadcast_wake: tokio::sync::Notify::new(),
+            shutdown_tx,
+            wanted_tx,
+        });
+        // Workers are started lazily on first operational call so builder
+        // chaining (`Mounts::new()?.telling(...)`) never leaks background tasks.
+        Self {
+            coord,
+            workers: Mutex::new(None),
         }
     }
 
-    async fn all_mounted(&self, uid: u32) -> bool {
-        // Read before the processes are gone through: one that starts
-        // meanwhile changes the directory, and is found by the next look.
-        let Some(directory) = self.directory(uid).await else {
-            return false;
-        };
-        let before = directory.as_ref().map(|(_, state)| *state);
-        if let (Some(now), Some((then, trusted))) =
-            (before, self.seen.lock().unwrap().get(&uid).copied())
-            && now == then
-        {
-            return trusted;
-        }
-        let generation = self.groups.lock().unwrap().generation;
-        let Some((trusted, mounted)) = self.go_through(uid, directory.map(|(dir, _)| dir)).await
-        else {
-            return false;
-        };
-        if mounted {
-            // Late: a connection of the app is here already.
-            self.settling
-                .lock()
-                .unwrap()
-                .insert(uid, Instant::now() + SETTLE_TIME);
-            self.tell(uid).await;
-        }
-        let groups = self.groups.lock().unwrap();
-        if groups.generation != generation {
-            return false;
-        }
-        let mut seen = self.seen.lock().unwrap();
-        match before {
-            Some(state) => {
-                seen.insert(uid, (state, trusted));
-            }
-            // No directory to look at: gone through every time.
-            None => {
-                seen.remove(&uid);
-            }
-        }
-        trusted
+    /// Subscribes to the authorized personal-app UID set for the start watcher.
+    pub fn subscribe_wanted(&self) -> watch::Receiver<Arc<BTreeSet<u32>>> {
+        self.coord.wanted_tx.subscribe()
     }
 
-    /// A process of `uid` has just started: gives it the mounts as soon as
-    /// it is the app's, before it has shown itself on the network.
-    pub async fn started(&self, uid: u32) {
-        for _ in 0..START_TRIES {
-            if !self.is_given(uid) {
-                return;
-            }
-            if let Some(directory) = self.directory(uid).await
-                && let Some((trusted, mounted)) =
-                    self.go_through(uid, directory.map(|(dir, _)| dir)).await
-            {
-                if mounted {
-                    // Before the app is told, which takes a while, so that its
-                    // first connection finds what is given to a new process.
-                    if let Some(name) = self.apps.read().unwrap().get(&uid).cloned() {
-                        (self.trusting)(&name);
+    pub fn set_watcher_healthy(&self, healthy: bool) {
+        let mut inner = self.coord.inner.lock().unwrap();
+        if inner.watcher_healthy != healthy {
+            inner.watcher_healthy = healthy;
+            inner.watcher_epoch = inner.watcher_epoch.wrapping_add(1);
+            if !healthy {
+                for state in inner.uids.values_mut() {
+                    if let Some(verified) = &mut state.verified {
+                        verified.anchor = None;
                     }
-                    self.tell(uid).await;
-                }
-                if trusted {
-                    // What a connection goes by is found out again, by it.
-                    self.seen.lock().unwrap().remove(&uid);
-                    return;
                 }
             }
-            tokio::time::sleep(START_WAIT).await;
         }
     }
 
-    /// Has the filtered apps be these: those to be decrypted, and no
-    /// others. An app whose hosts only are judged is never asked to trust
-    /// us.
+    /// Records that a verified captured connection arrived for personal app `uid`.
+    pub fn observe_connection(&self, uid: u32) {
+        let tick = self.coord.ops.clock_ticks();
+        let mut inner = self.coord.inner.lock().unwrap();
+        if let Some(state) = inner.uids.get_mut(&uid) {
+            state.observe_connection(tick);
+        }
+    }
+
+    /// Delivers a kernel process-start hint for `uid` (and optional `pid`).
+    pub fn notify_started(&self, uid: u32, pid: Option<i32>) {
+        self.ensure_workers();
+        let should_wake = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            let now = Instant::now();
+            let accepted = inner
+                .uids
+                .get_mut(&uid)
+                .is_some_and(|state| state.on_start_event(pid, now));
+            accepted && inner.enqueue_uid(uid)
+        };
+        if should_wake {
+            self.coord.wake.notify_one();
+        }
+    }
+
+    /// Schedules a conservative (late-eligible only) discovery pass when a
+    /// newly-watched UID already has a cgroup directory on disk.
+    pub fn notify_existing(&self, uid: u32) {
+        self.ensure_workers();
+        let should_wake = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            let now = Instant::now();
+            let accepted = inner
+                .uids
+                .get_mut(&uid)
+                .is_some_and(|state| state.on_existing(now));
+            accepted && inner.enqueue_uid(uid)
+        };
+        if should_wake {
+            self.coord.wake.notify_one();
+        }
+    }
+
+    /// Records the end of a process session when a watched `uid_<uid>`
+    /// directory disappears so prior-session traffic does not stain the next cold start.
+    pub fn on_uid_gone(&self, uid: u32) {
+        self.ensure_workers();
+        let should_wake = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            let accepted = inner.uids.get_mut(&uid).is_some_and(UidState::on_uid_gone);
+            accepted && inner.enqueue_uid(uid)
+        };
+        if should_wake {
+            self.coord.wake.notify_one();
+        }
+    }
+
+    /// Invalidates cached trust anchors after an inotify overflow or root change
+    /// and schedules bounded verification for active UIDs currently on disk.
+    pub async fn on_watcher_overflow(&self) {
+        self.ensure_workers();
+        let wanted = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            inner.watcher_epoch = inner.watcher_epoch.wrapping_add(1);
+            for state in inner.uids.values_mut() {
+                state.on_watcher_overflow();
+            }
+            (*inner.wanted_uids()).clone()
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        let Some(present) = self.coord.ops.existing_wanted(wanted).await else {
+            return;
+        };
+        let mut should_wake = false;
+        {
+            let now = Instant::now();
+            let mut inner = self.coord.inner.lock().unwrap();
+            for uid in present {
+                if let Some(state) = inner.uids.get_mut(&uid)
+                    && state.grant.is_some()
+                {
+                    state.bump_liveness();
+                    state.arm_conservative_probe(now);
+                    should_wake |= inner.enqueue_uid(uid);
+                }
+            }
+        }
+        if should_wake {
+            self.coord.wake.notify_one();
+        }
+    }
+
+    /// Whether every process of `uid` has the stores mounted, coordinating
+    /// with the background executor under a single unified deadline.
+    pub async fn ensure(&self, uid: u32) -> Trusting {
+        self.ensure_workers();
+        let deadline = Instant::now() + ENSURE_WAIT;
+
+        if let Some(fast) = self.try_fast_path(uid, deadline).await {
+            return fast;
+        }
+
+        let Some(mut req) = self.request_ensure(uid) else {
+            return Trusting::No;
+        };
+        loop {
+            match self.check_ensure_progress(uid, &req, deadline) {
+                EnsureProgress::Done(trusting) => return trusting,
+                EnsureProgress::Wait => {}
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Trusting::No;
+            }
+            match tokio::time::timeout(remaining, req.rx.changed()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) | Err(_) => return Trusting::No,
+            }
+        }
+    }
+
+    fn inspect_fast_path(&self, uid: u32) -> FastPath {
+        let mut wake_cleanup = false;
+        let outcome = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            if inner.shutting_down {
+                return FastPath::Blocked;
+            }
+            let now = Instant::now();
+            let Some(state) = inner.uids.get(&uid) else {
+                return FastPath::Blocked;
+            };
+            let Some(grant) = state.grant.as_ref() else {
+                return FastPath::Blocked;
+            };
+            if !state.unmount_pending.is_empty() {
+                if inner
+                    .uids
+                    .get_mut(&uid)
+                    .is_some_and(|s| s.maybe_rearm_exhausted_on_traffic(now))
+                {
+                    wake_cleanup = inner.enqueue_uid(uid);
+                }
+                FastPath::Blocked
+            } else {
+                let Some(verified) = state.verified.as_ref() else {
+                    return FastPath::SlowPath;
+                };
+                if verified.generation != grant.generation
+                    || verified.revision != state.revision
+                    || verified.group_generation != inner.group_generation
+                    || verified.watcher_epoch != inner.watcher_epoch
+                {
+                    return FastPath::SlowPath;
+                }
+                let Some(anchor) = verified.anchor.clone() else {
+                    return FastPath::SlowPath;
+                };
+                FastPath::Check(FastProof {
+                    proof_id: verified.proof_id,
+                    generation: grant.generation,
+                    revision: state.revision,
+                    group_gen: inner.group_generation,
+                    watcher_epoch: inner.watcher_epoch,
+                    anchor,
+                    observed: state.traffic.observed,
+                })
+            }
+        };
+        if wake_cleanup {
+            self.coord.wake.notify_one();
+        }
+        outcome
+    }
+
+    async fn try_fast_path(&self, uid: u32, deadline: Instant) -> Option<Trusting> {
+        let proof = match self.inspect_fast_path(uid) {
+            FastPath::Blocked => return Some(Trusting::No),
+            FastPath::SlowPath => return None,
+            FastPath::Check(proof) => proof,
+        };
+
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Some(Trusting::No);
+        }
+        let valid = tokio::time::timeout(remaining, self.coord.ops.check_anchor(proof.anchor))
+            .await
+            .ok()
+            .flatten();
+
+        let mut inner = self.coord.inner.lock().unwrap();
+        if inner.shutting_down {
+            return Some(Trusting::No);
+        }
+        let group_now = inner.group_generation;
+        let epoch_now = inner.watcher_epoch;
+        let state = inner.uids.get_mut(&uid)?;
+        let now = Instant::now();
+        if state.grant.as_ref().map(|g| g.generation) != Some(proof.generation) {
+            return Some(Trusting::No);
+        }
+        let same_proof = state.verified.as_ref().is_some_and(|v| {
+            v.proof_id == proof.proof_id
+                && v.generation == proof.generation
+                && v.revision == proof.revision
+                && v.group_generation == group_now
+                && v.watcher_epoch == epoch_now
+        });
+        if valid == Some(true)
+            && same_proof
+            && group_now == proof.group_gen
+            && epoch_now == proof.watcher_epoch
+        {
+            if !state.unmount_pending.is_empty() {
+                return Some(Trusting::No);
+            }
+            state.traffic.verified = state.traffic.verified.max(proof.observed);
+            return Some(state.trusting_now(now));
+        }
+        // Only clear the exact proof we checked so a newer concurrent proof survives.
+        if state
+            .verified
+            .as_ref()
+            .is_some_and(|v| v.proof_id == proof.proof_id)
+        {
+            state.verified = None;
+        }
+        None
+    }
+
+    fn request_ensure(&self, uid: u32) -> Option<EnsureRequest> {
+        let (req, should_wake) = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            if inner.shutting_down {
+                return None;
+            }
+            let state = inner.uids.get_mut(&uid)?;
+            let generation = state.grant.as_ref()?.generation;
+            let rx = state.subscribe();
+            state.ensure_seq = state.ensure_seq.wrapping_add(1).max(1);
+            let ensure_seq = state.ensure_seq;
+            let observed_at_req = state.traffic.observed;
+
+            // Only share an in-flight full scan that has NOT already taken its
+            // discovery snapshot; otherwise request a follow-up scan so a
+            // newly-started process behind this connection cannot be skipped.
+            let covered_by_pending_scan = (state.work == Work::Queued && state.full_scan)
+                || (state.work == Work::Running
+                    && state.running_full_scan
+                    && !state.discover_in_progress);
+            let wake = if covered_by_pending_scan {
+                false
+            } else {
+                state.full_scan = true;
+                state.pid_hints.clear();
+                inner.enqueue_uid(uid)
+            };
+            (
+                EnsureRequest {
+                    generation,
+                    ensure_seq,
+                    observed_at_req,
+                    rx,
+                },
+                wake,
+            )
+        };
+        if should_wake {
+            self.coord.wake.notify_one();
+        }
+        Some(req)
+    }
+
+    fn check_ensure_progress(
+        &self,
+        uid: u32,
+        req: &EnsureRequest,
+        deadline: Instant,
+    ) -> EnsureProgress {
+        let mut inner = self.coord.inner.lock().unwrap();
+        if inner.shutting_down {
+            return EnsureProgress::Done(Trusting::No);
+        }
+        let group_gen = inner.group_generation;
+        let Some(state) = inner.uids.get_mut(&uid) else {
+            return EnsureProgress::Done(Trusting::No);
+        };
+        // Reject immediately if authorization changed or was revoked while waiting.
+        let Some(grant) = state
+            .grant
+            .as_ref()
+            .filter(|g| g.generation == req.generation)
+        else {
+            return EnsureProgress::Done(Trusting::No);
+        };
+        let now = Instant::now();
+        if state.unmount_pending.is_empty()
+            && let Some(verified) = &state.verified
+            && verified.generation == grant.generation
+            && verified.revision == state.revision
+            && verified.group_generation == group_gen
+            && verified.covered_ensure_seq >= req.ensure_seq
+        {
+            state.traffic.verified = state
+                .traffic
+                .verified
+                .max(req.observed_at_req.min(verified.covered_observation));
+            return EnsureProgress::Done(state.trusting_now(now));
+        }
+        match state.work {
+            Work::Idle => EnsureProgress::Done(Trusting::No),
+            Work::Waiting { until } if until >= deadline => EnsureProgress::Done(Trusting::No),
+            Work::Queued | Work::Running | Work::Waiting { .. } => EnsureProgress::Wait,
+        }
+    }
+
+    /// Sets the personal apps authorized for HTTPS inspection mounts.
     pub fn set_apps(&self, apps: Arc<BTreeMap<u32, String>>) {
-        let mut current = self.apps.write().unwrap();
-        if *current != apps {
-            self.invalidate_groups();
-            *current = apps;
+        let mut should_wake = false;
+        let wanted = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            let mut changed = false;
+            let existing: Vec<u32> = inner.uids.keys().copied().collect();
+            for uid in existing {
+                let target = apps.get(&uid).map(|name| Arc::<str>::from(name.as_str()));
+                let mut next_gen = inner.next_generation;
+                let grant_change = inner
+                    .uids
+                    .get_mut(&uid)
+                    .map(|s| s.apply_grant(target, &mut next_gen));
+                inner.next_generation = next_gen;
+                if let Some(change) = grant_change {
+                    changed |= change.changed;
+                    if change.needs_cleanup {
+                        should_wake |= inner.enqueue_uid(uid);
+                    }
+                }
+            }
+            for (&uid, name) in apps.iter() {
+                if inner.uids.contains_key(&uid) {
+                    continue;
+                }
+                let mut next_gen = inner.next_generation;
+                let mut state = UidState::new();
+                let _ = state.apply_grant(Some(Arc::from(name.as_str())), &mut next_gen);
+                inner.next_generation = next_gen;
+                inner.uids.insert(uid, state);
+                changed = true;
+            }
+            if changed {
+                inner.group_generation = inner.group_generation.wrapping_add(1);
+                inner.group_members.clear();
+                let active_uids: Vec<u32> = inner
+                    .uids
+                    .iter()
+                    .filter_map(|(&uid, state)| {
+                        let reschedule = state.grant.is_some()
+                            && (state.work != Work::Idle
+                                || !state.early_pids.is_empty()
+                                || state.cold_start.is_some()
+                                || state.probe_deadline.is_some());
+                        reschedule.then_some(uid)
+                    })
+                    .collect();
+                for state in inner.uids.values_mut() {
+                    state.verified = None;
+                }
+                for uid in active_uids {
+                    if let Some(state) = inner.uids.get_mut(&uid) {
+                        state.full_scan = true;
+                    }
+                    should_wake |= inner.enqueue_uid(uid);
+                }
+                inner.prune_idle_uids();
+            }
+            inner.wanted_uids()
+        };
+        let _ = self.coord.wanted_tx.send(wanted);
+        if should_wake {
+            self.ensure_workers();
+            self.coord.wake.notify_one();
         }
     }
 
     pub fn invalidate_groups(&self) {
-        let mut groups = self.groups.lock().unwrap();
-        groups.generation = groups.generation.wrapping_add(1);
-        groups.members.clear();
-        self.seen.lock().unwrap().clear();
-    }
-
-    async fn group_members(&self, uid: u32, group: String) -> Option<(u64, Arc<[String]>)> {
-        let generation = {
-            let groups = self.groups.lock().unwrap();
-            if let Some((name, members)) = groups.members.get(&uid)
-                && name == &group
-            {
-                return Some((groups.generation, members.clone()));
+        let should_wake = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            inner.group_generation = inner.group_generation.wrapping_add(1);
+            inner.group_members.clear();
+            let active_uids: Vec<u32> = inner
+                .uids
+                .iter()
+                .filter_map(|(&uid, state)| {
+                    let reschedule = state.grant.is_some()
+                        && (state.work != Work::Idle
+                            || !state.early_pids.is_empty()
+                            || state.cold_start.is_some()
+                            || state.probe_deadline.is_some());
+                    reschedule.then_some(uid)
+                })
+                .collect();
+            for state in inner.uids.values_mut() {
+                state.on_group_invalidation();
             }
-            groups.generation
+            let mut wake = false;
+            for uid in active_uids {
+                if let Some(state) = inner.uids.get_mut(&uid) {
+                    state.full_scan = true;
+                }
+                wake |= inner.enqueue_uid(uid);
+            }
+            wake
         };
-        let (group, members) = scan(move || {
-            let members = crate::android::personal_group_members(uid, &group)?;
-            Some((group, members))
-        })
-        .await??;
-        let members: Arc<[String]> = Arc::from(members);
-        let mut groups = self.groups.lock().unwrap();
-        if groups.generation != generation {
-            return None;
+        if should_wake {
+            self.ensure_workers();
+            self.coord.wake.notify_one();
         }
-        if groups.members.len() < MAX_CACHED_UIDS {
-            groups.members.insert(uid, (group, members.clone()));
-        }
-        Some((generation, members))
     }
 
     pub fn has_groups(&self) -> bool {
-        self.apps
-            .read()
-            .unwrap()
-            .values()
-            .any(|name| name.starts_with('@'))
+        self.coord.inner.lock().unwrap().uids.values().any(|state| {
+            state
+                .grant
+                .as_ref()
+                .is_some_and(|g| g.identity.starts_with('@'))
+        })
     }
 
-    /// Revokes mounting when the UID no longer belongs to the chosen identity.
+    /// Immediately revokes mounting when a UID no longer belongs to its chosen identity.
     pub fn retain_apps(&self, mut keep: impl FnMut(u32, &str) -> bool) -> bool {
-        let mut apps = self.apps.write().unwrap();
-        let before = apps.len();
-        Arc::make_mut(&mut apps).retain(|&uid, package| keep(uid, package));
-        apps.len() != before
-    }
-
-    /// Takes the mounts away from the processes of the apps that are no
-    /// longer among those to be decrypted: one set to have its hosts
-    /// judged only, or no longer filtered, is to see nothing of the
-    /// module, and not only from its next start on.
-    ///
-    /// Called after `set_apps`. An app that is among them again by the
-    /// time this runs keeps what it has.
-    pub async fn release(&self) {
-        // Those being given the mounts now hold a turn, and may have no
-        // entry yet: they are waited for, then taken from.
-        let apps = self.apps.read().unwrap().clone();
-        let mut dropped: BTreeSet<u32> = self.done.lock().unwrap().keys().copied().collect();
-        dropped.extend(self.turns.lock().unwrap().keys());
-        dropped.retain(|uid| !apps.contains_key(uid));
-        for uid in dropped {
-            // Waited for without a bound of its own: whoever holds the
-            // turn is held to `MOUNT_TIME` for each process, and an app no
-            // longer given must not keep the mounts until another release.
-            let turn = self.turns.lock().unwrap().entry(uid).or_default().clone();
-            let _turn = turn.lock_owned().await;
-            if self.is_given(uid) {
-                continue;
+        let mut removed_any = false;
+        let mut should_wake = false;
+        let wanted = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            let uids: Vec<u32> = inner.uids.keys().copied().collect();
+            for uid in uids {
+                let revoke = inner
+                    .uids
+                    .get(&uid)
+                    .and_then(|s| s.grant.as_ref())
+                    .is_some_and(|g| !keep(uid, &g.identity));
+                if revoke {
+                    removed_any = true;
+                    let mut next_gen = inner.next_generation;
+                    let needs_cleanup = inner
+                        .uids
+                        .get_mut(&uid)
+                        .is_some_and(|s| s.apply_grant(None, &mut next_gen).needs_cleanup);
+                    inner.next_generation = next_gen;
+                    if needs_cleanup {
+                        should_wake |= inner.enqueue_uid(uid);
+                    }
+                }
             }
-            let Some(mounted) = self.done.lock().unwrap().remove(&uid) else {
-                continue;
-            };
-            self.seen.lock().unwrap().remove(&uid);
-            self.settling.lock().unwrap().remove(&uid);
-            self.mounted.lock().unwrap().remove(&uid);
-            for (pid, ..) in mounted.processes {
-                // One that could not be taken away stays until the
-                // process ends, as all of them did before.
-                self.run("unmount", pid, uid).await;
-            }
-        }
-        self.forget_turns();
-    }
-
-    /// Waits for the turn of `uid`, for at most [`TURN_TIME`].
-    async fn turn(&self, uid: u32) -> Option<OwnedMutexGuard<()>> {
-        let turn = self.turns.lock().unwrap().entry(uid).or_default().clone();
-        tokio::time::timeout(TURN_TIME, turn.lock_owned())
-            .await
-            .ok()
-    }
-
-    /// Keeps the turns of the apps given the mounts and of those somebody
-    /// holds or waits for: no more than there are apps and connections.
-    fn forget_turns(&self) {
-        let apps = self.apps.read().unwrap().clone();
-        self.turns
-            .lock()
-            .unwrap()
-            .retain(|uid, turn| apps.contains_key(uid) || Arc::strong_count(turn) > 1);
-    }
-
-    fn is_given(&self, uid: u32) -> bool {
-        self.apps.read().unwrap().contains_key(&uid)
-    }
-
-    fn is_settling(&self, uid: u32) -> bool {
-        let mut settling = self.settling.lock().unwrap();
-        match settling.get(&uid) {
-            Some(until) if Instant::now() < *until => true,
-            Some(_) => {
-                settling.remove(&uid);
-                false
-            }
-            None => false,
-        }
-    }
-
-    /// Tells the app of `uid` that its roots changed.
-    async fn tell(&self, uid: u32) {
-        self.mounted.lock().unwrap().insert(uid, Instant::now());
-        let package = self.apps.read().unwrap().get(&uid).cloned();
-        let Some(package) = package else { return };
-        let packages: Arc<[_]> = if package.starts_with('@') {
-            let Some((_, members)) = self.group_members(uid, package).await else {
-                return;
-            };
-            members
-        } else {
-            Arc::from([package])
+            inner.prune_idle_uids();
+            inner.wanted_uids()
         };
-        let _ = tokio::time::timeout(MOUNT_TIME, async {
-            for package in packages.iter() {
-                if !self.is_given(uid) {
+        if removed_any {
+            let _ = self.coord.wanted_tx.send(wanted);
+        }
+        if should_wake {
+            self.ensure_workers();
+            self.coord.wake.notify_one();
+        }
+        removed_any
+    }
+
+    /// Triggers and waits (bounded) for pending unmounts and stale in-flight
+    /// mounts to settle. Returns the number of processes not confirmed unmounted.
+    pub async fn release(&self) -> usize {
+        self.ensure_workers();
+        let waiters: Vec<(u32, watch::Receiver<u64>)> = {
+            let mut inner = self.coord.inner.lock().unwrap();
+            let mut should_wake = false;
+            let mut waiters = Vec::new();
+            let uids: Vec<u32> = inner.uids.keys().copied().collect();
+            for uid in uids {
+                let needs_release = inner.uids.get(&uid).is_some_and(|s| {
+                    !s.unmount_pending.is_empty()
+                        || s.has_stale_in_flight_mount()
+                        || (s.grant.is_none() && s.work != Work::Idle)
+                });
+                if needs_release {
+                    if let Some(state) = inner.uids.get_mut(&uid) {
+                        state.reset_unmount_retries();
+                        waiters.push((uid, state.subscribe()));
+                    }
+                    should_wake |= inner.enqueue_uid(uid);
+                }
+            }
+            if should_wake {
+                self.coord.wake.notify_one();
+            }
+            waiters
+        };
+
+        let deadline = Instant::now() + MOUNT_TIME;
+        for (uid, mut rx) in waiters {
+            loop {
+                let done = {
+                    let inner = self.coord.inner.lock().unwrap();
+                    inner.uids.get(&uid).is_none_or(|s| {
+                        !s.has_stale_in_flight_mount()
+                            && (s.unmount_pending.is_empty()
+                                || (!s.has_retryable_unmount() && s.work == Work::Idle))
+                            && (s.grant.is_some() || s.work == Work::Idle)
+                    })
+                };
+                if done {
                     break;
                 }
-                let mut command = tokio::process::Command::new("/system/bin/cmd");
-                command
-                    .args([
-                        "activity",
-                        "broadcast",
-                        "--user",
-                        "0",
-                        "-a",
-                        TRUST_STORE_CHANGED,
-                        "-p",
-                        package,
-                    ])
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .kill_on_drop(true);
-                // Apps that retain earlier roots will be found pinned if
-                // they refuse the new authority.
-                let _ = command.status().await;
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                if tokio::time::timeout(remaining, rx.changed()).await.is_err() {
+                    break;
+                }
             }
-        })
-        .await;
+        }
+        // Receivers are dropped above so `can_prune_entry` sees zero waiters.
+        let mut inner = self.coord.inner.lock().unwrap();
+        inner.prune_idle_uids();
+        inner
+            .uids
+            .values()
+            .map(UidState::remaining_revoked_mounts)
+            .sum()
     }
 
-    /// Goes through the processes of `uid`. Returns whether all have the
-    /// mounts, and whether any was given them just now.
-    async fn go_through(&self, uid: u32, directory: Option<Arc<Path>>) -> Option<(bool, bool)> {
-        let group = self
-            .apps
-            .read()
-            .unwrap()
-            .get(&uid)
-            .filter(|name| name.starts_with('@'))
-            .cloned();
-        let group_generation = if let Some(group) = group {
-            let (generation, _) = self.group_members(uid, group).await?;
-            Some(generation)
-        } else {
-            None
-        };
-        let (inspected_at, now) = scan(move || {
-            let inspected_at = Instant::now();
-            let processes = directory
-                .as_deref()
-                .and_then(processes_in)
-                .unwrap_or_else(|| processes(uid));
-            (inspected_at, processes)
-        })
-        .await?;
-        // Only the holder of the turn changes the app's entry in `done`.
-        let _turn = self.turn(uid).await?;
-        let newer = self
-            .done
-            .lock()
-            .unwrap()
-            .get(&uid)
-            .is_some_and(|last| last.inspected_at > inspected_at);
-        if !self.is_given(uid)
-            || group_generation
-                .is_some_and(|generation| generation != self.groups.lock().unwrap().generation)
-            || newer
+    /// Stops accepting new mount/broadcast work, drains pending and stale
+    /// unmount cleanup within [`SHUTDOWN_TIMEOUT`], and returns the number of
+    /// revoked mounts that remained uncleaned if the timeout expired.
+    pub async fn shutdown(&self) -> usize {
         {
-            return None;
-        }
-        let had = self
-            .done
-            .lock()
-            .unwrap()
-            .remove(&uid)
-            .map(|mounted| mounted.processes)
-            .unwrap_or_default();
-        let (have, all, mounted) = self.give(uid, now, &had).await;
-        // No process at all is no app to show a certificate to: one
-        // started outside the system's own way of starting apps, whose
-        // processes are not where they are looked for.
-        let trusted = all && !have.is_empty();
-        self.done.lock().unwrap().insert(
-            uid,
-            Mounted {
-                inspected_at,
-                processes: have,
-            },
-        );
-        Some((trusted, mounted))
-    }
-
-    /// Gives the mounts to each of the processes `now` of `uid` that `had`
-    /// not got them. Returns those that have them, whether all do, and
-    /// whether any was given them just now.
-    async fn give(
-        &self,
-        uid: u32,
-        now: Vec<Process>,
-        had: &HashSet<Process>,
-    ) -> (HashSet<Process>, bool, bool) {
-        let mut have = HashSet::new();
-        let (mut all, mut mounted) = (true, false);
-        for process in now {
-            if had.contains(&process) {
-                have.insert(process);
-                continue;
-            }
-            if !self.is_given(uid) {
-                all = false;
-                continue;
-            }
-            match self.mount(process.0, uid).await {
-                Some(0) => {
-                    have.insert(process);
-                    mounted = true;
+            let now = Instant::now();
+            let mut inner = self.coord.inner.lock().unwrap();
+            inner.shutting_down = true;
+            inner.ready_queue.clear();
+            inner.waiting_uids.clear();
+            inner.broadcast_queue.clear();
+            inner.broadcast_queued.clear();
+            let mut cleanup_ready = Vec::new();
+            let mut cleanup_waiting = Vec::new();
+            for (&uid, state) in &mut inner.uids {
+                state.verified = None;
+                state.early_pids.clear();
+                state.cold_start = None;
+                state.probe_deadline = None;
+                state.pid_hints.clear();
+                state.full_scan = false;
+                state.cancel_broadcast();
+                if state.work != Work::Running {
+                    if state.has_due_unmount(now) {
+                        state.work = Work::Queued;
+                        cleanup_ready.push(uid);
+                    } else if let Some(until) = state.earliest_unmount_retry() {
+                        state.work = Work::Waiting { until };
+                        cleanup_waiting.push(uid);
+                    } else {
+                        state.work = Work::Idle;
+                    }
                 }
-                // Given them by a daemon before this one.
-                Some(EXIT_HAD) => {
-                    have.insert(process);
-                }
-                // Ended meanwhile: nobody left to trust anything.
-                Some(EXIT_GONE) => {}
-                _ => all = false,
+                state.notify_waiters();
+            }
+            for uid in cleanup_ready {
+                inner.ready_queue.push_back(uid);
+            }
+            for uid in cleanup_waiting {
+                inner.waiting_uids.insert(uid);
             }
         }
-        (have, all, mounted)
+        let _ = self.coord.shutdown_tx.send(true);
+        self.coord.wake.notify_waiters();
+        self.coord.broadcast_wake.notify_waiters();
+
+        let workers = self.workers.lock().unwrap().take();
+        if let Some(workers) = workers {
+            let sched_abort = workers.scheduler.abort_handle();
+            let bcast_abort = workers.broadcaster.abort_handle();
+            let join_both = async {
+                let _ = tokio::join!(workers.scheduler, workers.broadcaster);
+            };
+            tokio::pin!(join_both);
+            if tokio::time::timeout(SHUTDOWN_TIMEOUT, &mut join_both)
+                .await
+                .is_err()
+            {
+                sched_abort.abort();
+                bcast_abort.abort();
+                join_both.await;
+            }
+        }
+        let mut inner = self.coord.inner.lock().unwrap();
+        inner.prune_idle_uids();
+        inner
+            .uids
+            .values()
+            .map(UidState::remaining_revoked_mounts)
+            .sum()
     }
 
-    /// What `abd trust mount` exited with for process `pid` of `uid`.
-    async fn mount(&self, pid: i32, uid: u32) -> Option<i32> {
-        self.run("mount", pid, uid).await
-    }
-
-    /// What `abd trust <what>` exited with for process `pid` of `uid`:
-    /// run as a process of its own, since only one with a single thread
-    /// can enter another's mount namespace.
-    async fn run(&self, what: &str, pid: i32, uid: u32) -> Option<i32> {
-        let mut command = tokio::process::Command::new(&self.program);
-        command
-            .args(["trust", what, &pid.to_string(), &uid.to_string()])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .kill_on_drop(true);
-        let status = tokio::time::timeout(MOUNT_TIME, command.status()).await;
-        status.ok()?.ok()?.code()
+    fn ensure_workers(&self) {
+        if self.coord.inner.lock().unwrap().shutting_down {
+            return;
+        }
+        let mut guard = self.workers.lock().unwrap();
+        if guard.is_some() || self.coord.inner.lock().unwrap().shutting_down {
+            return;
+        }
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let scheduler = handle.spawn(run_scheduler(self.coord.clone()));
+        let broadcaster = handle.spawn(run_broadcaster(self.coord.clone()));
+        *guard = Some(Workers {
+            scheduler,
+            broadcaster,
+        });
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+enum FastPath {
+    Blocked,
+    SlowPath,
+    Check(FastProof),
+}
 
-    #[test]
-    fn a_replaced_uid_directory_does_not_inherit_cached_mount_state() {
-        let root = tempfile::tempdir().unwrap();
-        let directory = root.path().join("uid_10000");
-        std::fs::create_dir(&directory).unwrap();
-        let before = state(&directory).unwrap();
-        std::fs::rename(&directory, root.path().join("previous")).unwrap();
-        std::fs::create_dir(&directory).unwrap();
-        assert_ne!(state(&directory).unwrap().0, before.0);
-    }
+struct FastProof {
+    proof_id: u64,
+    generation: u64,
+    revision: u64,
+    group_gen: u64,
+    watcher_epoch: u64,
+    anchor: crate::processes::cgroup::CacheAnchor,
+    observed: u64,
+}
 
-    #[test]
-    fn invalidating_group_members_also_invalidates_mount_validation() {
-        let mounts = Mounts::new().unwrap();
-        let uid = 10_000;
-        mounts.groups.lock().unwrap().members.insert(
-            uid,
-            (
-                "@example".to_owned(),
-                Arc::from(["com.example.app".to_owned()]),
-            ),
-        );
-        mounts.seen.lock().unwrap().insert(uid, ((1, 1, 1), true));
-        mounts.invalidate_groups();
-        let groups = mounts.groups.lock().unwrap();
-        assert!(groups.members.is_empty());
-        assert_eq!(groups.generation, 1);
-        assert!(mounts.seen.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn the_processes_of_an_app_are_those_with_a_directory_in_its_own() {
-        let dir = tempfile::tempdir().unwrap();
-        for name in [
-            "pid_100",
-            "pid_2345",
-            "cgroup.procs",
-            "pid_",
-            "pid_x",
-            "other_7",
-        ] {
-            std::fs::create_dir(dir.path().join(name)).unwrap();
-        }
-        let mut pids: Vec<i32> = processes_in(dir.path())
-            .unwrap()
-            .into_iter()
-            .map(|p| p.0)
-            .collect();
-        pids.sort_unstable();
-        assert_eq!(pids, [100, 2345]);
-        assert!(processes_in(&dir.path().join("missing")).is_none());
-    }
-
-    #[test]
-    fn a_process_started_again_under_the_same_number_is_another() {
-        let dir = tempfile::tempdir().unwrap();
-        let pid = dir.path().join("pid_100");
-        std::fs::create_dir(&pid).unwrap();
-        let first = processes_in(dir.path()).unwrap();
-        std::fs::remove_dir(&pid).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
-        std::fs::create_dir(&pid).unwrap();
-        assert_ne!(first, processes_in(dir.path()).unwrap());
-    }
-
-    #[test]
-    fn a_directory_is_seen_to_change_when_a_process_starts_or_ends() {
-        let dir = tempfile::tempdir().unwrap();
-        let before = state(dir.path()).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
-        std::fs::create_dir(dir.path().join("pid_7")).unwrap();
-        let with = state(dir.path()).unwrap();
-        assert_ne!(before, with);
-        std::thread::sleep(Duration::from_millis(20));
-        std::fs::remove_dir(dir.path().join("pid_7")).unwrap();
-        assert_ne!(with, state(dir.path()).unwrap());
-    }
-
-    #[test]
-    fn this_process_is_among_those_of_its_owner() {
-        // SAFETY: cannot fail and touches no memory.
-        #[allow(unsafe_code)]
-        let me = unsafe { libc::getuid() };
-        let mine = processes_by_owner(me);
-        assert!(mine.iter().any(|p| p.0 == std::process::id() as i32));
-    }
-
-    #[tokio::test]
-    async fn an_app_not_given_is_never_mounted_in() {
-        let mounts = Mounts::new().unwrap();
-        // This test's own processes: there to be gone through, were it given.
-        // SAFETY: cannot fail and touches no memory.
-        #[allow(unsafe_code)]
-        let me = unsafe { libc::getuid() };
-        mounts.set_apps(Arc::new(BTreeMap::from([(me + 1, "com.other".to_owned())])));
-        assert_eq!(mounts.ensure(me).await, Trusting::No);
-        mounts.started(me).await;
-        assert!(mounts.done.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_uid_that_loses_its_unique_owner_can_no_longer_receive_mounts() {
-        let mounts = Mounts::new().unwrap();
-        let uid = 10001;
-        mounts.set_apps(Arc::new(BTreeMap::from([(uid, "com.shared".to_owned())])));
-        assert!(mounts.retain_apps(|_, _| false));
-        assert!(!mounts.is_given(uid));
-        assert_eq!(mounts.ensure(uid).await, Trusting::No);
-        mounts.started(uid).await;
-        assert!(mounts.done.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn one_app_being_given_the_mounts_does_not_hold_up_another() {
-        let mounts = Mounts::new().unwrap();
-        let _first = mounts.turn(10001).await.unwrap();
-        let start = tokio::time::Instant::now();
-        assert!(mounts.turn(10002).await.is_some());
-        assert_eq!(start.elapsed(), Duration::ZERO);
-        // The same app's next waits for no longer than the turn time.
-        assert!(mounts.turn(10001).await.is_none());
-        assert_eq!(start.elapsed(), TURN_TIME);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_connection_waiting_for_its_apps_turn_too_long_is_not_decrypted() {
-        let mounts = Mounts::new().unwrap();
-        // This test's own processes: there to be gone through.
-        // SAFETY: cannot fail and touches no memory.
-        #[allow(unsafe_code)]
-        let me = unsafe { libc::getuid() };
-        mounts.set_apps(Arc::new(BTreeMap::from([(me, "com.example".to_owned())])));
-        let _held = mounts.turn(me).await.unwrap();
-        let start = tokio::time::Instant::now();
-        assert_eq!(mounts.ensure(me).await, Trusting::No);
-        assert!(start.elapsed() >= TURN_TIME);
-        assert!(mounts.done.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn a_release_takes_from_an_app_no_longer_given_while_another_holds_its_turn() {
-        let mounts = Mounts::new().unwrap();
-        mounts.set_apps(Arc::new(BTreeMap::from([(10002, "com.kept".to_owned())])));
-        mounts.done.lock().unwrap().insert(
-            10001,
-            Mounted {
-                inspected_at: Instant::now(),
-                processes: HashSet::new(),
-            },
-        );
-        let _held = mounts.turn(10002).await.unwrap();
-        tokio::time::timeout(Duration::from_secs(1), mounts.release())
-            .await
-            .unwrap();
-        assert!(mounts.done.lock().unwrap().is_empty());
-        // Only the turns of the apps still given are kept.
-        let turns: Vec<u32> = mounts.turns.lock().unwrap().keys().copied().collect();
-        assert_eq!(turns, [10002]);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_release_waits_out_whoever_holds_the_turn_of_an_app_no_longer_given() {
-        let mounts = Arc::new(Mounts::new().unwrap());
-        mounts.done.lock().unwrap().insert(
-            10001,
-            Mounted {
-                inspected_at: Instant::now(),
-                processes: HashSet::new(),
-            },
-        );
-        let held = mounts.turn(10001).await.unwrap();
-        let releasing = tokio::spawn({
-            let mounts = mounts.clone();
-            async move { mounts.release().await }
-        });
-        // Longer than a connection would wait: the app is not left with
-        // the mounts for a release that may never come.
-        tokio::time::sleep(TURN_TIME * 3).await;
-        assert!(!releasing.is_finished());
-        assert!(!mounts.done.lock().unwrap().is_empty());
-        drop(held);
-        releasing.await.unwrap();
-        assert!(mounts.done.lock().unwrap().is_empty());
-        assert!(mounts.turns.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn an_app_with_no_process_to_be_found_is_not_trusted_to_trust_us() {
-        let mounts = Mounts::new().unwrap();
-        mounts.set_apps(Arc::new(BTreeMap::from([(
-            4_000_000_000,
-            "com.none".to_owned(),
-        )])));
-        // No such UID has a process here.
-        assert_eq!(mounts.ensure(4_000_000_000).await, Trusting::No);
-    }
+enum EnsureProgress {
+    Done(Trusting),
+    Wait,
 }

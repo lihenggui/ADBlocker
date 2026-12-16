@@ -12,7 +12,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -21,11 +22,12 @@ use abd_engine::{ca, exclusions, filter, live, mitm, pins, relay, state, tls};
 use anyhow::{Context as _, Result};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Semaphore, mpsc, watch as tokio_watch};
 use tokio::task::JoinHandle;
 
 use super::capture_rules::CaptureRules;
 use crate::paths::Paths;
+use crate::processes::cgroup::default_roots;
 use crate::{capture, dns, mounts, rules, sockdiag, system_roots, trust, watch};
 
 pub(super) struct Signals {
@@ -39,6 +41,7 @@ pub(super) struct Setup {
     pub(super) mounts: Arc<mounts::Mounts>,
     pub(super) rules: CaptureRules,
     pub(super) accepting: JoinHandle<Result<()>>,
+    pub(super) starts_watcher: JoinHandle<()>,
     pub(super) event: mpsc::UnboundedReceiver<mitm::Event>,
     pub(super) signals: Signals,
 }
@@ -71,21 +74,31 @@ pub(super) fn open(paths: &Paths) -> Result<Setup> {
     // Packet filter tools can wait for xtables. Keep accepting captures
     // while the serialized configuration task waits for them.
     let connection_ctx = ctx.clone();
+    let connection_mounts = mounts.clone();
     let slots = Arc::new(Semaphore::new(ctx.services.limits.capacity()));
     let accepting = tokio::spawn(accept_connections(v4, v6, move |stream| {
         let ctx = connection_ctx.clone();
-        if !dispatch(&slots, stream, move |stream| handle_connection(ctx, stream)) {
+        let mounts = connection_mounts.clone();
+        if !dispatch(&slots, stream, move |stream| {
+            handle_connection(ctx, mounts, stream)
+        }) {
             connection_ctx
                 .services
                 .stats
                 .count(None, abd_engine::stats::Counter::Refused);
         }
     }));
+    let starts_watcher = tokio::spawn(run_starts_watcher(
+        default_roots(),
+        mounts.subscribe_wanted(),
+        mounts.clone(),
+    ));
     Ok(Setup {
         ctx,
         mounts,
         rules,
         accepting,
+        starts_watcher,
         event,
         signals: Signals { term, int, hup },
     })
@@ -112,8 +125,17 @@ where
     true
 }
 
-async fn handle_connection(ctx: Arc<mitm::Ctx>, stream: TcpStream) {
+async fn handle_connection(ctx: Arc<mitm::Ctx>, mounts: Arc<mounts::Mounts>, stream: TcpStream) {
     let origin = delivered(&stream);
+    if let Some(origin) = &origin
+        && origin.uid() < PER_USER_RANGE
+        && origin.dst().port() != 80
+    {
+        // Observe TLS-port connections before MITM so mount commits know
+        // whether a connection was already present. Plaintext port 80 does not
+        // call `Hooks::trusted`; port-80 TLS is observed inside `Hooks::trusted`.
+        mounts.observe_connection(origin.uid());
+    }
     let verbose = ctx.hooks.verbose;
     if let Err(error) = mitm::handle(ctx, stream, origin).await
         && verbose
@@ -162,6 +184,7 @@ fn context(
                     let mounts = mounts.clone();
                     Box::pin(async move {
                         if uid < PER_USER_RANGE {
+                            mounts.observe_connection(uid);
                             mounts.ensure(uid).await
                         } else {
                             // Managed apps are never mounted into. The engine
@@ -188,23 +211,105 @@ fn context(
     Ok((ctx, mounts))
 }
 
-pub(super) fn watch_starts() -> Option<watch::Starts> {
-    // Where the system keeps a directory for every process it starts.
-    // Of the places it may be, the one that has the apps' directories.
-    let groups = mounts::GROUPS.map(Path::new);
-    let holds_apps = |dir: &&&Path| {
-        std::fs::read_dir(dir).is_ok_and(|entries| {
-            entries
-                .flatten()
-                .any(|e| e.file_name().as_encoded_bytes().starts_with(b"uid_"))
-        })
-    };
-    let groups = groups.iter().find(holds_apps).unwrap_or(&groups[0]);
-    let starts = watch::Starts::watch(groups).ok();
-    if starts.is_none() {
-        eprintln!("processes: not watched; an app is made to trust us at its first connection");
+async fn run_starts_watcher(
+    roots: Vec<PathBuf>,
+    mut wanted_rx: tokio_watch::Receiver<Arc<BTreeSet<u32>>>,
+    mounts: Arc<mounts::Mounts>,
+) {
+    const RECOVERY_DELAYS: [Duration; 3] = [
+        Duration::from_millis(200),
+        Duration::from_secs(1),
+        Duration::from_secs(5),
+    ];
+    let mut logged_unavailable = false;
+    let mut recovery_step = 0usize;
+
+    loop {
+        match watch::Starts::watch(roots.clone()) {
+            Ok(mut starts) => {
+                logged_unavailable = false;
+                recovery_step = 0;
+                let wanted = wanted_rx.borrow_and_update().clone();
+                starts.set(&wanted);
+                mounts.set_watcher_healthy(starts.is_healthy());
+                if !drive_starts(&mut starts, &mut wanted_rx, &mounts).await {
+                    return;
+                }
+                mounts.set_watcher_healthy(false);
+            }
+            Err(_) => {
+                mounts.set_watcher_healthy(false);
+                if !logged_unavailable {
+                    eprintln!(
+                        "processes: not watched; an app is made to trust us at its first connection"
+                    );
+                    logged_unavailable = true;
+                }
+            }
+        }
+
+        if let Some(&delay) = RECOVERY_DELAYS.get(recovery_step) {
+            recovery_step += 1;
+            tokio::select! {
+                changed = wanted_rx.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                () = tokio::time::sleep(delay) => {}
+            }
+        } else if wanted_rx.changed().await.is_err() {
+            // No periodic timer while idle: retry only when selection changes.
+            return;
+        } else {
+            recovery_step = 0;
+        }
     }
-    starts
+}
+
+/// Returns `true` if the watcher should attempt recovery, `false` on shutdown.
+async fn drive_starts(
+    starts: &mut watch::Starts,
+    wanted_rx: &mut tokio_watch::Receiver<Arc<BTreeSet<u32>>>,
+    mounts: &Arc<mounts::Mounts>,
+) -> bool {
+    loop {
+        tokio::select! {
+            changed = wanted_rx.changed() => {
+                if changed.is_err() {
+                    return false;
+                }
+                let wanted = wanted_rx.borrow_and_update().clone();
+                starts.set(&wanted);
+                mounts.set_watcher_healthy(starts.is_healthy());
+            }
+            event = starts.next_event() => match event {
+                Ok(watch::WatchEvent::Started(start)) => {
+                    mounts.set_watcher_healthy(starts.is_healthy());
+                    mounts.notify_started(start.uid, start.pid);
+                }
+                Ok(watch::WatchEvent::Existing(uid)) => {
+                    mounts.set_watcher_healthy(starts.is_healthy());
+                    mounts.notify_existing(uid);
+                }
+                Ok(watch::WatchEvent::UidGone(uid)) => {
+                    mounts.set_watcher_healthy(starts.is_healthy());
+                    mounts.on_uid_gone(uid);
+                }
+                Ok(watch::WatchEvent::Overflow) => {
+                    mounts.set_watcher_healthy(starts.is_healthy());
+                    mounts.on_watcher_overflow().await;
+                }
+                Ok(watch::WatchEvent::HealthChanged(healthy)) => {
+                    mounts.set_watcher_healthy(healthy);
+                }
+                Err(error) => {
+                    eprintln!("processes: watch stopped: {error}");
+                    return true;
+                }
+            }
+        }
+    }
 }
 
 pub(super) fn load_filters(paths: &Paths, verbose: bool) -> Result<filter::Filters> {

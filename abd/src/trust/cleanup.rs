@@ -107,8 +107,13 @@ pub enum Unmounted {
 /// Takes the copies away from a process of the app's UID when the app is
 /// no longer to be decrypted. Hold its proc directory across the UID and
 /// namespace checks so a reused PID cannot redirect the cleanup.
-pub fn unmount_from(paths: &Paths, pid: i32, uid: u32) -> Result<Unmounted> {
-    let Some(Pinned { dir, ns }) = pin(pid, uid)? else {
+pub fn unmount_from(
+    paths: &Paths,
+    pid: i32,
+    uid: u32,
+    expected_start: Option<u64>,
+) -> Result<Unmounted> {
+    let Some(Pinned { dir, ns }) = pin(pid, uid, expected_start)? else {
         return Ok(Unmounted::Gone);
     };
     let targets = copy_targets(paths)?;
@@ -461,7 +466,7 @@ mod tests {
         std::fs::write(process.join("ns/mnt"), "").unwrap();
         assert!(!scan_namespaces(&proc, &[], false).unwrap());
         assert_eq!(
-            unmount_from(&paths, i32::MAX, *PERSONAL_APP_UIDS.start()).unwrap(),
+            unmount_from(&paths, i32::MAX, *PERSONAL_APP_UIDS.start(), None).unwrap(),
             Unmounted::Gone
         );
     }

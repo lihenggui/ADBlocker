@@ -35,7 +35,7 @@
 use std::collections::BTreeSet;
 use std::ffi::CString;
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
@@ -53,6 +53,7 @@ mod user_store;
 pub use self::cleanup::{Unmounted, remove, unmount_from};
 pub use self::profile::{PROFILE_STORES, profile_roots};
 use crate::paths::{Module as _, Paths};
+use crate::processes::{open_below, present, read_start_ticks_below};
 
 const APEX_STORE: &str = "/apex/com.android.conscrypt/cacerts";
 const SYSTEM_STORE: &str = "/system/etc/security/cacerts";
@@ -342,17 +343,6 @@ fn spreads(mountinfo: &str, path: &Path) -> bool {
     within.is_none_or(|(_, shared)| shared)
 }
 
-/// Opens `name` below the directory `dir`.
-fn open_below(dir: &OwnedFd, name: &std::ffi::CStr, flags: i32) -> std::io::Result<OwnedFd> {
-    // SAFETY: the name is NUL-terminated; the result is checked.
-    let fd = unsafe { libc::openat(dir.as_raw_fd(), name.as_ptr(), flags | libc::O_CLOEXEC) };
-    if fd < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    // SAFETY: just opened, and owned by nothing else.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
-}
-
 /// A process of an app, held by its directory in /proc and its mount
 /// namespace: its number may be given to another once it ends, and
 /// everything after is asked of this one.
@@ -362,8 +352,8 @@ struct Pinned {
 }
 
 /// Holds process `pid`, which must be one of the personal app `uid`;
-/// `None` once it has ended.
-fn pin(pid: i32, uid: u32) -> Result<Option<Pinned>> {
+/// `None` once it has ended or when `expected_start` proves the PID was reused.
+fn pin(pid: i32, uid: u32, expected_start: Option<u64>) -> Result<Option<Pinned>> {
     ensure!(
         (*PERSONAL_APP_UIDS.start()..PER_USER_RANGE).contains(&uid),
         "{uid} is not a personal app's"
@@ -374,8 +364,18 @@ fn pin(pid: i32, uid: u32) -> Result<Option<Pinned>> {
     let Some(metadata) = present(dir.metadata())? else {
         return Ok(None);
     };
-    ensure!(metadata.uid() == uid, "process {pid} is not of {uid}");
     let dir = OwnedFd::from(dir);
+    // Check `expected_start` before UID ownership so a PID reused by a
+    // different UID reports `Gone` instead of a generic error during cleanup.
+    if let Some(expected) = expected_start {
+        let Some(actual) = read_start_ticks_below(&dir)? else {
+            return Ok(None);
+        };
+        if actual != expected {
+            return Ok(None);
+        }
+    }
+    ensure!(metadata.uid() == uid, "process {pid} is not of {uid}");
     let Some(ns) = present(open_below(&dir, c"ns/mnt", libc::O_RDONLY))? else {
         return Ok(None);
     };
@@ -418,8 +418,13 @@ pub enum Mounting {
 /// What `abd trust mount` does. Must be called in a process with a single
 /// thread, which is in another mount namespace when this returns: the
 /// process ends after it.
-pub fn mount_in(paths: &Paths, pid: i32, uid: u32) -> Result<Mounting> {
-    let Some(Pinned { dir, ns }) = pin(pid, uid)? else {
+pub fn mount_in(
+    paths: &Paths,
+    pid: i32,
+    uid: u32,
+    expected_start: Option<u64>,
+) -> Result<Mounting> {
+    let Some(Pinned { dir, ns }) = pin(pid, uid, expected_start)? else {
         return Ok(Mounting::Gone);
     };
     let stores = stores(paths)?;
@@ -472,14 +477,6 @@ pub fn mount_in(paths: &Paths, pid: i32, uid: u32) -> Result<Mounting> {
     })
 }
 
-fn present<T>(result: io::Result<T>) -> io::Result<Option<T>> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => Ok(None),
-        Err(e) => Err(e),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -518,8 +515,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::new(dir.path());
         for error in [
-            mount_in(&paths, 1, 1_010_001).unwrap_err(),
-            unmount_from(&paths, 1, 1_010_001).unwrap_err(),
+            mount_in(&paths, 1, 1_010_001, None).unwrap_err(),
+            unmount_from(&paths, 1, 1_010_001, None).unwrap_err(),
         ] {
             assert!(error.to_string().contains("not a personal app"));
         }
@@ -621,7 +618,7 @@ mod tests {
         let paths = Paths::new(dir.path());
         abd_engine::ca::Authority::open(&paths.ca()).unwrap();
         for uid in [0, 1000, 2000, 1_001_000] {
-            let err = mount_in(&paths, std::process::id() as i32, uid).unwrap_err();
+            let err = mount_in(&paths, std::process::id() as i32, uid, None).unwrap_err();
             assert!(err.to_string().contains("not a personal app's"), "{err}");
         }
     }
@@ -631,9 +628,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::new(dir.path());
         let uid = *PERSONAL_APP_UIDS.start();
-        assert_eq!(mount_in(&paths, i32::MAX, uid).unwrap(), Mounting::Gone);
         assert_eq!(
-            unmount_from(&paths, i32::MAX, uid).unwrap(),
+            mount_in(&paths, i32::MAX, uid, None).unwrap(),
+            Mounting::Gone
+        );
+        assert_eq!(
+            unmount_from(&paths, i32::MAX, uid, None).unwrap(),
             Unmounted::Gone
         );
     }
@@ -644,7 +644,27 @@ mod tests {
         let paths = Paths::new(dir.path());
         abd_engine::ca::Authority::open(&paths.ca()).unwrap();
         // This process is not an app's, whatever it is.
-        let err = mount_in(&paths, std::process::id() as i32, 10_123).unwrap_err();
+        let err = mount_in(&paths, std::process::id() as i32, 10_123, None).unwrap_err();
         assert!(err.to_string().contains("is not of"), "{err}");
+    }
+
+    #[test]
+    fn mismatched_expected_start_ticks_reports_gone_even_when_uid_differs() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        abd_engine::ca::Authority::open(&paths.ca()).unwrap();
+        let self_pid = std::process::id() as i32;
+        let actual =
+            crate::processes::parse_start_ticks(&std::fs::read("/proc/self/stat").unwrap())
+                .unwrap();
+        let wrong = actual.wrapping_add(1);
+        assert_eq!(
+            mount_in(&paths, self_pid, 10_123, Some(wrong)).unwrap(),
+            Mounting::Gone
+        );
+        assert_eq!(
+            unmount_from(&paths, self_pid, 10_123, Some(wrong)).unwrap(),
+            Unmounted::Gone
+        );
     }
 }
