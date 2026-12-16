@@ -35,15 +35,31 @@ use crate::paths::{Module as _, Paths};
 /// reach another process that was given its pid in the meantime.
 struct Process(OwnedFd);
 
+// After a reboot a worker thread can have the old PID. Linux 6.6 returns
+// EINVAL for it where newer kernels return ENOENT. Invalid PID arguments
+// and unsupported flags also give EINVAL, so keep that check local to open.
+fn missing_process(pid: i32, flags: libc::c_uint, error: &io::Error) -> bool {
+    match error.raw_os_error() {
+        Some(libc::ESRCH | libc::ENOENT) => true,
+        Some(libc::EINVAL) => pid > 0 && flags == 0,
+        _ => false,
+    }
+}
+
 impl Process {
-    fn open(pid: i32) -> io::Result<Self> {
+    fn open(pid: i32) -> io::Result<Option<Self>> {
+        let flags: libc::c_uint = 0;
         // SAFETY: a system call on two integers.
-        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0) };
+        let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, flags) };
         if fd < 0 {
-            return Err(io::Error::last_os_error());
+            let error = io::Error::last_os_error();
+            if missing_process(pid, flags, &error) {
+                return Ok(None);
+            }
+            return Err(error);
         }
         // SAFETY: just opened, and owned by nothing else.
-        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd as i32) }))
+        Ok(Some(Self(unsafe { OwnedFd::from_raw_fd(fd as i32) })))
     }
 
     /// A pidfd becomes readable when this process exits, including before it is reaped.
@@ -173,9 +189,8 @@ fn held(file: &Path, program: Program) -> io::Result<Option<(i32, Process)>> {
     let Some(pid) = published_pid(&text) else {
         return Ok(None);
     };
-    let process = match Process::open(pid) {
-        Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => return Ok(None),
-        result => result?,
+    let Some(process) = Process::open(pid)? else {
+        return Ok(None);
     };
     let dir = Path::new("/proc").join(pid.to_string());
     let read = || -> io::Result<bool> {
@@ -371,10 +386,45 @@ mod tests {
     fn a_process_that_exits_just_before_the_stop_signal_is_already_stopped() {
         let _guard = crate::test_forks::forking();
         let mut child = std::process::Command::new("true").spawn().unwrap();
-        let process = Process::open(child.id() as i32).unwrap();
+        let process = Process::open(child.id() as i32).unwrap().unwrap();
         child.wait().unwrap();
         process.signal(libc::SIGTERM).unwrap();
         assert!(process.exited(0).unwrap());
+    }
+
+    #[test]
+    fn only_a_valid_pidfd_request_can_identify_a_stale_pid() {
+        let missing =
+            |pid, flags, code| missing_process(pid, flags, &io::Error::from_raw_os_error(code));
+        for code in [libc::ESRCH, libc::ENOENT, libc::EINVAL] {
+            assert!(missing(42, 0, code));
+        }
+        assert!(!missing(0, 0, libc::EINVAL));
+        assert!(!missing(42, 1, libc::EINVAL));
+        for code in [libc::EPERM, libc::ENOSYS, libc::EMFILE] {
+            assert!(!missing(42, 0, code));
+        }
+    }
+
+    #[test]
+    fn pids_reused_by_a_live_worker_thread_do_not_prevent_startup() {
+        std::thread::spawn(|| {
+            let task = fs::read_link("/proc/thread-self").unwrap();
+            let tid = task.file_name().unwrap().to_str().unwrap();
+            assert_ne!(tid, std::process::id().to_string());
+            let dir = tempfile::tempdir().unwrap();
+            let paths = Paths::new(dir.path());
+            let record = format!("{tid}\n");
+            fs::write(paths.pid(), &record).unwrap();
+            fs::write(paths.supervisor_pid(), &record).unwrap();
+
+            assert_eq!(daemon(&paths), None);
+            reload(&paths);
+            stop(&paths).unwrap();
+            assert!(!paths.pid().exists() && !paths.supervisor_pid().exists());
+        })
+        .join()
+        .unwrap();
     }
 
     #[test]
