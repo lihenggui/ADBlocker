@@ -211,7 +211,7 @@ private fun OverviewContent(
     val compact = LocalCompactWindow.current
     val margin = pageMargin(compact)
     val first: @Composable () -> Unit = {
-        StatusHero(state.status, state.filteredApps, actions, if (state.method == FilterMethod.Vpn) state.vpn else null)
+        StatusHero(state.status, state.filteredApps, actions, if (state.method == FilterMethod.Vpn) state.vpn else null, state.starting)
         // Under the status it concerns; it folds away once dismissed or resolved.
         FadeThrough(state.notice, { it }, label = "notice") { notice ->
             if (notice != null) Notice(notice, state.listDownloads, notices) else Spacer(Modifier.fillMaxWidth())

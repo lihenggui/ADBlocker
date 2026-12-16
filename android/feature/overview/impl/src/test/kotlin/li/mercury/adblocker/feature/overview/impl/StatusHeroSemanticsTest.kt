@@ -48,6 +48,23 @@ class StatusHeroSemanticsTest {
     private val liveRegion = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
 
     @Test
+    fun givenRootIsStarting_whenItStaysStopped_thenStartIsOfferedAgain() {
+        val starting = mutableStateOf(true)
+        val actions = HeroActions({}, {}, {}, {}, {})
+        compose.setContent {
+            ADBlockerTheme {
+                StatusHero(DemoData.status.copy(running = false, bootGuard = null), filteredApps = 3, actions = actions, vpn = null, starting = starting.value)
+            }
+        }
+        compose.onNode(hasText("Apps connect without filtering")).assertExists()
+        compose.onNode(hasText("Start")).assertDoesNotExist()
+        assertEquals(listOf("Connecting"), compose.onNode(liveRegion).fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+
+        Snapshot.withMutableSnapshot { starting.value = false }
+        compose.onNode(hasText("Start")).assertExists()
+    }
+
+    @Test
     fun givenFiltering_whenPausedMidSwap_thenOnlyTheNewStatusIsAnnounced() {
         val status = mutableStateOf(DemoData.status)
         val actions = HeroActions({}, {}, {}, {}, {})

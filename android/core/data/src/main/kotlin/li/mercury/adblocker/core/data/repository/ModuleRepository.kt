@@ -20,7 +20,10 @@ import android.content.Context
 import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
@@ -125,14 +128,16 @@ interface ModuleRepository {
     suspend fun remove()
 
     /**
-     * Starts the daemon through the module's own service script, as at boot,
-     * and waits a few seconds for it to run. A module this app installed
-     * that turned itself off is turned on again, as no root manager can.
+     * Starts a stopped daemon and waits a few seconds for it to run.
+     * The app re-enables its own installation if it turned itself off.
      * Returns false if a module in a root manager is disabled or marked for
      * removal there, and throws [AbdException.TimedOut] if the service did
      * not become ready.
      */
     suspend fun startDaemon(): Boolean
+
+    /** Restarts even a running daemon, unless another start is already in progress. */
+    suspend fun restartDaemon(): Boolean
 
     /**
      * Starts the daemon of a module this app installed without the user
@@ -183,6 +188,13 @@ internal class RootModuleRepository(
 
     @Volatile private var bundledHash: String? = null
     private val installedDaemon = InstalledDaemonHash(rootShell)
+
+    // The service script stops the previous daemon. Serialize the entire
+    // operation, including the wait for the supervisor to publish its child.
+    private val lifecycle = Mutex()
+
+    // Read before waiting for lifecycle, advanced only under the lock.
+    @Volatile private var startGeneration = 0L
 
     /** Which root manager answers does not change while the app runs; a missing one may be granted later, so it is asked again. */
     @Volatile private var rootManagerFound: String? = null
@@ -260,7 +272,12 @@ internal class RootModuleRepository(
         null
     }
 
-    override suspend fun installBundled(): Boolean {
+    override suspend fun installBundled(): Boolean = lifecycle.withLock {
+        // The installer can launch a detached supervisor just like runService.
+        withContext(NonCancellable) { installLocked() }
+    }
+
+    private suspend fun installLocked(): Boolean {
         val result = rootShell.run(installCommand(context.applicationInfo.sourceDir), label = "module install", timeoutSeconds = INSTALL_TIMEOUT_SECONDS)
         checkStartup(result.code)
         if (!result.isSuccess) throw AbdException.CommandFailed(installerMessage(result.output))
@@ -268,13 +285,18 @@ internal class RootModuleRepository(
         // app's now was not installed.
         if (state() != ModuleState.Ready) throw AbdException.CommandFailed("Could not verify the installed module")
         // The installer goes on when the service script failed, and says so only in passing.
-        ensureRunning()
+        ensureRunningLocked(installed = true)
         return true
     }
 
-    override suspend fun ensureRunning() {
-        if (awaitRunning(abd)) return
-        if (!startDaemon()) throw AbdException.CommandFailed("The module is turned off in the root manager")
+    override suspend fun ensureRunning() = lifecycle.withLock { ensureRunningLocked() }
+
+    private suspend fun ensureRunningLocked(installed: Boolean = false) {
+        if (awaitRunning(abd)) {
+            if (installed) startGeneration++
+            return
+        }
+        if (!startRequested()) throw AbdException.CommandFailed("The module is turned off in the root manager")
     }
 
     override suspend fun isInstalledByApp(): Boolean = try {
@@ -296,7 +318,9 @@ internal class RootModuleRepository(
         return owned
     }
 
-    override suspend fun remove() = changes.changing {
+    override suspend fun remove() = lifecycle.withLock { removeLocked() }
+
+    private suspend fun removeLocked() = changes.changing {
         // The script of the module itself: it removes what that version kept.
         val result = rootShell.run(
             "$LOCATE; [ $MODULE_DIR = $DIRECT_DIR ] && sh $DIRECT_DIR/direct.sh remove </dev/null 2>&1",
@@ -307,25 +331,37 @@ internal class RootModuleRepository(
         userData.setModuleInstalledByApp(false)
     }
 
-    override suspend fun startDaemon(): Boolean = changes.changing {
+    override suspend fun startDaemon(): Boolean = lifecycle.withLock { startRequested() }
+
+    override suspend fun restartDaemon(): Boolean {
+        // Reuse a successful start from another screen. Waiting on a
+        // status check alone must still restart an unresponsive daemon.
+        val requestedAt = startGeneration
+        return lifecycle.withLock { startRequested(restart = requestedAt == startGeneration) }
+    }
+
+    private suspend fun startRequested(restart: Boolean = false): Boolean = changes.changing {
         // Only its own boot guard turns off a module this app installed, and
         // no root manager has a switch for it. A switch that could not be
         // cleared is found by the check that follows.
         rootShell.run("$LOCATE; [ $MODULE_DIR != $DIRECT_DIR ] || rm -f $DIRECT_DIR/disable", label = "module enable")
-        start()
+        when {
+            disabledOrRemoved() -> false
+            !restart && abd.status().running -> true
+            else -> runService()
+        }
     }
 
-    override suspend fun startUnasked(): Boolean {
+    override suspend fun startUnasked(): Boolean = lifecycle.withLock {
         // A module in a root manager is the manager's to start, and a daemon
         // that runs was started by the launcher a manager ran.
-        if (!ownedByApp() || abd.status().running) return false
-        // Not turned on again here: its boot guard turned it off for the user to see.
-        return changes.changing { start() }
+        if (!ownedByApp() || disabledOrRemoved() || abd.status().running) return@withLock false
+        changes.changing { runService() }
     }
 
-    /** Runs the service script of a module that is on, and waits for its daemon. */
-    private suspend fun start(): Boolean {
-        if (disabledOrRemoved()) return false
+    // Leaving the screen cannot cancel the root command. Keep the lifecycle
+    // lock until the bounded wait for its detached supervisor finishes.
+    private suspend fun runService(): Boolean = withContext(NonCancellable) {
         // The script leaves the supervisor running in the background; with
         // its output detached, the shell returns once it has been started.
         val script = "$MODULE_DIR/service.sh"
@@ -335,8 +371,11 @@ internal class RootModuleRepository(
         )
         checkStartup(result.code)
         if (!result.isSuccess) throw AbdException.CommandFailed(result.output)
-        if (awaitRunning(abd)) return true
-        if (disabledOrRemoved()) return false
+        if (awaitRunning(abd)) {
+            startGeneration++
+            return@withContext true
+        }
+        if (disabledOrRemoved()) return@withContext false
         throw AbdException.TimedOut()
     }
 
@@ -345,10 +384,10 @@ internal class RootModuleRepository(
         if (code in 30..32) throw AbdException.RootStartFailed()
     }
 
-    override suspend fun turnOnAgain(): Boolean {
+    override suspend fun turnOnAgain(): Boolean = lifecycle.withLock {
         val result = rootShell.run("$LOCATE; rm -f $MODULE_DIR/disable", label = "module enable")
         if (!result.isSuccess) throw AbdException.CommandFailed(result.error.ifBlank { result.output })
-        return startDaemon()
+        startRequested()
     }
 
     private suspend fun disabledOrRemoved(): Boolean = rootShell.run("$LOCATE; [ -e $MODULE_DIR/disable ] || [ -e $MODULE_DIR/remove ]", label = "module switch").isSuccess

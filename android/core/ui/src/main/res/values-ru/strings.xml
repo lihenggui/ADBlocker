@@ -21,7 +21,7 @@
     <string name="core_ui_failure_module_missing_text">Настройте режим root в настройках.</string>
     <string name="core_ui_failure_update_needed">Нужно обновить режим root</string>
     <string name="core_ui_failure_update_needed_text">Обновите его в настройках.</string>
-    <string name="core_ui_failure_root_start_text">Не удалось запустить режим root. Перезагрузите устройство и повторите попытку.</string>
+    <string name="core_ui_failure_root_start_text">Не удалось запустить режим root. Попробуйте ещё раз. Если ошибка повторится, экспортируйте журналы в настройках.</string>
     <string name="core_ui_failure_failed">Не удалось загрузить</string>
     <string name="core_ui_failure_failed_text">Служба фильтрации не ответила. Проверьте ее состояние в настройках.</string>
     <string name="core_ui_failure_timed_out">Время ожидания истекло</string>

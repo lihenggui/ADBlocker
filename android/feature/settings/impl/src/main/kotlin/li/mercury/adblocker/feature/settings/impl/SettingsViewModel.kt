@@ -423,13 +423,17 @@ class SettingsViewModel @Inject constructor(
     }
 
     /** Restarts the daemon through the module's service script, which stops the running one first. */
-    fun restartService() = busy {
-        if (module.startDaemon()) messages.show(UiMessage(R.string.feature_settings_restarted)) else showTurnedOffInManager()
+    fun restartService() = startRoot {
+        if (module.restartDaemon()) messages.show(UiMessage(R.string.feature_settings_restarted)) else showTurnedOffInManager()
     }
 
     /** Turns root mode on again after two startups in a row did not finish, and starts it. */
-    fun turnOnAgain() = busy {
+    fun turnOnAgain() = startRoot {
         if (!module.turnOnAgain()) showTurnedOffInManager()
+    }
+
+    private fun startRoot(block: suspend () -> Unit) {
+        if (!service.value.busy && updater.state.value != ModuleUpdate.Updating) busy(block)
     }
 
     /** Only a module in a root manager stays off: the app turns its own installation on again. */

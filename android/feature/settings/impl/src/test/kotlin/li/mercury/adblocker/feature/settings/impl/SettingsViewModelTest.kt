@@ -144,6 +144,8 @@ class SettingsViewModelTest {
     private var shouldDefer = false
     private var vpnSwitch: FilterMethodSwitch = FilterMethodSwitch.Complete
     private var startResult = Result.success(false)
+    private var restartGate: CompletableDeferred<Unit>? = null
+    private var restartCalls = 0
     private val methods = object : FilterMethodRepository by unexpected() {
         override suspend fun rootAvailable(): Boolean {
             rootAsked++
@@ -227,7 +229,11 @@ class SettingsViewModelTest {
             moduleInstalled = false
         }
 
-        override suspend fun startDaemon() = startResult.getOrThrow()
+        override suspend fun restartDaemon(): Boolean {
+            restartCalls++
+            restartGate?.await()
+            return startResult.getOrThrow()
+        }
 
         override suspend fun turnOnAgain(): Boolean {
             done += "turn on again"
@@ -777,6 +783,25 @@ class SettingsViewModelTest {
         viewModel.updateRootMode()
         assertEquals(ModuleUpdate.Failed(LoadFailure.RootStartFailed), viewModel.uiState.value.update)
         assertEquals(li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_start_text, takeMessageText())
+    }
+
+    @Test
+    fun aRepeatedTapDuringRestartDoesNotStopTheNewService() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        showSettings()
+        val gate = CompletableDeferred<Unit>()
+        restartGate = gate
+        startResult = Result.success(true)
+        viewModel.restartService()
+        viewModel.restartService()
+        runCurrent()
+        assertTrue(viewModel.uiState.value.service.busy)
+        assertEquals(1, restartCalls)
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(viewModel.uiState.value.service.busy)
+        assertEquals(R.string.feature_settings_restarted, takeMessageText())
+        assertTrue(viewModel.pendingMessages.value.isEmpty())
     }
 
     @Test

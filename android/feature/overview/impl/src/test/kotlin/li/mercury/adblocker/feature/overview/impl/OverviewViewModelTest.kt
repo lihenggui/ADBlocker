@@ -156,6 +156,8 @@ class OverviewViewModelTest {
 
     private var snapshotFailure: Exception? = null
     private var started = false
+    private var startGate: CompletableDeferred<Unit>? = null
+    private var startCalls = 0
     private var startFailure: Exception? = null
     private var rootManager: String? = null
     private var moduleState = ModuleState.Ready
@@ -163,11 +165,13 @@ class OverviewViewModelTest {
 
     private val module = object : ModuleRepository by unexpected() {
         override suspend fun startDaemon(): Boolean {
+            startCalls++
+            startGate?.await()
             startFailure?.let { throw it }
             return started
         }
 
-        override suspend fun turnOnAgain() = started
+        override suspend fun turnOnAgain() = startDaemon()
 
         override suspend fun rootManager() = rootManager
 
@@ -368,6 +372,35 @@ class OverviewViewModelTest {
         val message = viewModel.pendingMessages.value.single().message
         assertEquals(R.string.feature_overview_module_disabled_in, message.text)
         assertEquals(listOf<Any>("Magisk"), message.args)
+    }
+
+    @Test
+    fun givenRootIsStarting_whenTappedAgain_thenOneAttemptRunsAndFailureAllowsRetry() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        val gate = CompletableDeferred<Unit>()
+        startGate = gate
+        startFailure = AbdException.RootStartFailed()
+        shown()
+        viewModel.startService()
+        viewModel.startService()
+        viewModel.turnOnAgain()
+        runCurrent()
+        assertEquals(1, startCalls)
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).starting)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse((viewModel.uiState.value as OverviewUiState.Ready).starting)
+        assertEquals(1, startCalls)
+        viewModel.onMessageShown(viewModel.pendingMessages.value.single().id)
+
+        startFailure = null
+        started = true
+        viewModel.startService()
+        runCurrent()
+        assertEquals(2, startCalls)
+        assertTrue(viewModel.pendingMessages.value.isEmpty())
+        assertFalse((viewModel.uiState.value as OverviewUiState.Ready).starting)
     }
 
     @Test

@@ -19,8 +19,12 @@ package li.mercury.adblocker.core.data.repository
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.protocol.parseStatus
@@ -79,6 +83,8 @@ class RootModuleRepositoryTest {
     }
 
     private var checks = 0
+    private var serviceStart: CompletableDeferred<Unit>? = null
+    private var statusRead: CompletableDeferred<Unit>? = null
     private var readyAt = Int.MAX_VALUE
     private var rootGranted = true
     private var rootManagerAnswer = "Magisk"
@@ -96,13 +102,21 @@ class RootModuleRepositoryTest {
                 if (!rootGranted) throw AbdException.NoRoot()
                 return when (label) {
                     "root manager" -> CommandResult(true, 0, rootManagerAnswer, "").also { rootManagerAsked++ }
+
                     "module install" -> installer()
-                    else -> onDevice(command)
+
+                    else -> onDevice(command).also {
+                        // The supervisor is detached before the root shell returns.
+                        if (label == "daemon start") serviceStart?.await()
+                    }
                 }
             }
         },
         abd = object : AbdClient by unexpected() {
-            override suspend fun status() = parseStatus("""{"running":${++checks >= readyAt},"paused":false}""")
+            override suspend fun status() = run {
+                statusRead?.await()
+                parseStatus("""{"running":${++checks >= readyAt},"paused":false}""")
+            }
         },
         changes = DataChanges(),
         userData = settings,
@@ -450,12 +464,13 @@ class RootModuleRepositoryTest {
     fun givenStartupCleanupFails_whenStarting_thenTheAppReportsOneFailureWithoutPolling() = runTest {
         installed(flashed)
         for (code in listOf(30, 31, 32)) {
+            val before = checks
             flashed.script("service.sh", "echo private-output >&2; exit $code")
             val error = assertFailsWith<AbdException.RootStartFailed> { module.startDaemon() }
             assertEquals(LoadFailure.RootStartFailed, error.toLoadFailure())
             assertFalse(error.message.orEmpty().contains("private-output"))
+            assertEquals(before + 1, checks) // One check before starting, no polling after failure.
         }
-        assertEquals(0, checks)
     }
 
     @Test
@@ -464,6 +479,77 @@ class RootModuleRepositoryTest {
         val error = assertFailsWith<AbdException.RootStartFailed> { module.installBundled() }
         assertEquals(LoadFailure.RootStartFailed, error.toLoadFailure())
         assertEquals(0, checks)
+    }
+
+    @Test
+    fun aRestartFromSettingsDuringStartupDoesNotStopTheNewDaemon() = runTest {
+        installed(flashed)
+        val gate = CompletableDeferred<Unit>()
+        serviceStart = gate
+        readyAt = 2
+        val overview = async(start = CoroutineStart.UNDISPATCHED) { module.startDaemon() }
+        val settings = async(start = CoroutineStart.UNDISPATCHED) { module.restartDaemon() }
+        assertFalse(overview.isCompleted || settings.isCompleted)
+        gate.complete(Unit)
+        assertTrue(overview.await() && settings.await())
+        assertEquals(listOf(flashed.name), starts())
+
+        // A stale Start button is harmless. An explicit restart still works.
+        assertTrue(module.startDaemon())
+        assertEquals(listOf(flashed.name), starts())
+        assertTrue(module.restartDaemon())
+        assertEquals(listOf(flashed.name, flashed.name), starts())
+    }
+
+    @Test
+    fun leavingOverviewWhileTheSupervisorStartsDoesNotAllowASecondLaunch() = runTest {
+        installed(flashed)
+        val gate = CompletableDeferred<Unit>()
+        serviceStart = gate
+        readyAt = 2
+        val start = async(start = CoroutineStart.UNDISPATCHED) { module.startDaemon() }
+        start.cancel()
+        yield()
+        val restart = async(start = CoroutineStart.UNDISPATCHED) { module.restartDaemon() }
+        assertEquals(listOf(flashed.name), starts())
+        gate.complete(Unit)
+        start.join()
+        assertTrue(restart.await())
+        assertEquals(listOf(flashed.name), starts())
+    }
+
+    @Test
+    fun aStatusCheckDoesNotSatisfyAnExplicitRestart() = runTest {
+        installed(direct)
+        val gate = CompletableDeferred<Unit>()
+        statusRead = gate
+        readyAt = 1
+        val automatic = async(start = CoroutineStart.UNDISPATCHED) { module.startUnasked() }
+        val restart = async(start = CoroutineStart.UNDISPATCHED) { module.restartDaemon() }
+        gate.complete(Unit)
+        assertFalse(automatic.await())
+        assertTrue(restart.await())
+        assertEquals(listOf(direct.name), starts())
+    }
+
+    @Test
+    fun anUpdateWaitsForStartupBeforeReplacingTheModule() = runTest {
+        installed(direct)
+        val gate = CompletableDeferred<Unit>()
+        serviceStart = gate
+        readyAt = 2
+        var installing = false
+        installer = {
+            installing = true
+            CommandResult(true, 0, "", "")
+        }
+        val start = async(start = CoroutineStart.UNDISPATCHED) { module.startUnasked() }
+        val update = async(start = CoroutineStart.UNDISPATCHED) { module.installBundled() }
+        assertFalse(installing)
+        gate.complete(Unit)
+        assertTrue(start.await() && update.await())
+        assertTrue(installing)
+        assertEquals(listOf(direct.name), starts())
     }
 
     @Test
@@ -495,7 +581,7 @@ class RootModuleRepositoryTest {
     @Test
     fun givenAModuleInstalledByTheAppTurnedItselfOff_whenStarted_thenItIsTurnedOnAgain() = runTest {
         installed(direct).resolve("disable").writeText("")
-        readyAt = 1
+        readyAt = 2
         assertTrue(module.startDaemon())
         assertFalse(direct.resolve("disable").exists())
         assertEquals(listOf(direct.name), starts())

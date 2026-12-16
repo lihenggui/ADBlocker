@@ -21,7 +21,7 @@
     <string name="core_ui_failure_module_missing_text">「設定」で root モードを設定してください。</string>
     <string name="core_ui_failure_update_needed">root モードの更新が必要</string>
     <string name="core_ui_failure_update_needed_text">「設定」で更新してください。</string>
-    <string name="core_ui_failure_root_start_text">root モードを開始できませんでした。端末を再起動してからもう一度お試しください。</string>
+    <string name="core_ui_failure_root_start_text">root モードを開始できませんでした。もう一度お試しください。解決しない場合は、設定からログをエクスポートしてください。</string>
     <string name="core_ui_failure_failed">読み込めませんでした</string>
     <string name="core_ui_failure_failed_text">フィルタリングサービスが応答しませんでした。「設定」で状態を確認してください。</string>
     <string name="core_ui_failure_timed_out">タイムアウト</string>

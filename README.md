@@ -370,6 +370,17 @@ Flashing `.apk.zip` also registers ADBlocker in your root manager, where it
 only filters while enabled. In either case, you manage apps and lists inside
 the ADBlocker app.
 
+### Root mode stopped filtering
+
+Tap **Start** on the **Overview** screen. If the service is running but
+unresponsive, choose **Settings › Restart filtering service**. Apps connect
+without filtering during the restart.
+
+If you flashed the module, check that your root manager has it enabled.
+Restart the device if Settings says a module update is pending. If root mode
+still fails to start, choose **Settings › Export logs** and attach the log
+to your report.
+
 ### A filtered app stopped working
 
 Open the app in **Apps**, pause filtering for an hour, and try again. If that

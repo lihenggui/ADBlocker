@@ -21,7 +21,7 @@
     <string name="core_ui_failure_module_missing_text">Configure o modo root em Configurações.</string>
     <string name="core_ui_failure_update_needed">O modo root precisa ser atualizado</string>
     <string name="core_ui_failure_update_needed_text">Atualize em Configurações.</string>
-    <string name="core_ui_failure_root_start_text">Não foi possível iniciar o modo root. Reinicie o dispositivo e tente novamente.</string>
+    <string name="core_ui_failure_root_start_text">Não foi possível iniciar o modo root. Tente de novo. Se o erro persistir, exporte os registros em Configurações.</string>
     <string name="core_ui_failure_failed">Falha ao carregar</string>
     <string name="core_ui_failure_failed_text">O serviço de filtragem não respondeu. Confira o status em Configurações.</string>
     <string name="core_ui_failure_timed_out">Tempo limite excedido</string>

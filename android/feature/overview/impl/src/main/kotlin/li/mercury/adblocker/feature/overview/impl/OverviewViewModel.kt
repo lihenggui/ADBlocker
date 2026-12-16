@@ -25,8 +25,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -111,6 +113,7 @@ sealed interface OverviewUiState {
         val updating: Boolean = false,
         /** Filter lists are currently being downloaded or refreshed in the background. */
         val listsUpdating: Boolean = false,
+        val starting: Boolean = false,
     ) : OverviewUiState
 }
 
@@ -169,6 +172,7 @@ class OverviewViewModel @Inject constructor(
 
     fun onMessageShown(id: Long) = messages.onMessageShown(id)
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val starting = MutableStateFlow(false)
 
     /**
      * The installed apps, as last read. Reading them means asking the package
@@ -214,6 +218,9 @@ class OverviewViewModel @Inject constructor(
         }
         .onEach { withApps -> if (withApps) appsStale = true }
         .mapLatest { load() }
+        .combine(starting) { state, inProgress ->
+            if (state is OverviewUiState.Ready && inProgress) state.copy(starting = true) else state
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OverviewUiState.Loading)
 
     fun onStart() {
@@ -312,20 +319,18 @@ class OverviewViewModel @Inject constructor(
 
     fun resume() = act { daemon.resume() }
 
-    /** Starts the daemon, which takes a moment; the overview is read again once it runs, or once it stopped waiting. */
-    fun startService() = act {
-        try {
-            if (!module.startDaemon()) showTurnedOffInManager()
-        } finally {
-            refresh()
-        }
-    }
+    fun startService() = startRoot(module::startDaemon)
 
     /** Turns root mode on again after its boot guard turned it off, and starts the daemon. */
-    fun turnOnAgain() = act {
+    fun turnOnAgain() = startRoot(module::turnOnAgain)
+
+    private fun startRoot(start: suspend () -> Boolean) = act {
+        // A second service script would stop the daemon the first one just started.
+        if (updater.state.value == ModuleUpdate.Updating || !starting.compareAndSet(false, true)) return@act
         try {
-            if (!module.turnOnAgain()) showTurnedOffInManager()
+            if (!start()) showTurnedOffInManager()
         } finally {
+            starting.value = false
             refresh()
         }
     }

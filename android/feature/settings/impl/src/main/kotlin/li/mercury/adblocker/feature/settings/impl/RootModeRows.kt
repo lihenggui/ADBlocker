@@ -206,12 +206,12 @@ private fun serviceActionRow(state: SettingsUiState, actions: RootActions): Root
     val service = state.service
     val reachable = service.module != ModuleState.NoRoot && service.module != ModuleState.Unavailable
     if (!service.hasService() || !reachable || state.update == ModuleUpdate.Updating || service.removal == RootTask.Running) return null
-    if (service.turnedOff()) return RootRow(stringResource(R.string.feature_settings_turn_on_again), null, AdbIcons.RestartAlt, actions.onTurnOnAgain)
+    if (service.turnedOff()) return RootRow(stringResource(R.string.feature_settings_turn_on_again), null, AdbIcons.RestartAlt, actions.onTurnOnAgain.takeUnless { service.busy })
     return RootRow(
         stringResource(R.string.feature_settings_restart),
         stringResource(R.string.feature_settings_restart_text),
         AdbIcons.RestartAlt,
-        actions.onRestart,
+        actions.onRestart.takeUnless { service.busy },
     )
 }
 

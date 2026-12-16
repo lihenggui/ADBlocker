@@ -109,7 +109,7 @@ private enum class Hero { Filtering, Paused, Stopped, TurnedOff, Connecting, Dis
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun StatusHero(status: DaemonStatus, filteredApps: Int, actions: HeroActions, vpn: VpnStatus?) {
+internal fun StatusHero(status: DaemonStatus, filteredApps: Int, actions: HeroActions, vpn: VpnStatus?, starting: Boolean = false) {
     val motion = MaterialTheme.motionScheme
     val hero = when {
         // Without root, filtering runs while the VPN does.
@@ -118,6 +118,8 @@ internal fun StatusHero(status: DaemonStatus, filteredApps: Int, actions: HeroAc
             VpnState.Starting -> Hero.Connecting
             VpnState.Off, VpnState.Revoked, VpnState.Failed -> Hero.Disconnected
         }
+
+        !status.running && starting -> Hero.Connecting
 
         !status.running && status.bootGuard != null -> Hero.TurnedOff
 
@@ -237,10 +239,14 @@ private fun heroDetail(hero: Hero, status: DaemonStatus, filteredApps: Int, vpn:
         )
     }
 
-    Hero.Connecting -> stringResource(
-        R.string.feature_overview_connecting_detail,
-        pluralStringResource(R.plurals.feature_overview_apps, filteredApps, formatCount(filteredApps)),
-    )
+    Hero.Connecting -> if (vpn == null) {
+        stringResource(R.string.feature_overview_stopped_detail)
+    } else {
+        stringResource(
+            R.string.feature_overview_connecting_detail,
+            pluralStringResource(R.plurals.feature_overview_apps, filteredApps, formatCount(filteredApps)),
+        )
+    }
 
     // What it means for the chosen apps first: with lockdown, no network at all.
     Hero.Disconnected -> stringResource(
