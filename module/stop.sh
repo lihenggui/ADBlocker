@@ -43,7 +43,9 @@ report_cleanup() {
 # Retry only the cleanup, never the stop or the whole service script.
 abd_stopped=0
 abd_unhooked=0
-"$MODDIR/bin/abd" module-stop || abd_stopped=$?
+# Only the opt-in, fixed-field report goes to stdout. Never copy stderr
+# into the log exported by the app.
+abd_stop_detail=$(ABD_STOP_REPORT=1 "$MODDIR/bin/abd" module-stop) || abd_stopped=$?
 "$MODDIR/bin/abd" unhook || abd_unhooked=$?
 case "$abd_unhooked" in
 80 | 81 | 82 | 90 | 91 | 92)
@@ -57,7 +59,7 @@ esac
 
 # RootModuleRepository maps these service exit codes to user messages.
 if [ "$abd_stopped" -ne 0 ]; then
-    abd_stop_log "module-stop failed (exit $abd_stopped)"
+    abd_stop_log "module-stop failed (exit $abd_stopped)${abd_stop_detail:+, $abd_stop_detail}"
 fi
 if [ "$abd_unhooked" -ne 0 ]; then
     report_cleanup "$abd_unhooked" ""

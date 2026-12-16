@@ -27,8 +27,6 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 use std::{fs, io, io::Read as _, os::unix::fs::MetadataExt as _, path::Path};
 
-use anyhow::{Context as _, ensure};
-
 use crate::paths::{Module as _, Paths};
 
 /// A process held by a descriptor, so that a signal meant for it cannot
@@ -182,14 +180,36 @@ fn published_pid(text: &str) -> Option<i32> {
         .filter(|pid| *pid > 1)
 }
 
+// Keep a fixed operation name separate from the underlying error. Only the
+// operation and an error code or kind belong in the exported service log.
+#[derive(Debug)]
+struct StopError {
+    operation: &'static str,
+    source: io::Error,
+}
+
+fn at(operation: &'static str) -> impl FnOnce(io::Error) -> StopError {
+    move |source| StopError { operation, source }
+}
+
+impl StopError {
+    fn diagnostic(&self) -> String {
+        let reason = match self.source.raw_os_error() {
+            Some(code) => format!("errno={code}"),
+            None => format!("{:?}", self.source.kind()),
+        };
+        format!("{} ({reason})", self.operation)
+    }
+}
+
 /// The process a pid file names, if it still is what the file was written
 /// for. A file that is missing or holds no pid names nothing.
-fn held(file: &Path, program: Program) -> io::Result<Option<(i32, Process)>> {
-    let text = pid_text(file)?;
+fn held(file: &Path, program: Program) -> Result<Option<(i32, Process)>, StopError> {
+    let text = pid_text(file).map_err(at("reading PID file"))?;
     let Some(pid) = published_pid(&text) else {
         return Ok(None);
     };
-    let Some(process) = Process::open(pid)? else {
+    let Some(process) = Process::open(pid).map_err(at("pidfd_open"))? else {
         return Ok(None);
     };
     let dir = Path::new("/proc").join(pid.to_string());
@@ -208,37 +228,55 @@ fn held(file: &Path, program: Program) -> io::Result<Option<(i32, Process)>> {
         Ok(false) => Ok(None),
         // Gone while it was being looked at.
         Err(e) if matches!(e.raw_os_error(), Some(libc::ENOENT | libc::ESRCH)) => Ok(None),
-        Err(e) => Err(e),
+        Err(e) => Err(at("checking process identity")(e)),
     }
 }
 
 /// Stops the supervisor, then the daemon. The supervisor first: it stops
 /// the daemon itself and waits while it removes its rules, and would
 /// restart one stopped behind its back.
-pub fn stop(paths: &Paths) -> anyhow::Result<()> {
-    let supervisor =
-        stop_one(&paths.supervisor_pid(), Program::Supervisor).context("stopping the supervisor");
+/// Append only the failure details safe for the module's service log.
+pub fn stop(paths: &Paths, report: &mut String) -> anyhow::Result<()> {
+    let mut attempt = |program| {
+        let (file, name) = match program {
+            Program::Supervisor => (paths.supervisor_pid(), "supervisor"),
+            Program::Daemon => (paths.pid(), "daemon"),
+        };
+        stop_one(&file, program).map_err(|error| {
+            if !report.is_empty() {
+                report.push_str(", ");
+            }
+            report.push_str(&format!("{name} {}", error.diagnostic()));
+            anyhow::Error::new(error.source)
+                .context(error.operation)
+                .context(format!("stopping the {name}"))
+        })
+    };
+    let supervisor = attempt(Program::Supervisor);
     // A bad supervisor record must not prevent stopping a known daemon.
-    let daemon = stop_one(&paths.pid(), Program::Daemon).context("stopping the daemon");
+    let daemon = attempt(Program::Daemon);
     supervisor.and(daemon)
 }
 
-fn stop_one(file: &Path, program: Program) -> anyhow::Result<()> {
-    if let Some((_, process)) = held(file, program).context("reading a pid file")? {
-        process.signal(libc::SIGTERM)?;
-        if !process.exited(5000)? {
-            process.signal(libc::SIGKILL)?;
-            ensure!(
-                process.exited(1000)?,
-                "a process of the module would not end"
-            );
+fn stop_one(file: &Path, program: Program) -> Result<(), StopError> {
+    if let Some((_, process)) = held(file, program)? {
+        process
+            .signal(libc::SIGTERM)
+            .map_err(at("sending SIGTERM"))?;
+        if !process.exited(5000).map_err(at("waiting after SIGTERM"))? {
+            process
+                .signal(libc::SIGKILL)
+                .map_err(at("sending SIGKILL"))?;
+            if !process.exited(1000).map_err(at("waiting after SIGKILL"))? {
+                return Err(at("waiting after SIGKILL")(io::ErrorKind::TimedOut.into()));
+            }
         }
     }
     // The supervisor may already have removed its child's pid file.
     if let Err(e) = fs::remove_file(file)
         && e.kind() != io::ErrorKind::NotFound
     {
-        return Err(e.into());
+        return Err(at("removing PID file")(e));
     }
     Ok(())
 }
@@ -378,8 +416,32 @@ mod tests {
         fs::create_dir(paths.supervisor_pid()).unwrap();
         fs::write(paths.pid(), format!("{}\n", i32::MAX)).unwrap();
 
-        assert!(stop(&paths).is_err());
+        let mut report = String::new();
+        assert!(stop(&paths, &mut report).is_err());
+        assert_eq!(report, "supervisor reading PID file (InvalidData)");
         assert!(!paths.pid().exists());
+    }
+
+    #[test]
+    fn stop_reports_both_failures_without_including_file_contents() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        fs::create_dir(paths.supervisor_pid()).unwrap();
+        fs::write(paths.pid(), b"private-output\xff").unwrap();
+        let mut report = String::new();
+        assert!(stop(&paths, &mut report).is_err());
+        assert_eq!(
+            report,
+            "supervisor reading PID file (InvalidData), daemon reading PID file (Other)"
+        );
+    }
+
+    #[test]
+    fn stop_diagnostics_keep_the_os_code_and_omit_error_text() {
+        let denied = at("pidfd_open")(io::Error::from_raw_os_error(libc::EACCES));
+        assert_eq!(denied.diagnostic(), "pidfd_open (errno=13)");
+        let private = at("checking process identity")(io::Error::other("private-output"));
+        assert_eq!(private.diagnostic(), "checking process identity (Other)");
     }
 
     #[test]
@@ -420,7 +482,9 @@ mod tests {
 
             assert_eq!(daemon(&paths), None);
             reload(&paths);
-            stop(&paths).unwrap();
+            let mut report = String::new();
+            stop(&paths, &mut report).unwrap();
+            assert!(report.is_empty());
             assert!(!paths.pid().exists() && !paths.supervisor_pid().exists());
         })
         .join()
@@ -437,7 +501,9 @@ mod tests {
         fs::write(paths.supervisor_pid(), &pid).unwrap();
         reload(&paths);
         assert_eq!(daemon(&paths), None);
-        stop(&paths).unwrap();
+        let mut report = String::new();
+        stop(&paths, &mut report).unwrap();
+        assert!(report.is_empty());
         assert!(!paths.pid().exists() && !paths.supervisor_pid().exists());
     }
 }

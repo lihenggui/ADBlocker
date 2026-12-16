@@ -98,7 +98,7 @@ fn main() -> Result<()> {
     // Stopping only needs the pid files. It must still work when the
     // directory cannot be created or its permissions cannot be changed.
     if args == ["module-stop"] {
-        return lifecycle::stop(&paths);
+        return module_stop(&paths);
     }
     make_private_data_dir(&data)?;
 
@@ -152,6 +152,18 @@ fn main() -> Result<()> {
         std::process::exit(2);
     }
     done
+}
+
+fn module_stop(paths: &Paths) -> Result<()> {
+    let mut report = String::new();
+    let result = lifecycle::stop(paths, &mut report);
+    if result.is_err() && std::env::var("ABD_STOP_REPORT").as_deref() == Ok("1") {
+        use std::io::Write as _;
+        // stop.sh captures only this summary. A closed pipe must not replace
+        // the original failure, which the CLI reports on stderr.
+        let _ = writeln!(std::io::stdout().lock(), "{report}");
+    }
+    result
 }
 
 fn make_private_data_dir(data: &str) -> Result<()> {

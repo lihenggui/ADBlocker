@@ -50,7 +50,14 @@ cat >"$module/bin/abd" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$FIXTURE/calls"
 case "$SCENARIO:$*" in
-    stop-fails:module-stop | both-fail:module-stop) exit 1 ;;
+    stop-fails:module-stop)
+        echo private-output >&2
+        if [ "${ABD_STOP_REPORT:-}" = 1 ]; then
+            echo 'daemon pidfd_open (errno=13)'
+        fi
+        exit 1 ;;
+    # An older daemon reports only its exit status.
+    both-fail:module-stop) exit 1 ;;
     cleanup-fails:unhook | both-fail:unhook)
         echo private-output >&2
         exit 71 ;;
@@ -208,9 +215,13 @@ case "$SCENARIO" in
             printf '%s\n' module-stop unhook
             if [ "$SCENARIO" = still-busy ]; then echo unhook; fi
         } | cmp - "$fixture/calls" || fail "incorrect cleanup attempts"
-        if [ "$code" != 31 ]; then
-            grep -q 'module-stop failed' "$data/abd.log" || fail "missing stop error"
-        fi
+        case "$SCENARIO" in
+            stop-fails)
+                grep -Fq 'module-stop failed (exit 1), daemon pidfd_open (errno=13)' "$data/abd.log" ||
+                    fail "missing stop diagnostic" ;;
+            both-fail)
+                grep -q 'module-stop failed (exit 1)$' "$data/abd.log" || fail "missing stop error" ;;
+        esac
         if [ "$code" != 30 ]; then
             grep -q 'unhook failed' "$data/abd.log" || fail "missing cleanup error"
         fi
