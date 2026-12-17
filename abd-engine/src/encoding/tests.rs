@@ -248,3 +248,31 @@ async fn holds_decoder_permit_until_decoded_body_is_consumed() {
     assert_eq!(bytes.as_ref(), b"permit test payload");
     assert_eq!(decoders.available_permits(), MAX_DECODERS);
 }
+
+#[test]
+fn has_no_transform_ignores_quoted_commas_and_handles_opaque_bytes() {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static(r#"extension="a,no-transform,b""#),
+    );
+    assert!(!has_no_transform(&headers));
+
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_static(r#"extension="a\"b", no-transform"#),
+    );
+    assert!(has_no_transform(&headers));
+
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_bytes(b"ext=\"\x80,no-transform\"").unwrap(),
+    );
+    assert!(!has_no_transform(&headers));
+
+    headers.insert(
+        CACHE_CONTROL,
+        HeaderValue::from_bytes(b"ext=\"\x80,no-transform\", no-transform").unwrap(),
+    );
+    assert!(has_no_transform(&headers));
+}

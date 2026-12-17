@@ -45,8 +45,8 @@ pub(super) enum JsonVerdict {
 pub(super) fn parse_query(raw_name: &str, raw_type: Option<&str>) -> Option<JsonQuery> {
     let host = normalize_name(raw_name)?;
     let kind = match raw_type {
+        None | Some("") => TYPE_A,
         Some(raw_type) => parse_rr_type(raw_type)?,
-        None => TYPE_A,
     };
     Some(JsonQuery { host, kind })
 }
@@ -59,18 +59,26 @@ pub(super) fn is_response_mime(headers: &HeaderMap) -> bool {
     })
 }
 
-pub(super) fn inspect_payload(shared: &Shared, query: &JsonQuery, reply: &[u8]) -> JsonVerdict {
+pub(super) fn observe_payload(reply: &[u8]) -> (Option<u8>, bool) {
     let parsed: Option<Value> = serde_json::from_slice(reply).ok();
+    extract_status(parsed.as_ref())
+}
+
+fn extract_status(parsed: Option<&Value>) -> (Option<u8>, bool) {
     let rcode = parsed
-        .as_ref()
         .and_then(|v| v.get("Status"))
         .and_then(Value::as_u64)
         .and_then(|n| u8::try_from(n).ok());
     let truncated = parsed
-        .as_ref()
         .and_then(|v| v.get("TC"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    (rcode, truncated)
+}
+
+pub(super) fn inspect_payload(shared: &Shared, query: &JsonQuery, reply: &[u8]) -> JsonVerdict {
+    let parsed: Option<Value> = serde_json::from_slice(reply).ok();
+    let (rcode, truncated) = extract_status(parsed.as_ref());
     if let Some(doc) = parsed.as_ref()
         && question_matches(doc, query)
     {
@@ -150,13 +158,21 @@ fn extract_cname_chain(doc: &Value, question_host: &str) -> Vec<String> {
 }
 
 fn normalize_name(raw: &str) -> Option<String> {
-    let trimmed = raw.trim().trim_end_matches('.');
+    let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
-    crate::host::canonical_authority(trimmed, "https", 443)
-        .filter(|name| !name.explicit_port)
-        .map(|name| name.host)
+    let host = crate::host::canonical_authority(trimmed, "https", 443)
+        .filter(|name| !name.explicit_port && !name.host.starts_with('['))
+        .map(|name| name.host)?;
+    if host.len() > 253
+        || host
+            .split('.')
+            .any(|label| label.is_empty() || label.len() > 63)
+    {
+        return None;
+    }
+    Some(host)
 }
 
 pub(super) fn blocked_json(host: &str, kind: u16, mode: BlockResponse) -> (Bytes, u8) {
@@ -194,11 +210,13 @@ pub(super) fn blocked_json(host: &str, kind: u16, mode: BlockResponse) -> (Bytes
 }
 
 fn parse_rr_type(raw: &str) -> Option<u16> {
-    let trimmed = raw.trim();
-    if let Ok(num) = trimmed.parse::<u16>() {
+    if raw.is_empty() || raw.bytes().any(|b| b.is_ascii_whitespace()) {
+        return None;
+    }
+    if let Ok(num) = raw.parse::<u16>() {
         return (num > 0).then_some(num);
     }
-    match trimmed.to_ascii_uppercase().as_str() {
+    match raw.to_ascii_uppercase().as_str() {
         "A" => Some(TYPE_A),
         "NS" => Some(2),
         "CNAME" => Some(TYPE_CNAME),
@@ -212,5 +230,39 @@ fn parse_rr_type(raw: &str) -> Option<u16> {
         "HTTPS" => Some(65),
         "ANY" => Some(255),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_query_enforces_dns_name_and_type_bounds() {
+        let q = parse_query("Ads.Test.", None).unwrap();
+        assert_eq!(q.host, "ads.test");
+        assert_eq!(q.kind, TYPE_A);
+
+        let empty_type = parse_query("ads.test", Some("")).unwrap();
+        assert_eq!(empty_type.kind, TYPE_A);
+
+        assert!(parse_query("ads.test", Some("   ")).is_none());
+        assert!(parse_query("ads.test", Some(" A ")).is_none());
+        assert!(parse_query("ads.test..", None).is_none());
+        assert!(parse_query("[::1]", None).is_none());
+        assert!(parse_query(&format!("{}.test", "a".repeat(64)), None).is_none());
+        assert!(
+            parse_query(
+                &format!(
+                    "{}.{}.{}.{}.test",
+                    "a".repeat(63),
+                    "b".repeat(63),
+                    "c".repeat(63),
+                    "d".repeat(63)
+                ),
+                None,
+            )
+            .is_none()
+        );
     }
 }

@@ -99,18 +99,51 @@ pub(crate) fn parse_content_encoding(headers: &HeaderMap) -> ContentEncoding {
     }
 }
 
-/// Whether `Cache-Control` includes the `no-transform` directive.
+/// Whether `Cache-Control` includes a standalone `no-transform` directive,
+/// ignoring commas and opaque bytes inside quoted directive values.
 pub(crate) fn has_no_transform(headers: &HeaderMap) -> bool {
-    headers.get_all(CACHE_CONTROL).iter().any(|value| {
-        value.to_str().is_ok_and(|text| {
-            text.split(',').any(|directive| {
-                directive
-                    .split('=')
-                    .next()
-                    .is_some_and(|name| name.trim_ascii().eq_ignore_ascii_case("no-transform"))
-            })
-        })
-    })
+    headers
+        .get_all(CACHE_CONTROL)
+        .iter()
+        .any(|value| has_cache_directive(value.as_bytes(), b"no-transform"))
+}
+
+fn has_cache_directive(bytes: &[u8], target: &[u8]) -> bool {
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (idx, &b) in bytes.iter().enumerate() {
+        if in_quotes {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_quotes = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_quotes = true,
+            b',' => {
+                if cache_directive_matches(&bytes[start..idx], target) {
+                    return true;
+                }
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    cache_directive_matches(&bytes[start..], target)
+}
+
+fn cache_directive_matches(directive: &[u8], target: &[u8]) -> bool {
+    let name = directive
+        .split(|&b| b == b'=')
+        .next()
+        .unwrap_or(&[])
+        .trim_ascii();
+    name.eq_ignore_ascii_case(target)
 }
 
 /// Whether the client explicitly forbids `identity` (unencoded) responses.
@@ -215,13 +248,42 @@ fn is_supported_token(name: &str) -> bool {
 }
 
 pub(crate) fn is_zero_q(params: &str) -> bool {
-    params.split(';').any(|param| {
+    split_unquoted(params, b';').into_iter().any(|param| {
         let Some((k, v)) = param.trim_ascii().split_once('=') else {
             return false;
         };
         k.trim_ascii().eq_ignore_ascii_case("q")
             && v.trim_ascii().parse::<f32>().is_ok_and(|q| q <= 0.0)
     })
+}
+
+/// Splits an HTTP header field on unquoted `sep` bytes, honoring `\"` escapes
+/// inside quoted strings.
+pub(crate) fn split_unquoted(text: &str, sep: u8) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (idx, &b) in text.as_bytes().iter().enumerate() {
+        if in_quotes {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_quotes = false;
+            }
+            continue;
+        }
+        if b == b'"' {
+            in_quotes = true;
+        } else if b == sep {
+            out.push(&text[start..idx]);
+            start = idx + 1;
+        }
+    }
+    out.push(&text[start..]);
+    out
 }
 
 fn expand_wildcard(params: &str, named: &HashSet<String>) -> Option<String> {
@@ -411,7 +473,7 @@ fn strip_representation_headers(headers: &mut HeaderMap) {
     strip_digest_headers(headers);
 }
 
-fn strip_digest_headers(headers: &mut HeaderMap) {
+pub(crate) fn strip_digest_headers(headers: &mut HeaderMap) {
     for name in ["content-md5", "digest", "content-digest", "repr-digest"] {
         headers.remove(name);
     }

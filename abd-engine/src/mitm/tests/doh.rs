@@ -19,7 +19,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use hyper::header::{
-    ACCEPT, ACCEPT_ENCODING, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE, HeaderValue, SET_COOKIE,
+    ACCEPT, ACCEPT_ENCODING, ACCEPT_RANGES, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_TYPE,
+    HeaderValue, SET_COOKIE,
 };
 use serde_json::{Value, json};
 
@@ -144,15 +145,53 @@ fn json_fixture(query: &str) -> Response<Full<Bytes>> {
 
 pub(super) async fn handle_fixture(
     req: Request<Incoming>,
-) -> std::ops::ControlFlow<Response<Full<Bytes>>, Request<Incoming>> {
+) -> std::ops::ControlFlow<
+    Response<http_body_util::combinators::BoxBody<Bytes, std::convert::Infallible>>,
+    Request<Incoming>,
+> {
     match req.uri().path() {
-        "/dns-query" => handle_dns_query_fixture(req).await,
-        "/resolve" if *req.method() == Method::GET => {
-            std::ops::ControlFlow::Break(json_fixture(req.uri().query().unwrap_or("")))
+        "/dns-query" => match handle_dns_query_fixture(req).await {
+            std::ops::ControlFlow::Break(resp) => {
+                std::ops::ControlFlow::Break(resp.map(BodyExt::boxed))
+            }
+            std::ops::ControlFlow::Continue(req) => std::ops::ControlFlow::Continue(req),
+        },
+        "/resolve" if *req.method() == Method::GET => std::ops::ControlFlow::Break(
+            json_fixture(req.uri().query().unwrap_or("")).map(BodyExt::boxed),
+        ),
+        "/review-dns" => {
+            std::ops::ControlFlow::Break(handle_review_fixture(req).await.map(BodyExt::boxed))
         }
-        "/review-dns" => std::ops::ControlFlow::Break(handle_review_fixture(req).await),
-        "/doh-gzip" => std::ops::ControlFlow::Break(handle_gzip_fixture(req).await),
-        _ => handle_edge_fixture(req).await,
+        "/doh-gzip" => {
+            std::ops::ControlFlow::Break(handle_gzip_fixture(req).await.map(BodyExt::boxed))
+        }
+        "/doh-digest" => {
+            std::ops::ControlFlow::Break(handle_digest_fixture(req).map(BodyExt::boxed))
+        }
+        "/doh-no-transform" => {
+            std::ops::ControlFlow::Break(handle_no_transform_fixture(req).map(BodyExt::boxed))
+        }
+        "/doh-no-transform-nxdomain" => {
+            std::ops::ControlFlow::Break(handle_no_transform_nxdomain_fixture().map(BodyExt::boxed))
+        }
+        "/doh-no-transform-truncated" => std::ops::ControlFlow::Break(
+            handle_no_transform_truncated_fixture().map(BodyExt::boxed),
+        ),
+        "/doh-no-transform-trailer" => {
+            std::ops::ControlFlow::Break(handle_no_transform_trailer_fixture())
+        }
+        "/doh-no-transform-broken" => {
+            std::ops::ControlFlow::Break(handle_no_transform_broken_fixture().map(BodyExt::boxed))
+        }
+        "/doh-echo-post" => {
+            std::ops::ControlFlow::Break(handle_echo_post_fixture(req).await.map(BodyExt::boxed))
+        }
+        _ => match handle_edge_fixture(req).await {
+            std::ops::ControlFlow::Break(resp) => {
+                std::ops::ControlFlow::Break(resp.map(BodyExt::boxed))
+            }
+            std::ops::ControlFlow::Continue(req) => std::ops::ControlFlow::Continue(req),
+        },
     }
 }
 
@@ -245,6 +284,111 @@ async fn handle_gzip_fixture(req: Request<Incoming>) -> Response<Full<Bytes>> {
         .header(CONTENT_TYPE, mime)
         .header(CONTENT_ENCODING, "gzip")
         .body(Full::new(Bytes::from(gz)))
+        .unwrap()
+}
+
+fn handle_digest_fixture(req: Request<Incoming>) -> Response<Full<Bytes>> {
+    let mut resp = json_fixture(req.uri().query().unwrap_or(""));
+    let headers = resp.headers_mut();
+    headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    headers.insert("content-md5", HeaderValue::from_static("deadbeef"));
+    headers.insert("digest", HeaderValue::from_static("sha-256=deadbeef"));
+    headers.insert(
+        "content-digest",
+        HeaderValue::from_static("sha-256=:deadbeef:"),
+    );
+    headers.insert(
+        "repr-digest",
+        HeaderValue::from_static("sha-256=:deadbeef:"),
+    );
+    resp
+}
+
+fn handle_no_transform_fixture(req: Request<Incoming>) -> Response<Full<Bytes>> {
+    let mut resp = json_fixture(req.uri().query().unwrap_or(""));
+    resp.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-transform"));
+    resp
+}
+
+fn handle_no_transform_nxdomain_fixture() -> Response<Full<Bytes>> {
+    let doc = json!({
+        "Status": 3,
+        "TC": false,
+        "RD": true,
+        "RA": true,
+        "Question": [{ "name": "missing.test.", "type": 1 }],
+        "Answer": []
+    });
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, DNS_JSON)
+        .header(CACHE_CONTROL, "no-transform")
+        .body(Full::new(Bytes::from(serde_json::to_vec(&doc).unwrap())))
+        .unwrap()
+}
+
+fn handle_no_transform_truncated_fixture() -> Response<Full<Bytes>> {
+    let doc = json!({
+        "Status": 0,
+        "TC": true,
+        "RD": true,
+        "RA": true,
+        "Question": [{ "name": "good.test.", "type": 1 }],
+        "Answer": []
+    });
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, DNS_JSON)
+        .header(CACHE_CONTROL, "no-transform")
+        .body(Full::new(Bytes::from(serde_json::to_vec(&doc).unwrap())))
+        .unwrap()
+}
+
+fn handle_no_transform_trailer_fixture()
+-> Response<http_body_util::combinators::BoxBody<Bytes, std::convert::Infallible>> {
+    let mut frames = std::collections::VecDeque::new();
+    frames.push_back(hyper::body::Frame::data(Bytes::from_static(
+        br#"{"Status":3,"TC":true}"#,
+    )));
+    let mut trailers = hyper::HeaderMap::new();
+    trailers.insert("x-dns-trailer", HeaderValue::from_static("1"));
+    frames.push_back(hyper::body::Frame::trailers(trailers));
+    let body =
+        crate::encoding::PrefixBody::new(frames, None, http_body_util::Empty::<Bytes>::new(), None)
+            .boxed();
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, DNS_JSON)
+        .header(CACHE_CONTROL, "no-transform")
+        .body(body)
+        .unwrap()
+}
+
+fn handle_no_transform_broken_fixture() -> Response<Full<Bytes>> {
+    // Declare a larger Content-Length than delivered so the stream fails mid-body.
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, DNS_JSON)
+        .header(CACHE_CONTROL, "no-transform")
+        .header(hyper::header::CONTENT_LENGTH, "100")
+        .body(Full::new(Bytes::from_static(b"{\"Status\":")))
+        .unwrap()
+}
+
+async fn handle_echo_post_fixture(req: Request<Incoming>) -> Response<Full<Bytes>> {
+    let seen_ce = req
+        .headers()
+        .get(CONTENT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let body = req.into_body().collect().await.unwrap().to_bytes();
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, "application/octet-stream")
+        .header("x-seen-ce", HeaderValue::from_str(&seen_ce).unwrap())
+        .body(Full::new(body))
         .unwrap()
 }
 
@@ -1026,4 +1170,334 @@ async fn json_doh_skips_alias_blocking_on_mismatched_question_and_reports_trunca
     assert_eq!(status, StatusCode::OK);
     let ev = forwarded_doh_watch_event(&mut watch).await;
     assert_eq!(ev["dns"]["outcome"], "truncated");
+}
+
+#[tokio::test]
+async fn wire_get_on_dns_query_path_respects_zero_q_accept() {
+    let rig = rig(Setup {
+        rules: "||ads.test^\n",
+        ..Setup::default()
+    })
+    .await;
+    let encoded = URL_SAFE_NO_PAD.encode(dns_query(0x6162, "ads.test", 1));
+    for accept in [
+        "application/json, application/dns-message;q=0",
+        "application/*;q=0",
+        "*/*;q=0",
+        "application/json",
+        r#"text/html;p="a,application/dns-message", application/json"#,
+    ] {
+        let req = Request::get(format!("https://{HOST}/dns-query?dns={encoded}"))
+            .header(hyper::header::HOST, HOST)
+            .header(ACCEPT, accept)
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let (_, status, body) = send_bytes(&rig, H1, req).await;
+        assert_eq!(status, StatusCode::OK, "accept={accept}");
+        // Upstream returned 203.0.113.7 instead of a synthesized 0.0.0.0 block.
+        assert_eq!(
+            &body[body.len() - 4..],
+            &[203, 0, 113, 7],
+            "accept={accept}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn rewritten_uncompressed_doh_strips_digest_and_range_headers() {
+    let rig = rig(Setup {
+        rules: "||ads.test^\n",
+        ..Setup::default()
+    })
+    .await;
+    *rig.ctx.selection.dns.write().unwrap() = Arc::new(DnsConfig {
+        cname_uncloaking: true,
+        ..DnsConfig::default()
+    });
+    let req = Request::get(format!(
+        "https://{HOST}/doh-digest?name=cloaked.test&type=A"
+    ))
+    .header(hyper::header::HOST, HOST)
+    .header(ACCEPT, DNS_JSON)
+    .body(Full::new(Bytes::new()))
+    .unwrap();
+    let (headers, status, body) = send_bytes(&rig, H1, req).await;
+    assert_eq!(status, StatusCode::OK);
+    let doc: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(doc["Answer"][0]["data"], "0.0.0.0");
+    assert_eq!(headers[CACHE_CONTROL], "no-store");
+    for name in [
+        "accept-ranges",
+        "content-md5",
+        "digest",
+        "content-digest",
+        "repr-digest",
+    ] {
+        assert!(
+            !headers.contains_key(name),
+            "rewritten DoH response must strip {name}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn no_transform_skips_doh_rewriting_while_preserving_activity() {
+    let rig = rig(Setup {
+        rules: "||ads.test^\n",
+        ..Setup::default()
+    })
+    .await;
+    *rig.ctx.selection.dns.write().unwrap() = Arc::new(DnsConfig {
+        cname_uncloaking: true,
+        ..DnsConfig::default()
+    });
+    let mut watch = rig.ctx.services.live.join(None).unwrap();
+
+    // Response-side no-transform keeps CNAME answer intact and records reply + rcode.
+    let req = Request::get(format!(
+        "https://{HOST}/doh-no-transform?name=cloaked.test&type=A"
+    ))
+    .header(hyper::header::HOST, HOST)
+    .header(ACCEPT, DNS_JSON)
+    .body(Full::new(Bytes::new()))
+    .unwrap();
+    let (headers, status, body) = send_bytes(&rig, H1, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[CACHE_CONTROL], "no-transform");
+    let doc: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(doc["Answer"][1]["data"], "203.0.113.9");
+    let ev = forwarded_doh_watch_event(&mut watch).await;
+    assert_eq!(ev["dns"]["outcome"], "reply");
+    assert_eq!(ev["dns"]["rcode"], 0);
+
+    // Response-side no-transform still reports NXDOMAIN rcode and Truncated accurately.
+    let nx_req = Request::get(format!(
+        "https://{HOST}/doh-no-transform-nxdomain?name=missing.test&type=A"
+    ))
+    .header(hyper::header::HOST, HOST)
+    .header(ACCEPT, DNS_JSON)
+    .body(Full::new(Bytes::new()))
+    .unwrap();
+    let (_, status, _) = send_bytes(&rig, H1, nx_req).await;
+    assert_eq!(status, StatusCode::OK);
+    let ev = forwarded_doh_watch_event(&mut watch).await;
+    assert_eq!(ev["dns"]["outcome"], "reply");
+    assert_eq!(ev["dns"]["rcode"], 3);
+
+    let tc_req = Request::get(format!(
+        "https://{HOST}/doh-no-transform-truncated?name=good.test&type=A"
+    ))
+    .header(hyper::header::HOST, HOST)
+    .header(ACCEPT, DNS_JSON)
+    .body(Full::new(Bytes::new()))
+    .unwrap();
+    let (_, status, _) = send_bytes(&rig, H1, tc_req).await;
+    assert_eq!(status, StatusCode::OK);
+    let ev = forwarded_doh_watch_event(&mut watch).await;
+    assert_eq!(ev["dns"]["outcome"], "truncated");
+
+    // Request-side no-transform over real H1 and H2 skips wire CNAME rewriting and records rcode.
+    for alpn in [H1, BOTH] {
+        let proto_rig = super::rig(Setup {
+            rules: "||ads.test^\n",
+            alpn,
+            ..Setup::default()
+        })
+        .await;
+        *proto_rig.ctx.selection.dns.write().unwrap() = Arc::new(DnsConfig {
+            cname_uncloaking: true,
+            ..DnsConfig::default()
+        });
+        let mut proto_watch = proto_rig.ctx.services.live.join(None).unwrap();
+        let wire_req = Request::post(format!("https://{HOST}/dns-query"))
+            .header(hyper::header::HOST, HOST)
+            .header(CONTENT_TYPE, DNS_MESSAGE)
+            .header(CACHE_CONTROL, "no-transform")
+            .body(Full::new(Bytes::from(dns_query(0x7273, "cloaked.test", 1))))
+            .unwrap();
+        let (_, status, body) = send_bytes(&proto_rig, alpn, wire_req).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(&body[body.len() - 4..], &[203, 0, 113, 9]);
+        let ev = forwarded_doh_watch_event(&mut proto_watch).await;
+        assert_eq!(ev["dns"]["outcome"], "reply");
+        assert_eq!(ev["dns"]["rcode"], 0);
+    }
+}
+
+#[tokio::test]
+async fn h2_no_transform_preserves_trailers_and_records_failed_stream() {
+    // H2 trailer-bearing no-transform JSON response preserves body + trailer and
+    // still records truncated + rcode 3.
+    let h2_rig = super::rig(Setup {
+        rules: "||ads.test^\n",
+        alpn: BOTH,
+        ..Setup::default()
+    })
+    .await;
+    let mut h2_watch = h2_rig.ctx.services.live.join(None).unwrap();
+    let tls = h2_rig.handshake(Trust::System, BOTH).await.unwrap();
+    assert_eq!(tls.get_ref().1.alpn_protocol(), Some(b"h2".as_slice()));
+    let (mut tx, conn) =
+        hyper::client::conn::http2::handshake(TokioExecutor::new(), TokioIo::new(tls))
+            .await
+            .unwrap();
+    tokio::spawn(async move {
+        let _ = conn.await;
+    });
+    let trailer_req = Request::get(format!(
+        "https://{HOST}/doh-no-transform-trailer?name=missing.test&type=A"
+    ))
+    .header(ACCEPT, DNS_JSON)
+    .body(Full::new(Bytes::new()))
+    .unwrap();
+    let resp = tx.send_request(trailer_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()[CACHE_CONTROL], "no-transform");
+    let collected = resp.into_body().collect().await.unwrap();
+    assert_eq!(
+        collected.trailers().unwrap()["x-dns-trailer"],
+        "1",
+        "H2 trailer must be preserved"
+    );
+    assert_eq!(collected.to_bytes().as_ref(), br#"{"Status":3,"TC":true}"#);
+    let ev = forwarded_doh_watch_event(&mut h2_watch).await;
+    assert_eq!(ev["dns"]["outcome"], "truncated");
+    assert_eq!(ev["dns"]["rcode"], 3);
+
+    // Mid-body stream failure on a no-transform response records failed.
+    let broken_req = Request::get(format!(
+        "https://{HOST}/doh-no-transform-broken?name=good.test&type=A"
+    ))
+    .header(ACCEPT, DNS_JSON)
+    .body(Full::new(Bytes::new()))
+    .unwrap();
+    if let Ok(resp) = tx.send_request(broken_req).await {
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert!(resp.into_body().collect().await.is_err());
+    }
+    let ev = forwarded_doh_watch_event(&mut h2_watch).await;
+    assert_eq!(ev["dns"]["outcome"], "failed");
+}
+
+#[tokio::test]
+async fn wire_get_accept_handles_parameterized_ranges() {
+    let rig = rig(Setup {
+        rules: "||ads.test^\n",
+        ..Setup::default()
+    })
+    .await;
+    let encoded = URL_SAFE_NO_PAD.encode(dns_query(0x6163, "ads.test", 1));
+
+    // Parameterized exclusion does not exclude plain application/dns-message; */*;q=1 allows it.
+    let allowed = Request::get(format!("https://{HOST}/dns-query?dns={encoded}"))
+        .header(hyper::header::HOST, HOST)
+        .header(
+            ACCEPT,
+            r#"application/dns-message;profile="special";q=0, */*;q=1"#,
+        )
+        .body(Full::new(Bytes::new()))
+        .unwrap();
+    let (_, status, body) = send_bytes(&rig, H1, allowed).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(&body[body.len() - 4..], &[0, 0, 0, 0]);
+
+    // Parameterized allowance does not override explicit plain q=0 exclusion.
+    let declined = Request::get(format!("https://{HOST}/dns-query?dns={encoded}"))
+        .header(hyper::header::HOST, HOST)
+        .header(
+            ACCEPT,
+            r#"application/dns-message;q=0, application/dns-message;profile="special";q=1"#,
+        )
+        .body(Full::new(Bytes::new()))
+        .unwrap();
+    let (_, status, body) = send_bytes(&rig, H1, declined).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(&body[body.len() - 4..], &[203, 0, 113, 7]);
+}
+
+#[tokio::test]
+async fn json_doh_defaults_empty_type_and_ignores_invalid_queries_without_dns_activity() {
+    let rig = rig(Setup {
+        rules: "||ads.test^\n",
+        ..Setup::default()
+    })
+    .await;
+    let mut watch = rig.ctx.services.live.join(None).unwrap();
+
+    let empty_type = Request::get(format!("https://{HOST}/resolve?name=ads.test&type="))
+        .header(hyper::header::HOST, HOST)
+        .header(ACCEPT, DNS_JSON)
+        .body(Full::new(Bytes::new()))
+        .unwrap();
+    let (_, status, body) = send_bytes(&rig, H1, empty_type).await;
+    assert_eq!(status, StatusCode::OK);
+    let doc: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(doc["Answer"][0]["data"], "0.0.0.0");
+    let ev = only_watch_event(&mut watch).await;
+    assert_eq!(ev["dns"]["outcome"], "blocked");
+
+    let encoded_key_aaaa =
+        Request::get(format!("https://{HOST}/resolve?name=ads.test&%74ype=AAAA"))
+            .header(hyper::header::HOST, HOST)
+            .header(ACCEPT, DNS_JSON)
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+    let (_, status, body) = send_bytes(&rig, H1, encoded_key_aaaa).await;
+    assert_eq!(status, StatusCode::OK);
+    let doc: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(doc["Question"][0]["type"], 28);
+    assert_eq!(doc["Answer"][0]["data"], "::");
+    let ev = only_watch_event(&mut watch).await;
+    assert_eq!(ev["dns"]["outcome"], "blocked");
+    assert_eq!(ev["dns"]["query_type"], 28);
+
+    for query in [
+        "name=ads.test..&type=A",
+        "name=%5B::1%5D&type=A",
+        "name=ads.test&type=%FF",
+        "name=ads.test&type=%20",
+        "name=ads.test&%74ype=%FF",
+    ] {
+        let req = Request::get(format!("https://{HOST}/resolve?{query}"))
+            .header(hyper::header::HOST, HOST)
+            .header(ACCEPT, DNS_JSON)
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let (_, status, body) = send_bytes(&rig, H1, req).await;
+        assert_eq!(status, StatusCode::OK, "query={query}");
+        let doc: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(doc["Answer"][0]["data"], "203.0.113.7", "query={query}");
+        // Only the HTTP request event is emitted; no inner DNS event is recorded.
+        let ev = only_watch_event(&mut watch).await;
+        assert!(
+            ev.get("dns").is_none(),
+            "unexpected DNS event for {query}: {ev}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn compressed_wire_post_passes_through_unchanged_without_dns_activity() {
+    let rig = rig(Setup {
+        rules: "||ads.test^\n",
+        ..Setup::default()
+    })
+    .await;
+    let mut watch = rig.ctx.services.live.join(None).unwrap();
+    let mut enc = GzEncoder::new(Vec::new(), Compression::default());
+    enc.write_all(&dns_query(0x7475, "ads.test", 1)).unwrap();
+    let gz = enc.finish().unwrap();
+
+    let req = Request::post(format!("https://{HOST}/doh-echo-post"))
+        .header(hyper::header::HOST, HOST)
+        .header(CONTENT_TYPE, DNS_MESSAGE)
+        .header(CONTENT_ENCODING, "gzip")
+        .body(Full::new(Bytes::from(gz.clone())))
+        .unwrap();
+    let (headers, status, body) = send_bytes(&rig, H1, req).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["x-seen-ce"], "gzip");
+    assert_eq!(body.as_ref(), gz.as_slice());
+    let ev = only_watch_event(&mut watch).await;
+    assert!(ev.get("dns").is_none(), "unexpected DNS event: {ev}");
 }

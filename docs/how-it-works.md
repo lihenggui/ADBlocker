@@ -729,8 +729,9 @@ retires the previous pool. The engine checks the transaction ID and question bef
 relaying plain upstream replies. If a resolver fails, it tries the next one.
 
 The engine resets TCP 853 to the virtual resolver, so Android's automatic
-Private DNS probes can retry in plain DNS. Strict Private DNS and app DoH
-can bypass this filter.
+Private DNS probes can retry in plain DNS. Strict Private DNS and uninspected
+app DoH can bypass this filter; standard DoH inside decrypted HTTPS
+connections is filtered in place.
 
 ### DNS sent directly by apps in the VPN
 

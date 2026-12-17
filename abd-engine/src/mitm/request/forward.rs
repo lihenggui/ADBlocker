@@ -147,7 +147,7 @@ pub(super) async fn send<'a>(
         ForwardOutcome::UpstreamError => Ok(response),
         ForwardOutcome::Forwarded { allow_transform } => {
             if let Some(doh) = doh {
-                Ok(doh::inspect_response(shared, response, doh).await)
+                Ok(doh::inspect_response(shared, response, doh, allow_transform).await)
             } else {
                 Ok(hide(filters, response, hiding.filter(|_| allow_transform)).await)
             }

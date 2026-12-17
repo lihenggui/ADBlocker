@@ -201,7 +201,7 @@ async fn rig(setup: Setup) -> Rig {
                         hits.fetch_add(1, Relaxed);
                         let mut req = match doh::handle_fixture(req).await {
                             std::ops::ControlFlow::Break(response) => {
-                                return Ok(response.map(BodyExt::boxed));
+                                return Ok(response);
                             }
                             std::ops::ControlFlow::Continue(req) => req,
                         };
