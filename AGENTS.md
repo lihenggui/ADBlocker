@@ -107,12 +107,12 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
 
 ## Contracts between components
 
-- The fwmark bits `MARK_CAPTURE` and `MARK_BYPASS` (`abd/src/capture.rs`)
-  are outside the bits netd uses and the bit other root modules mark with.
-  `scripts/check-device.sh` checks both bits and reads the kernel names from
-  `abd/src/rules.rs`, which owns the chain names, quota and routing table,
-  and from `abd/src/dns/mod.rs`, which owns the lookup table, rule priority,
-  chain and device.
+- The fwmark bits `MARK_CAPTURE`, `MARK_BYPASS` and `MARK_DNS`
+  (`abd/src/capture.rs`) are outside the bits netd uses and the bit other
+  root modules mark with. `scripts/check-device.sh` checks all three bits
+  and reads the kernel names from `abd/src/rules.rs` (chain names, quota and
+  routing table), `abd/src/dns/mod.rs` (lookup table, rule priority, chains
+  and device) and `abd/src/xtbpf.rs` (pinned program paths).
 - `module/*.sh` use the commands `abd run`, `trust remove`, `update`,
   `unhook`, `module-stop`, `app list` and `stats`, and the files
   `abd.pid`, `supervisor.pid`, `abd.log`, `boot-guard` and `boot_pending` in

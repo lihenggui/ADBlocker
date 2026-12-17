@@ -387,9 +387,8 @@ impl Rules {
         for family in Family::BOTH {
             let idx = family as usize;
             if want[idx] && self.chains[idx] != Chain::Linked {
-                let linked = self.chains[idx] == Chain::Linked;
                 self.chains[idx] = Chain::Unknown;
-                install_bpf_chains(self.kernel.tools(), family, self.port, linked)?;
+                install_bpf_chains(self.kernel.tools(), family, self.port)?;
                 self.chains[idx] = Chain::Linked;
             }
         }
@@ -551,13 +550,8 @@ fn bpf_chains(family: Family, port: u16) -> String {
     text
 }
 
-fn install_bpf_chains(
-    tools: &mut dyn Tools,
-    family: Family,
-    port: u16,
-    linked: bool,
-) -> anyhow::Result<()> {
-    install_chains(tools, family, &bpf_chains(family, port), &BPF_JUMPS, linked)
+fn install_bpf_chains(tools: &mut dyn Tools, family: Family, port: u16) -> anyhow::Result<()> {
+    install_chains(tools, family, &bpf_chains(family, port), &BPF_JUMPS, false)
 }
 
 fn install_chain(

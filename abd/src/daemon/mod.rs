@@ -51,8 +51,8 @@ pub async fn run(paths: Paths, bpf: Option<xtbpf::XtBpf>) -> Result<()> {
     } = match setup::open(&paths, bpf) {
         Ok(setup) => setup,
         Err(error) => {
-            if has_bpf {
-                xtbpf::remove_pins();
+            if has_bpf && let Err(pin_err) = xtbpf::remove_pins() {
+                eprintln!("rules: {pin_err:#}");
             }
             return Err(error);
         }
@@ -185,8 +185,8 @@ impl Daemon<'_> {
         let removed = reconcile.remove_capture();
         if let Err(error) = &removed {
             eprintln!("rules: {error:#}");
-        } else {
-            xtbpf::remove_pins();
+        } else if let Err(error) = xtbpf::remove_pins() {
+            eprintln!("rules: {error:#}");
         }
         let listener = if listener_finished {
             Ok(())

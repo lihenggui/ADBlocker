@@ -592,6 +592,9 @@ impl Rules {
         families: Families,
         owners: Owners,
     ) -> anyhow::Result<()> {
+        if self.bpf_cleanup_pending {
+            self.disable_bpf()?;
+        }
         let block_dot_853 = self.block_dot_853;
         let Some(plan) = Plan::new(self.active.as_ref(), uids, families, owners, block_dot_853)
         else {
@@ -601,9 +604,14 @@ impl Rules {
         if plan.capture == Capture::Rearm {
             disarm_all(self.tools.as_mut())?;
         }
+        let mut active_dot = block_dot_853;
         if let Err(error) = self.apply(&plan) {
             if self.bpf.is_some() && is_bpf_rejected(&error) {
                 self.fallback_to_owner(&plan, error)?;
+                // Owner fallback clears DoT 853 until the coordinator confirms
+                // legacy port-53 capture in the matching address families.
+                active_dot = None;
+                self.block_dot_853 = None;
             } else {
                 return match disarm_all(self.tools.as_mut()) {
                     Ok(()) => Err(error),
@@ -616,7 +624,7 @@ impl Rules {
         self.active = Some(Active {
             uids: uids.clone(),
             families,
-            block_dot_853,
+            block_dot_853: active_dot,
         });
         Ok(())
     }
@@ -629,6 +637,7 @@ impl Rules {
         }
         let fallback = Plan {
             capture: Capture::Rearm,
+            block_dot_853: None,
             ..*plan
         };
         if let Err(fallback_err) = self.apply(&fallback) {
@@ -1691,5 +1700,89 @@ mod tests {
             assert!(kernel.capture_gate);
             assert!(kernel.staged["iptables"].contains("--uid-owner 10001-10001"));
         }
+    }
+
+    #[test]
+    fn xtbpf_set_refuses_owner_rules_while_bpf_cleanup_is_pending_and_recovers() {
+        let fake = Fake::default();
+        let selector = std::sync::Arc::new(FakeSelector::default());
+        let mut rules = Rules::with(
+            Box::new(fake.clone()),
+            40000,
+            Some(XtBpf::from_selector(selector)),
+        );
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(rules.using_bpf());
+
+        // Block chain removal so disable_bpf leaves bpf_cleanup_pending = true.
+        fake.0.borrow_mut().blocked.push("ip6tables");
+        assert!(rules.disable_bpf().is_err());
+        assert!(!rules.using_bpf());
+        assert!(!rules.bpf_chains_clean());
+
+        // A subsequent owner-mode set must retry BPF cleanup instead of installing
+        // owner rules while leaving bpf_cleanup_pending stuck true.
+        fake.0.borrow_mut().commands.clear();
+        assert!(
+            rules
+                .set(&chosen(), Families::Ipv4, Owners::Confirmed)
+                .is_err()
+        );
+        assert!(!rules.bpf_chains_clean());
+        assert!(
+            !fake
+                .0
+                .borrow()
+                .commands
+                .iter()
+                .any(|cmd| cmd.contains("iptables-restore") || cmd.contains("ip6tables-restore")),
+            "owner restore must not run while BPF cleanup is pending"
+        );
+
+        // Once ip6tables is unblocked, set completes cleanup and installs owner rules.
+        fake.0.borrow_mut().blocked.clear();
+        rules
+            .set(&chosen(), Families::Ipv4, Owners::Confirmed)
+            .unwrap();
+        assert!(rules.bpf_chains_clean());
+        let kernel = fake.0.borrow();
+        assert!(kernel.capture_gate);
+        assert_eq!(kernel.routes, [true, false]);
+        assert!(kernel.staged["iptables"].contains("--uid-owner 10001-10001"));
+    }
+
+    #[test]
+    fn xtbpf_owner_fallback_clears_dot_853_until_legacy_dns_is_confirmed() {
+        let fake = Fake::default();
+        let selector = std::sync::Arc::new(FakeSelector::default());
+        let mut rules = Rules::with(
+            Box::new(fake.clone()),
+            40000,
+            Some(XtBpf::from_selector(selector.clone())),
+        );
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(rules.using_bpf());
+
+        // Trigger permanent BPF config error while enabling TCP 853 rejection.
+        *selector.fail_set_config.lock().unwrap() = Some(libc::EPERM);
+        rules.set_block_dot_853(Some(Families::DualStack));
+        rules
+            .set(&chosen(), Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(!rules.using_bpf());
+        let kernel = fake.0.borrow();
+        assert!(kernel.staged["iptables"].contains("--uid-owner 10001-10001"));
+        assert!(
+            !kernel.staged["iptables"].contains("--reject-with tcp-reset"),
+            "owner fallback must not reject TCP 853 before legacy DNS is confirmed"
+        );
+        assert!(
+            !kernel.staged["ip6tables"].contains("--reject-with tcp-reset"),
+            "owner fallback must not reject IPv6 TCP 853 before legacy DNS is confirmed"
+        );
     }
 }

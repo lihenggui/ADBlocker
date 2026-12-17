@@ -119,7 +119,18 @@ fn dispatch_command(paths: Paths, args: &[&str]) -> Result<()> {
                 lifecycle::await_pid(&paths)?;
             }
             let bpf = init_xtbpf();
-            abd_engine::runtime::build()?.block_on(daemon::run(paths, bpf))
+            let runtime = match abd_engine::runtime::build() {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    if bpf.is_some()
+                        && let Err(pin_err) = xtbpf::remove_pins()
+                    {
+                        eprintln!("rules: {pin_err:#}");
+                    }
+                    return Err(error.into());
+                }
+            };
+            runtime.block_on(daemon::run(paths, bpf))
         }
         // Before any thread is started: see trust.rs.
         ["trust", "mount", rest @ ..] if matches!(rest.len(), 2 | 3) => {
@@ -195,6 +206,7 @@ fn init_xtbpf() -> Option<xtbpf::XtBpf> {
         return None;
     }
     if xtbpf::has_pins() {
+        eprintln!("rules: stale xt_bpf pins remain after unhook; using owner rules");
         return None;
     }
     match xtbpf::open() {
@@ -214,8 +226,13 @@ fn init_xtbpf() -> Option<xtbpf::XtBpf> {
 /// routes, before anything waits for the packet filter's.
 fn unhook_steps() -> [Result<()>; 3] {
     let steps = [dns::withdraw(), rules::unhook(), dns::clear()];
-    if steps[1].is_ok() && steps[2].is_ok() {
-        xtbpf::remove_pins();
+    if steps[1].is_ok()
+        && steps[2].is_ok()
+        && let Err(error) = xtbpf::remove_pins()
+    {
+        // Keep unhook exit codes tied to capture withdrawal so owner-mode
+        // fallback can still start if bpffs rejects pin deletion.
+        eprintln!("unhook: {error:#}");
     }
     steps
 }

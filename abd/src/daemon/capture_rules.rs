@@ -115,6 +115,7 @@ pub(super) struct CaptureRules<T = rules::Rules, D = dns::Dns> {
     dns: D,
     want_block_dot_853: bool,
     pins_pending_removal: bool,
+    remove_pins: Box<dyn FnMut() -> Result<()>>,
     dns_uids: BTreeSet<u32>,
     dns_families: Option<rules::Families>,
 }
@@ -129,11 +130,16 @@ impl CaptureRules<rules::Rules, dns::Dns> {
 
 impl<T: TcpCapture, D: DnsCapture> CaptureRules<T, D> {
     pub(super) fn new(tcp: T, dns: D) -> Self {
+        Self::with_pin_remover(tcp, dns, Box::new(crate::xtbpf::remove_pins))
+    }
+
+    fn with_pin_remover(tcp: T, dns: D, remove_pins: Box<dyn FnMut() -> Result<()>>) -> Self {
         Self {
             tcp,
             dns,
             want_block_dot_853: false,
             pins_pending_removal: false,
+            remove_pins,
             dns_uids: BTreeSet::new(),
             dns_families: None,
         }
@@ -163,9 +169,100 @@ impl<T: TcpCapture, D: DnsCapture> CaptureRules<T, D> {
             && self.tcp.bpf_chains_clean()
             && self.dns.bpf_chains_clean()
         {
-            crate::xtbpf::remove_pins();
-            self.pins_pending_removal = false;
+            match (self.remove_pins)() {
+                Ok(()) => self.pins_pending_removal = false,
+                Err(error) => eprintln!("rules: {error:#}"),
+            }
         }
+    }
+
+    fn disable_dns_bpf(&mut self) {
+        self.pins_pending_removal = true;
+        if let Err(error) = self.dns.disable_bpf() {
+            eprintln!("dns: {error:#}");
+        }
+        self.try_remove_pins();
+    }
+
+    fn sync_dns_bpf_fallback(&mut self) -> bool {
+        if !(self.dns.bpf_rejected() && self.tcp.using_bpf()) {
+            return false;
+        }
+        self.pins_pending_removal = true;
+        if let Err(error) = self.tcp.disable_bpf() {
+            eprintln!("rules: {error:#}");
+        }
+        self.try_remove_pins();
+        true
+    }
+
+    fn install_dns(&mut self, lookups: &BTreeSet<u32>, families: rules::Families) -> bool {
+        let installed = self.dns.set(lookups, families);
+        if installed && !lookups.is_empty() {
+            self.dns_uids = lookups.clone();
+            self.dns_families = Some(families);
+        } else {
+            self.dns_uids.clear();
+            self.dns_families = None;
+        }
+        installed
+    }
+
+    fn clear_dns(&mut self, families: rules::Families) {
+        if !self.dns.set(&BTreeSet::new(), families) {
+            // Best-effort netlink withdrawal if rule update already failed.
+            let _ = self.dns.withdraw();
+        }
+        self.dns_uids.clear();
+        self.dns_families = None;
+    }
+
+    fn dot_for_dns(
+        &self,
+        dns_installed: bool,
+        uids: &BTreeSet<u32>,
+        families: rules::Families,
+    ) -> Option<rules::Families> {
+        if dns_installed && !uids.is_empty() {
+            self.want_block_dot_853
+                .then(|| self.dns.active_families(families))
+                .flatten()
+        } else {
+            None
+        }
+    }
+
+    fn apply_second_tcp_update(
+        &mut self,
+        uids: &BTreeSet<u32>,
+        families: rules::Families,
+        final_dot: Option<rules::Families>,
+    ) -> Result<()> {
+        let tcp_was_bpf = self.tcp.using_bpf();
+        self.tcp.set_block_dot_853(final_dot);
+        let updated = self.tcp.set(uids, families, rules::Owners::Confirmed);
+        if tcp_was_bpf && !self.tcp.using_bpf() {
+            self.disable_dns_bpf();
+            if updated.is_ok() {
+                let dns_installed = self.install_dns(uids, families);
+                let migrated_dot = self.dot_for_dns(dns_installed, uids, families);
+                // `Rules::fallback_to_owner` installs owner rules with DoT 853
+                // disabled, so enable it only after legacy DNS is confirmed.
+                if migrated_dot.is_some() {
+                    self.tcp.set_block_dot_853(migrated_dot);
+                    let adjusted = self.tcp.set(uids, families, rules::Owners::Confirmed);
+                    if adjusted.is_err() {
+                        self.clear_dns(families);
+                    }
+                    return adjusted;
+                }
+                return Ok(());
+            }
+        }
+        if updated.is_err() {
+            self.clear_dns(families);
+        }
+        updated
     }
 
     /// Only refuse TCP 853 when port-53 DNS capture is live and installed for
@@ -178,6 +275,17 @@ impl<T: TcpCapture, D: DnsCapture> CaptureRules<T, D> {
     /// none are brought for apps whose connections are not. A failure of
     /// lookup capture is its own, and leaves connections filtered.
     pub(super) fn set(
+        &mut self,
+        uids: &BTreeSet<u32>,
+        families: rules::Families,
+        owners: rules::Owners,
+    ) -> Result<()> {
+        let result = self.apply_set(uids, families, owners);
+        self.try_remove_pins();
+        result
+    }
+
+    fn apply_set(
         &mut self,
         uids: &BTreeSet<u32>,
         families: rules::Families,
@@ -198,50 +306,18 @@ impl<T: TcpCapture, D: DnsCapture> CaptureRules<T, D> {
         let tcp_was_bpf = self.tcp.using_bpf();
         self.tcp.set_block_dot_853(initial_dot);
         let tcp = self.tcp.set(uids, families, owners);
+        let mut effective_initial_dot = initial_dot;
         if tcp_was_bpf && !self.tcp.using_bpf() {
-            self.pins_pending_removal = true;
-            if let Err(error) = self.dns.disable_bpf() {
-                eprintln!("dns: {error:#}");
-            }
-            self.try_remove_pins();
+            self.disable_dns_bpf();
+            effective_initial_dot = None;
         }
         let lookups = if tcp.is_ok() { uids } else { &BTreeSet::new() };
-        let dns_installed = self.dns.set(lookups, families);
-        if dns_installed && !lookups.is_empty() {
-            self.dns_uids = lookups.clone();
-            self.dns_families = Some(families);
-        } else {
-            self.dns_uids.clear();
-            self.dns_families = None;
-        }
+        let dns_installed = self.install_dns(lookups, families);
+        let tcp_needs_fallback = self.sync_dns_bpf_fallback();
         if tcp.is_ok() {
-            let final_dot = if dns_installed && !uids.is_empty() {
-                self.want_block_dot_853
-                    .then(|| self.dns.active_families(families))
-                    .flatten()
-            } else {
-                None
-            };
-            let tcp_needs_fallback = self.dns.bpf_rejected() && self.tcp.using_bpf();
-            if tcp_needs_fallback {
-                self.pins_pending_removal = true;
-                if let Err(error) = self.tcp.disable_bpf() {
-                    eprintln!("rules: {error:#}");
-                }
-                self.try_remove_pins();
-            }
-            if tcp_needs_fallback || final_dot != initial_dot {
-                self.tcp.set_block_dot_853(final_dot);
-                let updated = self.tcp.set(uids, families, rules::Owners::Confirmed);
-                if updated.is_err() {
-                    if !self.dns.set(&BTreeSet::new(), families) {
-                        // Best-effort netlink withdrawal if rule update already failed.
-                        let _ = self.dns.withdraw();
-                    }
-                    self.dns_uids.clear();
-                    self.dns_families = None;
-                }
-                return updated;
+            let final_dot = self.dot_for_dns(dns_installed, uids, families);
+            if tcp_needs_fallback || final_dot != effective_initial_dot {
+                return self.apply_second_tcp_update(uids, families, final_dot);
             }
         }
         tcp
@@ -281,10 +357,17 @@ mod tests {
         tcp_bpf_dirty: bool,
         dns_bpf_dirty: bool,
         dns_bpf_rejected: bool,
+        fail_tcp_disable_bpf: bool,
         fail_dns_disable_bpf: bool,
+        fail_pin_removal: bool,
+        pin_removal_attempts: usize,
+        pin_removals: usize,
         tcp_fallback_on_set: bool,
+        tcp_fallback_on_call: Option<usize>,
+        tcp_clears_dirty_on_set: bool,
         dns_fallback_on_set: bool,
         dns_give_up_on_set: bool,
+        dns_ok_after_disable_bpf: Option<bool>,
     }
 
     struct FakeTcp {
@@ -308,8 +391,12 @@ mod tests {
         fn disable_bpf(&mut self) -> Result<()> {
             let mut log = self.log.borrow_mut();
             log.tcp_bpf = false;
-            log.tcp_bpf_dirty = false;
             log.events.push("tcp disable_bpf".to_owned());
+            if log.fail_tcp_disable_bpf {
+                log.tcp_bpf_dirty = true;
+                bail!("tcp cleanup failed");
+            }
+            log.tcp_bpf_dirty = false;
             Ok(())
         }
 
@@ -317,8 +404,14 @@ mod tests {
             let mut log = self.log.borrow_mut();
             log.tcp_calls += 1;
             let call = log.tcp_calls;
-            if log.tcp_fallback_on_set && log.tcp_bpf {
+            if log.tcp_clears_dirty_on_set {
+                log.tcp_bpf_dirty = false;
+            }
+            if (log.tcp_fallback_on_set || log.tcp_fallback_on_call == Some(call)) && log.tcp_bpf {
                 log.tcp_bpf = false;
+                // Mirror `Rules::fallback_to_owner`, which installs owner rules
+                // with DoT 853 disabled until legacy DNS is confirmed.
+                self.dot = None;
             }
             log.events.push(format!(
                 "tcp uids={} families={families:?} dot={:?}",
@@ -364,6 +457,9 @@ mod tests {
         fn disable_bpf(&mut self) -> Result<()> {
             let mut log = self.log.borrow_mut();
             log.dns_bpf = false;
+            if let Some(ok) = log.dns_ok_after_disable_bpf {
+                log.dns_ok = ok;
+            }
             log.events.push("dns disable_bpf".to_owned());
             if log.fail_dns_disable_bpf {
                 log.dns_bpf_dirty = true;
@@ -413,7 +509,17 @@ mod tests {
             dot: None,
         };
         let dns = FakeDns { log: log.clone() };
-        (CaptureRules::new(tcp, dns), log)
+        let pin_log = log.clone();
+        let remove_pins = Box::new(move || {
+            let mut state = pin_log.borrow_mut();
+            state.pin_removal_attempts += 1;
+            if state.fail_pin_removal {
+                bail!("pin removal denied");
+            }
+            state.pin_removals += 1;
+            Ok(())
+        });
+        (CaptureRules::with_pin_remover(tcp, dns, remove_pins), log)
     }
 
     #[test]
@@ -625,5 +731,175 @@ mod tests {
                 "dns uids=1 families=DualStack ok=true",
             ]
         );
+    }
+
+    #[test]
+    fn dns_bpf_rejection_disables_tcp_bpf_even_when_tcp_set_failed() {
+        let (mut rules, log) = harness(false, Some(Families::DualStack));
+        {
+            let mut state = log.borrow_mut();
+            state.tcp_bpf = true;
+            state.dns_bpf = true;
+            state.fail_tcp_call = Some(1);
+            state.dns_fallback_on_set = true;
+        }
+        let uids = BTreeSet::from([10001]);
+        assert!(
+            rules
+                .set(&uids, Families::DualStack, Owners::Confirmed)
+                .is_err()
+        );
+        let state = log.borrow();
+        assert!(!state.tcp_bpf);
+        assert!(!state.dns_bpf);
+        assert!(!rules.pins_pending_removal);
+        assert_eq!(
+            state.events,
+            [
+                "tcp uids=1 families=DualStack dot=None",
+                "dns uids=0 families=DualStack ok=false",
+                "tcp disable_bpf",
+            ]
+        );
+    }
+
+    #[test]
+    fn second_tcp_fallback_migrates_dns_to_legacy_and_updates_dot() {
+        // Case 1: legacy DNS succeeds; fallback installs with dot=None first,
+        // migrates DNS off BPF, and enables DoT 853 only after legacy DNS succeeds.
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        {
+            let mut state = log.borrow_mut();
+            state.tcp_bpf = true;
+            state.dns_bpf = true;
+            state.tcp_fallback_on_call = Some(2);
+        }
+        rules.set_block_dot_853(true);
+        let uids = BTreeSet::from([10001]);
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        {
+            let state = log.borrow();
+            assert!(!state.tcp_bpf);
+            assert!(!state.dns_bpf);
+            assert_eq!(state.pin_removals, 1);
+            assert!(!rules.pins_pending_removal);
+            assert_eq!(
+                state.events,
+                [
+                    "tcp uids=1 families=DualStack dot=None",
+                    "dns uids=1 families=DualStack ok=true",
+                    "tcp uids=1 families=DualStack dot=None",
+                    "dns disable_bpf",
+                    "dns uids=1 families=DualStack ok=true",
+                    "tcp uids=1 families=DualStack dot=Some(DualStack)",
+                ]
+            );
+        }
+
+        // Case 2: legacy DNS is unsupported after disable_bpf; DoT 853 was never
+        // enabled on owner fallback so no extra TCP restore is needed.
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        {
+            let mut state = log.borrow_mut();
+            state.tcp_bpf = true;
+            state.dns_bpf = true;
+            state.tcp_fallback_on_call = Some(2);
+            state.dns_ok_after_disable_bpf = Some(false);
+        }
+        rules.set_block_dot_853(true);
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        let state = log.borrow();
+        assert!(!state.tcp_bpf);
+        assert!(!state.dns_bpf);
+        assert_eq!(state.pin_removals, 1);
+        assert!(!rules.pins_pending_removal);
+        assert_eq!(
+            state.events,
+            [
+                "tcp uids=1 families=DualStack dot=None",
+                "dns uids=1 families=DualStack ok=true",
+                "tcp uids=1 families=DualStack dot=None",
+                "dns disable_bpf",
+                "dns uids=1 families=DualStack ok=false",
+            ]
+        );
+    }
+
+    #[test]
+    fn first_tcp_fallback_with_dns_ready_re_enables_dot_only_after_legacy_dns() {
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        {
+            let mut state = log.borrow_mut();
+            state.tcp_bpf = true;
+            state.dns_bpf = true;
+        }
+        let uids = BTreeSet::from([10001, 10002]);
+        rules.set_block_dot_853(true);
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        log.borrow_mut().events.clear();
+        log.borrow_mut().tcp_fallback_on_set = true;
+
+        // Next steady-state update pauses one app (subset of dns_uids, so dns_ready=true
+        // and initial_dot=Some(DualStack)), falls back on first tcp.set with dot=None,
+        // migrates DNS, then re-enables DoT.
+        let next_uids = BTreeSet::from([10001]);
+        rules
+            .set(&next_uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        let state = log.borrow();
+        assert!(!state.tcp_bpf);
+        assert!(!state.dns_bpf);
+        assert_eq!(state.pin_removals, 1);
+        assert_eq!(
+            state.events,
+            [
+                "tcp uids=1 families=DualStack dot=None",
+                "dns disable_bpf",
+                "dns uids=1 families=DualStack ok=true",
+                "tcp uids=1 families=DualStack dot=Some(DualStack)",
+            ]
+        );
+    }
+
+    #[test]
+    fn pin_removal_runs_after_in_call_cleanup_and_retries_on_remove_error() {
+        let (mut rules, log) = harness(true, Some(Families::DualStack));
+        rules.pins_pending_removal = true;
+        {
+            let mut state = log.borrow_mut();
+            state.tcp_bpf_dirty = true;
+            state.fail_tcp_disable_bpf = true;
+            state.tcp_clears_dirty_on_set = true;
+            state.fail_pin_removal = true;
+        }
+        let uids = BTreeSet::from([10001]);
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert!(!log.borrow().tcp_bpf_dirty);
+        assert_eq!(
+            log.borrow().pin_removal_attempts,
+            1,
+            "set() must revisit try_remove_pins() after in-call cleanup succeeds"
+        );
+        assert_eq!(log.borrow().pin_removals, 0);
+        assert!(
+            rules.pins_pending_removal,
+            "failed pin removal must remain pending for retry"
+        );
+
+        log.borrow_mut().fail_pin_removal = false;
+        rules
+            .set(&uids, Families::DualStack, Owners::Confirmed)
+            .unwrap();
+        assert_eq!(log.borrow().pin_removal_attempts, 2);
+        assert_eq!(log.borrow().pin_removals, 1);
+        assert!(!rules.pins_pending_removal);
     }
 }
