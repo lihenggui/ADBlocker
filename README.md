@@ -185,9 +185,10 @@ and a button opens **Activity**.
   through unchanged with their original encoding.
 - **Per-app overrides and user HTTPS exclusions**: Open any filtered app in
   **Apps** to disable HTTPS URL filtering or page element hiding for that app.
-  In **Filters › Trusted**, add user HTTPS exclusions (`host` to keep a domain
-  encrypted while retaining domain blocking, or `!host` to override a bundled
-  exclusion for that host and its subdomains).
+  In **Filters › Exceptions**, add user HTTPS exclusions (`host` to keep a
+  domain encrypted while retaining domain blocking, or `!host` to override a
+  bundled exclusion for that host and its subdomains), or search the read-only
+  built-in HTTPS exclusion lists.
 - **Path-level exceptions and substitutes**: With URL filtering on, a host
   blocked by a list stays reachable if an exception allows specific paths, so
   the engine inspects individual requests instead of refusing the connection.
@@ -468,7 +469,7 @@ list.
 | `abd temporary --json` | List, grant or revoke a temporary exception in the running engine. Supply one JSON command on stdin. |
 | `abd watch clear` | Discard events currently held in the in-memory activity ring buffer. |
 | `abd allow add <host>` | Exempt a host and its subdomains from blocking and decryption. Manage with `abd allow remove <host>` and `abd allow list`. |
-| `abd https-exclusion add <host>` | Skip HTTPS decryption for a host (prefix with `!` to override a bundled exclusion). Manage with `remove` and `list`. |
+| `abd https-exclusion add <host>` | Skip HTTPS decryption for a host (prefix with `!` to override a bundled exclusion). Manage with `remove`, `list`, and `bundled`. |
 | `abd dns [--json]` | Show upstream DNS and DNS blocking configuration. Configure with `abd dns set ...` or reset with `abd dns reset`. |
 | `abd stealth [--json]` | Show Stealth tracking protection switches. Configure with `abd stealth set ...` or reset with `abd stealth reset`. |
 | `abd userscripts [--json]` | List local `.user.js` userscripts. Manage with `abd userscript import\|enable\|disable\|remove`. |

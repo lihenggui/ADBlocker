@@ -573,3 +573,130 @@ fn a_trial_proves_an_exception_overrides_a_host_block_without_publishing_it() {
         assert!(!err.to_string().contains("example"));
     }
 }
+
+#[test]
+fn https_exclusion_bundled_cli_filters_and_rejects_invalid_flags() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    std::fs::create_dir_all(paths.exclusions()).unwrap();
+    let android_url = crate::catalog::exclusion_sources()
+        .lines()
+        .find(|u| u.ends_with("/android.txt"))
+        .unwrap();
+    std::fs::write(
+        paths
+            .exclusions()
+            .join(crate::list_url::file_name(android_url)),
+        "googleapis.com\n",
+    )
+    .unwrap();
+
+    let text = ask(
+        &paths,
+        &[
+            "https-exclusion",
+            "bundled",
+            "--source",
+            "android",
+            "--query",
+            "android.googleapis.com",
+        ],
+        "",
+    )
+    .unwrap();
+    assert_eq!(
+        text,
+        "android\tgoogleapis.com\n# incomplete: 1 of 5 built-in lists ready\n"
+    );
+
+    let missing_source = ask(
+        &paths,
+        &[
+            "https-exclusion",
+            "bundled",
+            "--source",
+            "banks",
+            "--query",
+            "bank.example",
+        ],
+        "",
+    )
+    .unwrap();
+    assert_eq!(
+        missing_source,
+        "# incomplete: 1 of 5 built-in lists ready\n"
+    );
+
+    let json: serde_json::Value = serde_json::from_str(
+        &ask(
+            &paths,
+            &["https-exclusion", "bundled", "--json", "--query", "google"],
+            "",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json["matched"], 1);
+    assert_eq!(json["entries"][0]["override_host"], "googleapis.com");
+
+    for bad in [
+        &["https-exclusion", "bundled", "--unknown"][..],
+        &["https-exclusion", "bundled", "--source"][..],
+        &["https-exclusion", "bundled", "--source", "nope"][..],
+        &["https-exclusion", "bundled", "--json", "--json"][..],
+    ] {
+        assert!(ask(&paths, bad, "").unwrap_err().is::<Malformed>());
+    }
+}
+
+#[test]
+fn https_exclusion_bundled_cli_reports_truncation_and_incomplete_lists() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    std::fs::create_dir_all(paths.exclusions()).unwrap();
+    let android_url = crate::catalog::exclusion_sources()
+        .lines()
+        .find(|u| u.ends_with("/android.txt"))
+        .unwrap();
+    let many: String = (0..120).map(|i| format!("host{i}.example\n")).collect();
+    std::fs::write(
+        paths
+            .exclusions()
+            .join(crate::list_url::file_name(android_url)),
+        many,
+    )
+    .unwrap();
+    let truncated = ask(
+        &paths,
+        &["https-exclusion", "bundled", "--source", "android"],
+        "",
+    )
+    .unwrap();
+    let lines: Vec<&str> = truncated.lines().collect();
+    assert_eq!(lines.len(), 102);
+    assert_eq!(lines[100], "# showing 100 of 120 matches");
+    assert_eq!(lines[101], "# incomplete: 1 of 5 built-in lists ready");
+}
+
+#[test]
+fn list_replace_cli_replaces_atomically_and_returns_effective_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    let old_url = "https://old.example/list.txt";
+    let new_url = "https://new.example/list.txt";
+    ask(&paths, &["list", "add", old_url], "").unwrap();
+
+    let json: serde_json::Value = serde_json::from_str(
+        &ask(
+            &paths,
+            &["list", "replace", old_url, new_url, "--disabled", "--json"],
+            "",
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(json["url"], new_url);
+    let list = crate::sources::read(&paths);
+    assert!(list.iter().all(|s| s.url != old_url));
+    assert!(list.iter().any(|s| s.url == new_url && !s.enabled));
+}

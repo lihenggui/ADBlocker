@@ -19,6 +19,7 @@ package li.mercury.adblocker.feature.activity.impl
 import android.content.ClipData
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,11 +52,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,6 +72,7 @@ import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.ui.AppIcon
 import li.mercury.adblocker.core.ui.AppSnackbarHost
+import li.mercury.adblocker.core.ui.BundledExclusionsSheet
 import li.mercury.adblocker.core.ui.LocalShowsDetailBesideList
 import li.mercury.adblocker.core.ui.appLabelArgument
 import li.mercury.adblocker.core.ui.formatClockTime
@@ -91,6 +95,7 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
     val request = state.request ?: return
     val temporary = temporaryController()
     val draft by viewModel.draft.collectAsStateWithLifecycle()
+    val bundled by viewModel.bundledExclusions.collectAsStateWithLifecycle()
     val transitions = rememberScreenTransitions()
     BackHandler(enabled = draft != null) { viewModel.edit(DraftAction.Close) }
     Box(modifier) {
@@ -107,6 +112,8 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
                     request = request,
                     state = state,
                     actions = RequestActionCallbacks(
+                        onFilterApp = viewModel::filterByApp,
+                        onInspectBuiltIn = viewModel::openBundledExclusions,
                         onTest = viewModel::testCurrentRules,
                         onTrust = viewModel::trustSite,
                         onBlock = viewModel::blockHost,
@@ -126,9 +133,24 @@ fun RequestScreen(onClose: () -> Unit, viewModel: RequestViewModel, modifier: Mo
         }
         AppSnackbarHost(Modifier.align(Alignment.BottomCenter))
     }
+    if (bundled.open) {
+        BundledExclusionsSheet(
+            state = bundled.result,
+            query = bundled.query,
+            source = bundled.source,
+            userExclusions = bundled.userExclusions,
+            onQueryChange = viewModel::setBundledQuery,
+            onSourceChange = viewModel::setBundledSource,
+            onForceDecrypt = viewModel::forceDecryptHost,
+            onRetryUserExclusions = viewModel::retryBundledExclusions,
+            onDismiss = viewModel::closeBundledExclusions,
+        )
+    }
 }
 
 internal class RequestActionCallbacks(
+    val onFilterApp: () -> Unit = {},
+    val onInspectBuiltIn: () -> Unit = {},
     val onTest: () -> Unit = {},
     val onTrust: () -> Unit,
     val onBlock: () -> Unit,
@@ -162,7 +184,7 @@ internal fun RequestContent(
             }
         }
         Spacer(Modifier.padding(top = 12.dp))
-        RequestFacts(request, state)
+        RequestFacts(request, state, actions.onFilterApp)
         CurrentRules(state, actions.onTest)
         RequestActions(
             request = request,
@@ -203,13 +225,21 @@ private fun RequestVerdict(request: RequestEvent) {
 }
 
 @Composable
-private fun RequestFacts(request: RequestEvent, state: RequestUiState) {
+private fun RequestFacts(request: RequestEvent, state: RequestUiState, onFilterApp: () -> Unit) {
     val reason = request.reason
-    Fact(stringResource(R.string.feature_activity_app)) {
+    Fact(
+        label = stringResource(R.string.feature_activity_app),
+        onClick = onFilterApp,
+        clickLabel = stringResource(R.string.feature_activity_filter_this_app),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = state.app?.label ?: request.packageName.removePrefix("@")
             AppIcon(state.app, label, size = 24.dp)
-            Text(profileAppLabel(label, request.packageName, request.profileSerial != null, request.packageName.startsWith('@')))
+            Text(
+                profileAppLabel(label, request.packageName, request.profileSerial != null, request.packageName.startsWith('@')),
+                modifier = Modifier.weight(1f),
+            )
+            Icon(AdbIcons.ChevronRight, contentDescription = null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     request.dns?.let {
@@ -295,8 +325,15 @@ private fun RequestActions(
 
             Verdict.DnsReply, Verdict.DnsFailed -> Unit
 
-            Verdict.Passed -> if (request.reason == PassReason.Pinned) {
-                FilledTonalButton(onClick = actions.onForget) { Text(stringResource(R.string.feature_activity_forget)) }
+            Verdict.Passed -> {
+                if (request.reason == PassReason.Pinned) {
+                    FilledTonalButton(onClick = actions.onForget) { Text(stringResource(R.string.feature_activity_forget)) }
+                }
+                if (state.canInspectBundledExclusions) {
+                    OutlinedButton(onClick = actions.onInspectBuiltIn) {
+                        ActionLabel(AdbIcons.Security, stringResource(R.string.feature_activity_view_bundled_exclusions))
+                    }
+                }
             }
         }
         if (request.canOfferTemporary && exceptionHost(request.host) != null) {
@@ -344,10 +381,22 @@ private fun ActionLabel(icon: ImageVector, label: String) {
 }
 
 @Composable
-private fun Fact(label: String, value: @Composable () -> Unit) {
+private fun Fact(
+    label: String,
+    onClick: (() -> Unit)? = null,
+    clickLabel: String? = null,
+    value: @Composable () -> Unit,
+) {
     Column {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        val rowModifier = if (onClick != null) {
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                .clickable(onClick = onClick, onClickLabel = clickLabel, role = Role.Button)
+                .padding(vertical = 10.dp)
+        } else {
+            Modifier.fillMaxWidth().padding(vertical = 10.dp)
+        }
+        Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(96.dp))
             Column(Modifier.weight(1f)) {
                 CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium) { value() }

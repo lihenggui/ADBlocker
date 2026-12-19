@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">Сервер DNS не сообщил об ошибках. Это не подтверждает подключение к сайту.</string>
     <string name="feature_activity_dns_missing">По данным сервера DNS, такого имени нет.</string>
     <string name="feature_activity_dns_error">Сервер DNS вернул ошибку.</string>
+    <string name="feature_activity_filter_by_app">Фильтр по приложению</string>
+    <string name="feature_activity_app_search_hint">Поиск приложений</string>
+    <string name="feature_activity_clear_search">Очистить поиск</string>
+    <string name="feature_activity_apps_in_recording">В этой записи</string>
+    <string name="feature_activity_other_filtered_apps">Другие фильтруемые приложения</string>
+    <string name="feature_activity_app_search_none">Подходящих приложений нет</string>
+    <string name="feature_activity_filter_this_app">Показать активность этого приложения</string>
+    <string name="feature_activity_view_bundled_exclusions">Встроенные исключения</string>
+    <string name="feature_activity_force_decrypt_added">%1$s добавлено в исключения HTTPS</string>
 </resources>

@@ -23,7 +23,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdClient
+import li.mercury.adblocker.core.model.HttpsExclusionPolicy
+import li.mercury.adblocker.core.model.MAX_BUNDLED_EXCLUSION_QUERY_BYTES
 import li.mercury.adblocker.core.model.RuleCheckResult
+import li.mercury.adblocker.core.model.clampBundledExclusionQuery
 import li.mercury.adblocker.core.testing.unexpected
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +36,7 @@ import java.io.ByteArrayInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -178,5 +182,28 @@ class RulesRepositoryTest {
         }
         assertFailsWith<RulesTooLargeException> { readLimited(endless, max = 1_000) }
         assertEquals(1_001, read)
+    }
+
+    @Test
+    fun httpsExclusionPolicyMatchesMostSpecificSuffixPrecedence() {
+        val policy = HttpsExclusionPolicy(
+            listOf("!bank.example", "login.bank.example", "!pay.login.bank.example"),
+        )
+        assertTrue(policy.isOverridden("bank.example"))
+        assertTrue(policy.isOverridden("api.bank.example"))
+        assertFalse(policy.isOverridden("login.bank.example"))
+        assertFalse(policy.isOverridden("sub.login.bank.example"))
+        assertTrue(policy.isOverridden("pay.login.bank.example"))
+        assertFalse(policy.isOverridden("mybank.example"))
+    }
+
+    @Test
+    fun clampBundledExclusionQueryDropsControlsAndRespectsUtf8ByteLimit() {
+        val raw = "ab\nc\t" + "你".repeat(100)
+        val clamped = clampBundledExclusionQuery(raw)
+        assertFalse(clamped.contains('\n'))
+        assertFalse(clamped.contains('\t'))
+        assertTrue(clamped.encodeToByteArray().size <= MAX_BUNDLED_EXCLUSION_QUERY_BYTES)
+        assertTrue(clamped.startsWith("abc你"))
     }
 }

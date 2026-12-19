@@ -33,7 +33,6 @@
     <string name="feature_filters_last_updated">更新: %1$s</string>
     <string name="feature_filters_never_updated">未ダウンロード</string>
     <string name="feature_filters_subscribed_header">購読中</string>
-    <string name="feature_filters_available">利用可能（%1$s）</string>
     <string name="feature_filters_subscribe">%1$s を購読</string>
     <string name="feature_filters_list_fetching">ダウンロードして確認中</string>
     <string name="feature_filters_list_loaded">読み込み済み · ルール %1$s 件</string>
@@ -171,4 +170,35 @@
     <string name="feature_filters_app_label">アプリパッケージ（任意）</string>
     <string name="feature_filters_import_local_list">ファイルをインポート</string>
     <string name="feature_filters_local_list_imported">ローカルフィルターリストをインポートしました</string>
+    <string name="feature_filters_tab_exceptions">例外</string>
+    <string name="feature_filters_catalog_header">組み込みカタログ</string>
+    <string name="feature_filters_catalog_title">組み込みリスト</string>
+    <string name="feature_filters_catalog_browse">組み込みリストを参照</string>
+    <string name="feature_filters_catalog_browse_supporting">広告・プライバシー・セキュリティ・地域・迷惑要素</string>
+    <string name="feature_filters_catalog_all">すべて</string>
+    <string name="feature_filters_catalog_empty">このカテゴリの組み込みリストはすべて購読済みです。</string>
+    <string name="feature_filters_source_builtin">組み込み</string>
+    <string name="feature_filters_source_custom">カスタム</string>
+    <string name="feature_filters_source_local">ローカル</string>
+    <string name="feature_filters_edit_url">URL を編集</string>
+    <string name="feature_filters_edit_url_text">このリストの HTTPS アドレスを変更します。新しいアドレスを追加してから古いアドレスを削除します。</string>
+    <string name="feature_filters_save_url">保存</string>
+    <string name="feature_filters_list_exists">このリストはすでに購読しています。</string>
+    <string name="feature_filters_list_url_updated">購読 URL を更新しました</string>
+    <string name="feature_filters_allow_domain">ドメインを許可</string>
+    <string name="feature_filters_allow_domain_supporting">@@||example.com^ のようなルールを追加</string>
+    <string name="feature_filters_allow_domain_text">フィルタ対象アプリでこのドメインとサブドメインを許可します（HTTPS 検査は有効な場合引き続き行われます）。</string>
+    <string name="feature_filters_allow">許可</string>
+    <string name="feature_filters_allowed_domain">%1$s を許可しました</string>
+    <string name="feature_filters_automatic_exclusions_header">組み込みと自動除外</string>
+    <string name="feature_filters_bundled_exclusions">組み込み HTTPS 除外リスト</string>
+    <string name="feature_filters_bundled_exclusions_loading">組み込み除外を確認中…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">組み込み除外を表示するには root モードを更新してください。</string>
+    <string name="feature_filters_bundled_exclusions_pending">未取得です。リストを更新して取得してください。</string>
+    <string name="feature_filters_bundled_exclusions_partial">%2$d 件中 %1$d 件のリスト · %3$s 件のルール · 更新完了まで HTTPS 検査を一時停止中</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="other">%1$d 件のリスト · %2$s 件のルール</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">証明書ピンニングと EV 証明書</string>
+    <string name="feature_filters_auto_exclusions_text">自動的に暗号化が維持されます。ピンニング記録は各アプリの詳細画面でリセットできます。</string>
 </resources>

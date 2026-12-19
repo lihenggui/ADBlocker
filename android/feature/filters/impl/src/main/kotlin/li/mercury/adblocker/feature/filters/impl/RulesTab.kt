@@ -56,7 +56,13 @@ import li.mercury.adblocker.core.ui.highlightRules
 import li.mercury.adblocker.core.ui.pageMargin
 
 @Composable
-internal fun RulesTab(state: FiltersUiState, actions: FiltersActions, onBlockDomain: () -> Unit, onTestUrl: () -> Unit) {
+internal fun RulesTab(
+    state: FiltersUiState,
+    actions: FiltersActions,
+    onBlockDomain: () -> Unit,
+    onAllowDomain: () -> Unit,
+    onTestUrl: () -> Unit,
+) {
     val margin = pageMargin(LocalCompactWindow.current)
     val lines = state.userRules.lines().filter { it.isNotBlank() }
     val count = lines.count { !it.startsWith('!') }
@@ -70,6 +76,7 @@ internal fun RulesTab(state: FiltersUiState, actions: FiltersActions, onBlockDom
         item(key = "tools") {
             val tools = listOf(
                 Triple(AdbIcons.Block, R.string.feature_filters_block_domain, R.string.feature_filters_block_domain_supporting) to onBlockDomain,
+                Triple(AdbIcons.CheckCircle, R.string.feature_filters_allow_domain, R.string.feature_filters_allow_domain_supporting) to onAllowDomain,
                 Triple(AdbIcons.Science, R.string.feature_filters_test_url, R.string.feature_filters_test_url_supporting) to onTestUrl,
                 Triple(AdbIcons.Upload, R.string.feature_filters_import, R.string.feature_filters_import_supporting) to actions.import,
                 Triple(AdbIcons.Download, R.string.feature_filters_export, R.string.feature_filters_export_supporting) to actions.export,

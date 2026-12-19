@@ -419,6 +419,18 @@ class AbdProtocolTest {
     }
 
     @Test
+    fun givenBundledHttpsExclusionsJson_whenDecoded_thenCountsAndEntriesMatch() {
+        val bundled = parseBundledHttpsExclusions(case("bundled-https-exclusions.json"))
+        assertEquals(true, bundled.ready)
+        assertEquals(6, bundled.total)
+        assertEquals(5, bundled.sources.size)
+        assertEquals(2, bundled.matched)
+        assertEquals(2, bundled.entries.size)
+        assertEquals("bank.example", bundled.entries[0].overrideHost)
+        assertEquals(null, bundled.entries[1].overrideHost)
+    }
+
+    @Test
     fun givenBackupImportFixture_whenDecoded_thenCountsAndSkippedAppsMatch() {
         val summary = parseBackupImport(case("backup-import.json"))
         assertEquals(3, summary.lists)
@@ -628,5 +640,10 @@ class AbdProtocolTest {
         assertTrue(cfg.hasPassword)
         assertEquals(listOf("203.0.113.0/24"), cfg.bypass)
         assertTrue(cfg.udpDirectFallback)
+    }
+
+    @Test
+    fun listReplaceParsesEffectiveUrl() {
+        assertEquals("https://filters.example/new.txt", parseListUrl(case("list-replace.json")))
     }
 }

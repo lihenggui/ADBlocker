@@ -85,7 +85,7 @@ root 模式不修改 `/system` 分区，不包含 `post-fs-data` 脚本或 SELin
 
 - **按网址过滤** 默认开启，在支持 HTTPS 解密或明文 HTTP/1（80 端口）的场景下按具体路径过滤，例如拦截 `news.example/ads/banner`，同时放行 `news.example/articles/today`。在 root 模式下，本地 CA 仅对已过滤的个人应用可见；在 VPN 模式下，需先在 **设置** 中安装证书，且只有信任用户证书的应用才会生效。在未完成证书信任或无法解密时，连接保持加密并回退为按域名过滤。随时可在 **设置** 中关闭 **按网址过滤**，让全部应用只做域名过滤。
 - **响应解压**：对于 2 MiB 以内、采用 `gzip`、`deflate` 或 `br` 压缩的合规响应，引擎会在限定的时间与并发额度内解压，使响应改写与页面元素隐藏在压缩页面上同样生效；带有 `Cache-Control: no-transform` 或超出额度的响应会保持原样透传。
-- **按应用覆写与自定义 HTTPS 排除**：在 **应用** 中点开已过滤应用，可单独关闭该应用的 HTTPS 按网址过滤或页面元素隐藏；在 **规则 › 信任** 中可添加自定义 HTTPS 排除项（填入 `host` 跳过解密同时保留域名拦截，或填入 `!host` 覆盖内置排除列表中对应主机及其子域名的条目）。
+- **按应用覆写与自定义 HTTPS 排除**：在 **应用** 中点开已过滤应用，可单独关闭该应用的 HTTPS 按网址过滤或页面元素隐藏；在 **规则 › 例外** 中可添加自定义 HTTPS 排除项（填入 `host` 跳过解密同时保留域名拦截，或填入 `!host` 覆盖内置排除列表中对应主机及其子域名的条目），也可只读检索内置 HTTPS 排除列表。
 - **路径放行与本地替代**：开启按网址过滤后，若某域名虽被列表拦截，但同时存在针对部分路径的放行规则，引擎会放行连接并逐条检查请求，避免误杀。若规则为被拦截请求指定了内置替代资源，ADBlocker 会在本地返回该资源并计入拦截数。
 - **QUIC 回退**：ADBlocker 会拒绝已过滤应用的 QUIC 连接，促使应用回退到 TCP 协议以正常应用 HTTPS 规则。少数强制依赖 QUIC 的应用可能因此无法联网。
 
@@ -224,7 +224,7 @@ HTTPS 按网址过滤需要在本地对流量进行解密和重新加密，会�
 | `abd temporary --json` | 从标准输入读取一条 JSON 命令，查看、添加或撤销运行中引擎的临时例外。 |
 | `abd watch clear` | 立即清空内存活动滚动缓冲中的记录。 |
 | `abd allow add <host>` | 将指定主机及其子域名加入信任列表（跳过拦截与解密）；用 `abd allow remove <host>` 和 `abd allow list` 管理。 |
-| `abd https-exclusion add <host>` | 跳过指定主机的 HTTPS 解密（前缀 `!` 可覆盖内置排除项）；用 `remove` 和 `list` 管理。 |
+| `abd https-exclusion add <host>` | 跳过指定主机的 HTTPS 解密（前缀 `!` 可覆盖内置排除项）；用 `remove`、`list` 和 `bundled` 管理与查询。 |
 | `abd dns [--json]` | 查看上游 DNS 与拦截应答配置；用 `abd dns set ...` 修改或 `abd dns reset` 重置。 |
 | `abd stealth [--json]` | 查看防跟踪开关；用 `abd stealth set ...` 修改或 `abd stealth reset` 重置。 |
 | `abd userscripts [--json]` | 列出本地 `.user.js` 用户脚本；用 `abd userscript import\|enable\|disable\|remove` 管理。 |

@@ -82,11 +82,12 @@ internal fun TextInputSheet(
     confirm: String,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
+    initialValue: String = "",
     preview: @Composable (String) -> String? = { null },
     secondaryLabel: String? = null,
     onSecondary: (() -> Unit)? = null,
 ) {
-    var value by rememberSaveable { mutableStateOf("") }
+    var value by rememberSaveable(initialValue) { mutableStateOf(initialValue) }
     AdaptiveSheet(onDismiss = onDismiss, title = title) {
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

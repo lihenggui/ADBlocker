@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">O servidor DNS não informou erros. Isso não confirma a conexão com o site.</string>
     <string name="feature_activity_dns_missing">O servidor DNS informou que esse nome não existe.</string>
     <string name="feature_activity_dns_error">O servidor DNS retornou um erro.</string>
+    <string name="feature_activity_filter_by_app">Filtrar por app</string>
+    <string name="feature_activity_app_search_hint">Pesquisar apps</string>
+    <string name="feature_activity_clear_search">Limpar pesquisa</string>
+    <string name="feature_activity_apps_in_recording">Nesta gravação</string>
+    <string name="feature_activity_other_filtered_apps">Outros apps filtrados</string>
+    <string name="feature_activity_app_search_none">Nenhum app correspondente</string>
+    <string name="feature_activity_filter_this_app">Mostrar atividade deste app</string>
+    <string name="feature_activity_view_bundled_exclusions">Exclusões integradas</string>
+    <string name="feature_activity_force_decrypt_added">%1$s adicionado às exclusões HTTPS</string>
 </resources>

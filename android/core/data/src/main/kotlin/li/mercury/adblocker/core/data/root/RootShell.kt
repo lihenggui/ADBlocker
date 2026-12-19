@@ -309,16 +309,24 @@ internal fun timedCommand(command: String, seconds: Int, replaceShell: Boolean =
 
 /** How abd begins what it says of a command it does not know (abd/src/main.rs, abd-engine/src/cli/mod.rs). */
 private const val UNKNOWN_COMMAND = "abd: unknown command"
+private const val SUBSCRIPTION_ALREADY_EXISTS = "subscription already exists"
 
 /** The exception for an abd command that exited with [code]. */
 internal fun exitFailure(code: Int, output: String): AbdException = when (code) {
     // The shell could not find abd: no module.
     126, 127 -> AbdException.ModuleMissing()
 
-    // abd's usage error. A command it does not know at all is one a newer
-    // app asks of an older module; the rest of what it prints can name what
-    // was asked about, and is not kept.
-    2 -> if (output.trimStart().startsWith(UNKNOWN_COMMAND)) AbdException.ModuleOutdated() else AbdException.CommandRejected()
+    // abd's usage error. Classify known fixed diagnostics without keeping
+    // arbitrary output that could quote hosts or addresses.
+    2 -> {
+        val trimmed = output.trimStart()
+        val message = trimmed.removePrefix("abd: ")
+        when {
+            trimmed.startsWith(UNKNOWN_COMMAND) -> AbdException.ModuleOutdated()
+            message.startsWith(SUBSCRIPTION_ALREADY_EXISTS) -> AbdException.SubscriptionAlreadyExists()
+            else -> AbdException.CommandRejected()
+        }
+    }
 
     TIMED_OUT -> AbdException.TimedOut()
 

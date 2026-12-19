@@ -66,4 +66,30 @@
     <string name="core_ui_vpn_transfer_rules">root 模式的自訂規則無法移轉。</string>
     <string name="core_ui_vpn_transfer_trusted_sites">部分 root 模式的信任網站無法移轉。</string>
     <string name="core_ui_vpn_transfer_url_filtering">root 模式的依網址過濾設定無法移轉。</string>
+    <string name="core_ui_bundled_exclusions_title">內建 HTTPS 排除</string>
+    <string name="core_ui_bundled_exclusions_note">以下內建網域預設保持加密，但仍按網域攔截。</string>
+    <string name="core_ui_bundled_exclusions_search_hint">搜尋網域</string>
+    <string name="core_ui_clear_search">清除搜尋</string>
+    <string name="core_ui_bundled_exclusions_all">全部</string>
+    <string name="core_ui_bundled_exclusions_unavailable">更新 Root 模式後可檢視內建 HTTPS 排除。</string>
+    <string name="core_ui_bundled_exclusions_empty">尚未下載內建排除清單，更新訂閱後可檢視。</string>
+    <string name="core_ui_bundled_exclusions_partial">已下載 %1$d/%2$d 個內建清單。所有清單更新完成前，HTTPS 檢查保持暫停。</string>
+    <string name="core_ui_bundled_exclusions_source_pending">此清單尚未下載。更新訂閱清單即可取得。</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">無法讀取目前的 HTTPS 覆寫設定。%1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">找不到符合的排除規則</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="other">已顯示前 %1$d 條（共 %2$s 條符合），可輸入關鍵字縮小範圍。</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · 內建</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">強制解密</string>
+    <string name="core_ui_bundled_exclusions_overridden">已覆寫</string>
+    <string name="core_ui_force_decrypt_title">強制解密此網域？</string>
+    <string name="core_ui_force_decrypt_text">%1$s 位於內建的「%2$s」清單中。新增 %3$s 將覆寫所有已過濾應用程式中此網域及所有子網域的內建排除規則。銀行、支付或系統服務可能異常，敏感資料也會在本地解密。</string>
+    <string name="core_ui_force_decrypt_confirm">仍要解密</string>
+    <string name="core_ui_cancel">取消</string>
+    <string name="core_ui_bundled_source_banks">銀行</string>
+    <string name="core_ui_bundled_source_sensitive">敏感</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">相容性</string>
 </resources>

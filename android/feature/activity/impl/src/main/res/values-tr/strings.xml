@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">Çözümleyici hata bildirmedi. Bu, siteye bağlanıldığını doğrulamaz.</string>
     <string name="feature_activity_dns_missing">Çözümleyici bu adın bulunmadığını bildirdi.</string>
     <string name="feature_activity_dns_error">Çözümleyici hata döndürdü.</string>
+    <string name="feature_activity_filter_by_app">Uygulamaya göre filtrele</string>
+    <string name="feature_activity_app_search_hint">Uygulama ara</string>
+    <string name="feature_activity_clear_search">Aramayı temizle</string>
+    <string name="feature_activity_apps_in_recording">Bu kayıttakiler</string>
+    <string name="feature_activity_other_filtered_apps">Diğer filtrelenen uygulamalar</string>
+    <string name="feature_activity_app_search_none">Eşleşen uygulama yok</string>
+    <string name="feature_activity_filter_this_app">Bu uygulamanın etkinliğini göster</string>
+    <string name="feature_activity_view_bundled_exclusions">Yerleşik istisnalar</string>
+    <string name="feature_activity_force_decrypt_added">%1$s HTTPS istisnalarına eklendi</string>
 </resources>

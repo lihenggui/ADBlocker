@@ -320,4 +320,42 @@ class ListsRepositoryTest {
         assertEquals(0, successes)
         assertEquals(1, failures)
     }
+
+    @Test
+    fun givenDisabledSubscription_whenReplacingUrl_thenDelegatesAtomicallyAndReturnsEffectiveUrl() = runTest {
+        var call: Triple<String, String, Boolean>? = null
+        val abd = object : AbdClient by unexpected() {
+            override suspend fun replaceList(oldUrl: String, newUrl: String, enabled: Boolean): String {
+                call = Triple(oldUrl, newUrl, enabled)
+                return "https://canonical.example/list.txt"
+            }
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+
+        val effective = lists.replace("https://old.example/list.txt", "https://new.example/list.txt", enabled = false)
+
+        assertEquals("https://canonical.example/list.txt", effective)
+        assertEquals(Triple("https://old.example/list.txt", "https://new.example/list.txt", false), call)
+    }
+
+    @Test
+    fun givenDuplicateReplacementRejectedByEngine_whenReplacingUrl_thenThrowsListAlreadySubscribed() = runTest {
+        val abd = object : AbdClient by unexpected() {
+            override suspend fun replaceList(oldUrl: String, newUrl: String, enabled: Boolean): String = throw AbdException.SubscriptionAlreadyExists()
+        }
+        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+
+        assertFailsWith<ListAlreadySubscribedException> {
+            lists.replace("https://old.example/list.txt", "https://dup.example/list.txt", enabled = true)
+        }
+    }
+
+    @Test
+    fun givenMultilineReplacementUrl_whenReplacingDisabledSubscription_thenRejectsWithoutWriting() = runTest {
+        val lists = AbdListsRepository(unexpected<AbdClient>(), unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+
+        assertFailsWith<AbdException.CommandRejected> {
+            lists.replace("https://old.example/list.txt", "https://a.example/1.txt\nhttps://b.example/2.txt", enabled = false)
+        }
+    }
 }

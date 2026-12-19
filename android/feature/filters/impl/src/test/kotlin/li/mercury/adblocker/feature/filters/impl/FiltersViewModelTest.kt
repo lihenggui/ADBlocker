@@ -30,9 +30,14 @@ import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
+import li.mercury.adblocker.core.model.BundledExclusionEntry
+import li.mercury.adblocker.core.model.BundledExclusionSource
+import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.ListUpdateStatus
+import li.mercury.adblocker.core.model.MAX_BUNDLED_EXCLUSION_QUERY_BYTES
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.testing.MainDispatcherRule
@@ -153,7 +158,7 @@ class FiltersViewModelTest {
                 saved = saved.copy(enabled = enabled)
             }
 
-            override fun updateList(url: String) = flow<UpdateEvent> { downloads++ }
+            override fun updateList(url: String, force: Boolean) = flow<UpdateEvent> { downloads++ }
         }
         val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
         backgroundScope.launch { model.uiState.collect {} }
@@ -339,7 +344,7 @@ class FiltersViewModelTest {
                 saved = saved.copy(enabled = enabled)
             }
 
-            override fun updateList(url: String) = flow {
+            override fun updateList(url: String, force: Boolean) = flow {
                 assertEquals(saved.url, url)
                 emit(UpdateEvent.Started(1))
                 download.await()
@@ -452,5 +457,237 @@ class FiltersViewModelTest {
         repoStatus.value = repoStatus.value.copy(running = false)
         runCurrent()
         assertNull(viewModel.uiState.value.updating)
+    }
+
+    @Test
+    fun givenExternalList_whenReplacingUrl_thenPublishesReplacementBeforeDownloadStarts() = runTest {
+        val oldList = FilterList("https://old.example/list.txt", true, "Custom", 10, null, null)
+        val newUrl = "https://new.example/list.txt"
+        val downloadGate = CompletableDeferred<Unit>()
+        var replaced: Triple<String, String, Boolean>? = null
+        var forcedUrl: Pair<String, Boolean>? = null
+        var current = listOf(oldList)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = current
+            override suspend fun replace(oldUrl: String, newUrl: String, enabled: Boolean): String {
+                replaced = Triple(oldUrl, newUrl, enabled)
+                current = listOf(oldList.copy(url = newUrl, title = null, rules = null))
+                return newUrl
+            }
+
+            override fun updateList(url: String, force: Boolean) = flow {
+                forcedUrl = url to force
+                downloadGate.await()
+                emit(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
+            }
+        }
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.replaceListUrl(oldList, "http://insecure.example/list.txt")
+        runCurrent()
+        assertNull(replaced)
+
+        viewModel.replaceListUrl(oldList, "https://one.example/a.txt\nhttps://two.example/b.txt")
+        runCurrent()
+        assertNull(replaced)
+
+        viewModel.replaceListUrl(oldList, newUrl)
+        runCurrent()
+        assertEquals(Triple(oldList.url, newUrl, true), replaced)
+        assertEquals(newUrl to true, forcedUrl)
+        // Before the download completes, the new subscription row is already shown as fetching.
+        assertEquals(listOf(newUrl), viewModel.uiState.value.lists.map { it.url })
+        assertEquals(mapOf(newUrl to ListUpdateState.Fetching), viewModel.uiState.value.updating)
+
+        downloadGate.complete(Unit)
+        runCurrent()
+        assertNull(viewModel.uiState.value.updating)
+    }
+
+    @Test
+    fun givenTwoManualListUpdatesInSuccession_whenQueuedBehindFirst_thenPreservesForceFlag() = runTest {
+        val first = FilterList("https://list.example/first.txt", true, "First", 10, null, null)
+        val second = FilterList("https://list.example/second.txt", true, "Second", 20, null, null)
+        val firstGate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<Pair<String, Boolean>>()
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = listOf(first, second)
+            override fun updateList(url: String, force: Boolean) = flow {
+                calls += url to force
+                if (url == first.url) firstGate.await()
+                emit(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
+            }
+        }
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.updateList(first.url)
+        runCurrent()
+        viewModel.updateList(second.url)
+        runCurrent()
+        assertEquals(listOf(first.url to true), calls)
+
+        firstGate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(first.url to true, second.url to true), calls)
+    }
+
+    @Test
+    fun givenHttpsExclusionReadFails_whenAddingOverride_thenDoesNotMutatePolicy() = runTest {
+        var added = false
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun userRules() = ""
+            override suspend fun check(text: String) = RulesCheck(0, emptyList())
+            override suspend fun trustedSites() = emptyList<String>()
+            override suspend fun httpsExclusions(): List<String> = throw AbdException.TimedOut()
+            override suspend fun bundledHttpsExclusions(source: String?, query: String?) = BundledExclusions(true, 0, emptyList(), 0, emptyList())
+            override suspend fun addHttpsExclusion(entry: String) {
+                added = true
+            }
+        }
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = emptyList<FilterList>()
+        }
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.addHttpsExclusion("!bank.example")
+        runCurrent()
+        assertFalse(added)
+        assertEquals(R.string.feature_filters_failed, viewModel.pendingMessages.value.single().message.text)
+    }
+
+    @Test
+    fun givenAllowDomainAndBundledSearch_whenInvoked_thenDelegatesAndClampsOversizedQueries() = runTest {
+        val allowed = mutableListOf<String>()
+        val queries = mutableListOf<Pair<String?, String?>>()
+        val summary = BundledExclusions(
+            ready = true,
+            total = 2,
+            sources = listOf(BundledExclusionSource("android", 2)),
+            matched = 2,
+            entries = listOf(BundledExclusionEntry("googleapis.com", "android", "googleapis.com")),
+        )
+        val filtered = summary.copy(matched = 1)
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun userRules() = ""
+            override suspend fun check(text: String) = RulesCheck(0, emptyList())
+            override suspend fun trustedSites() = emptyList<String>()
+            override suspend fun httpsExclusions() = emptyList<String>()
+            override suspend fun allowDomain(domain: String, app: String?) {
+                allowed += domain
+            }
+
+            override suspend fun bundledHttpsExclusions(source: String?, query: String?): BundledExclusions {
+                queries += source to query
+                return if (source == null && query == null) summary else filtered
+            }
+        }
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = emptyList<FilterList>()
+        }
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.allowDomain("https://Api.Example.com/path")
+        runCurrent()
+        assertEquals(listOf("api.example.com"), allowed)
+
+        viewModel.setBundledSource("android")
+        viewModel.setBundledQuery("a".repeat(MAX_BUNDLED_EXCLUSION_QUERY_BYTES + 20))
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(MAX_BUNDLED_EXCLUSION_QUERY_BYTES, viewModel.uiState.value.bundledQuery.length)
+        assertEquals(ReadState.Available(filtered), viewModel.uiState.value.bundledExclusions)
+        assertEquals(MAX_BUNDLED_EXCLUSION_QUERY_BYTES, queries.last().second?.length)
+
+        viewModel.resetBundledSearch()
+        assertEquals("", viewModel.uiState.value.bundledQuery)
+        assertNull(viewModel.uiState.value.bundledSource)
+        assertEquals(ReadState.Available(summary), viewModel.uiState.value.bundledExclusions)
+    }
+
+    @Test
+    fun givenActiveBundledSearch_whenDataRefreshes_thenRerunsFilteredSearch() = runTest {
+        val empty = BundledExclusions(ready = false, total = 0, sources = emptyList(), matched = 0, entries = emptyList())
+        val populated = BundledExclusions(
+            ready = true,
+            total = 1,
+            sources = listOf(BundledExclusionSource("banks", 1)),
+            matched = 1,
+            entries = listOf(BundledExclusionEntry("bank.example", "banks", "bank.example")),
+        )
+        var ready = false
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun userRules() = ""
+            override suspend fun check(text: String) = RulesCheck(0, emptyList())
+            override suspend fun trustedSites() = emptyList<String>()
+            override suspend fun httpsExclusions() = emptyList<String>()
+            override suspend fun bundledHttpsExclusions(source: String?, query: String?): BundledExclusions = if (ready) populated else empty
+        }
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = emptyList<FilterList>()
+        }
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.setBundledQuery("bank")
+        advanceTimeBy(200)
+        runCurrent()
+        assertEquals(ReadState.Available(empty), viewModel.uiState.value.bundledExclusions)
+
+        ready = true
+        viewModel.refresh()
+        runCurrent()
+        assertEquals(ReadState.Available(populated), viewModel.uiState.value.bundledExclusions)
+    }
+
+    @Test
+    fun givenToggleInFlight_whenReplacingUrl_thenWaitsForToggleAndUsesConfirmedEnabledState() = runTest {
+        val oldList = FilterList("https://old.example/list.txt", true, "Custom", 10, null, null)
+        val newUrl = "https://new.example/list.txt"
+        val toggleGate = CompletableDeferred<Unit>()
+        var replaced: Triple<String, String, Boolean>? = null
+        var current = listOf(oldList)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = current
+            override suspend fun setEnabled(url: String, enabled: Boolean) {
+                toggleGate.await()
+                current = listOf(oldList.copy(enabled = enabled))
+            }
+
+            override suspend fun replace(oldUrl: String, newUrl: String, enabled: Boolean): String {
+                replaced = Triple(oldUrl, newUrl, enabled)
+                current = listOf(FilterList(newUrl, enabled = enabled, title = null, rules = null, updated = null, error = null))
+                return newUrl
+            }
+        }
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.setEnabled(oldList, false)
+        runCurrent()
+        viewModel.replaceListUrl(oldList, newUrl)
+        runCurrent()
+        assertNull(replaced)
+
+        toggleGate.complete(Unit)
+        runCurrent()
+        assertEquals(Triple(oldList.url, newUrl, false), replaced)
+        assertEquals(listOf(newUrl), viewModel.uiState.value.lists.map { it.url })
+        assertFalse(viewModel.uiState.value.lists.single().enabled)
     }
 }

@@ -128,3 +128,87 @@ sealed interface RuleSource {
 
     data object UserRules : RuleSource
 }
+
+/** Read-only view of bundled HTTPS exclusion lists (`abd https-exclusion bundled --json`). */
+data class BundledExclusions(
+    val ready: Boolean,
+    val total: Int,
+    val sources: List<BundledExclusionSource>,
+    val matched: Int,
+    val entries: List<BundledExclusionEntry>,
+)
+
+data class BundledExclusionSource(
+    val id: String,
+    val count: Int,
+    val ready: Boolean = count > 0,
+)
+
+data class BundledExclusionEntry(
+    val rule: String,
+    val source: String,
+    /** Normalized host accepted by `!host` overrides, or null for narrower wildcard, exact, app-scoped, or IP rules. */
+    val overrideHost: String? = null,
+)
+
+/** Maximum UTF-8 byte length accepted by `abd https-exclusion bundled --query`. */
+const val MAX_BUNDLED_EXCLUSION_QUERY_BYTES: Int = 253
+
+/** Drops ASCII control characters and caps a query to the engine's UTF-8 byte limit. */
+fun clampBundledExclusionQuery(raw: String): String {
+    val filtered = buildString(raw.length) {
+        for (ch in raw) {
+            if (ch >= ' ' && ch != '\u007F') append(ch)
+        }
+    }
+    val bytes = filtered.encodeToByteArray()
+    if (bytes.size <= MAX_BUNDLED_EXCLUSION_QUERY_BYTES) return filtered
+    var end = MAX_BUNDLED_EXCLUSION_QUERY_BYTES
+    while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
+    return bytes.decodeToString(0, end)
+}
+
+/**
+ * Effective user HTTPS exclusion policy matching the engine's
+ * most-specific-suffix precedence (an exclusion wins on an exact tie).
+ */
+class HttpsExclusionPolicy(entries: Collection<String>) {
+    private val excluded: Set<String>
+    private val included: Set<String>
+
+    init {
+        val exc = HashSet<String>()
+        val inc = HashSet<String>()
+        for (raw in entries) {
+            val trimmed = raw.trim()
+            if (trimmed.startsWith('!')) {
+                val host = trimmed.substring(1).trim().trimEnd('.').lowercase()
+                if (host.isNotEmpty()) {
+                    exc.remove(host)
+                    inc.add(host)
+                }
+            } else {
+                val host = trimmed.trimEnd('.').lowercase()
+                if (host.isNotEmpty()) {
+                    inc.remove(host)
+                    exc.add(host)
+                }
+            }
+        }
+        excluded = exc
+        included = inc
+    }
+
+    /** Whether [host] is overridden by an exact or inherited `!domain` entry without a more-specific exclusion. */
+    fun isOverridden(host: String): Boolean {
+        var suffix = host.trim().trimEnd('.').lowercase()
+        if (suffix.isEmpty()) return false
+        while (true) {
+            if (suffix in excluded) return false
+            if (suffix in included) return true
+            val dot = suffix.indexOf('.')
+            if (dot < 0 || dot + 1 >= suffix.length) return false
+            suffix = suffix.substring(dot + 1)
+        }
+    }
+}

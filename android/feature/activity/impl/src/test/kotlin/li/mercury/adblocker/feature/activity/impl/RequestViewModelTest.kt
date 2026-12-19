@@ -30,10 +30,15 @@ import li.mercury.adblocker.core.data.repository.ActivityRepository
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.model.AppEntry
+import li.mercury.adblocker.core.model.BundledExclusionEntry
+import li.mercury.adblocker.core.model.BundledExclusionSource
+import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.DnsObservation
 import li.mercury.adblocker.core.model.DnsOutcome
 import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.InstalledApp
+import li.mercury.adblocker.core.model.PassReason
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleSource
@@ -41,6 +46,7 @@ import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.testing.MainDispatcherRule
 import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
+import li.mercury.adblocker.feature.activity.api.ActivityFilter
 import org.junit.Rule
 import java.time.Instant
 import kotlin.test.Test
@@ -675,6 +681,69 @@ class RequestViewModelTest {
         assertEquals(R.string.feature_activity_rule_not_in_my_rules, message.text)
         assertNull(message.actionLabel)
         assertNull(message.onAction)
+    }
+
+    @Test
+    fun givenARequest_whenFilteringByApp_thenUpdatesActivityFilterAndCloses() = runTest {
+        val request = recorded(Verdict.Passed).copy(reason = PassReason.Excluded)
+        val filter = ActivityFilter()
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), EditingRules(), filter = filter)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.filterByApp()
+        runCurrent()
+
+        assertEquals(request.appKey, filter.packageName.value)
+        assertTrue(viewModel.uiState.value.done)
+    }
+
+    @Test
+    fun givenExcludedPassedRequest_whenInspectingAndForcingDecrypt_thenQueriesBundledAndSupportsUndo() = runTest {
+        val request = RequestEvent(1, Instant.EPOCH, "com.example.news", Verdict.Passed, "android.googleapis.com", null, null, null, PassReason.Excluded)
+        val exclusions = mutableListOf<String>()
+        val bundled = BundledExclusions(
+            ready = true,
+            total = 1,
+            sources = listOf(BundledExclusionSource("android", 1)),
+            matched = 1,
+            entries = listOf(BundledExclusionEntry("googleapis.com", "android", "googleapis.com")),
+        )
+        var queriedHost: String? = null
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun httpsExclusions(): List<String> = exclusions.toList()
+            override suspend fun addHttpsExclusion(entry: String) {
+                exclusions.add(entry)
+            }
+
+            override suspend fun removeHttpsExclusion(entry: String) {
+                exclusions.remove(entry)
+            }
+
+            override suspend fun bundledHttpsExclusions(source: String?, query: String?): BundledExclusions {
+                queriedHost = query
+                return bundled
+            }
+        }
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), rules)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        assertTrue(viewModel.uiState.value.canInspectBundledExclusions)
+
+        viewModel.openBundledExclusions()
+        runCurrent()
+        assertEquals("android.googleapis.com", queriedHost)
+        assertEquals(ReadState.Available(bundled), viewModel.bundledExclusions.value.result)
+
+        viewModel.forceDecryptHost("googleapis.com")
+        runCurrent()
+        assertEquals(listOf("!googleapis.com"), exclusions)
+        assertEquals(ReadState.Available(listOf("!googleapis.com")), viewModel.bundledExclusions.value.userExclusions)
+        val message = viewModel.pendingMessages.value.single().message
+        checkNotNull(message.onAction).invoke()
+        runCurrent()
+        assertEquals(emptyList(), exclusions)
+        assertEquals(ReadState.Available(emptyList()), viewModel.bundledExclusions.value.userExclusions)
     }
 
     private fun recorded(verdict: Verdict) = allowed("com.example.news").copy(

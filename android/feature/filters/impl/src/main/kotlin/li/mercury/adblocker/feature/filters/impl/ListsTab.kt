@@ -20,6 +20,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +28,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.TextAutoSize
@@ -42,17 +43,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -65,7 +67,6 @@ import li.mercury.adblocker.core.data.CatalogEntry
 import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.FilterList
-import li.mercury.adblocker.core.model.ListCategory
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.UpdateInterval
 import li.mercury.adblocker.core.ui.AdaptiveSheet
@@ -73,6 +74,7 @@ import li.mercury.adblocker.core.ui.FadeThrough
 import li.mercury.adblocker.core.ui.LocalCompactWindow
 import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
+import li.mercury.adblocker.core.ui.SegmentedItem
 import li.mercury.adblocker.core.ui.SegmentedToggleItem
 import li.mercury.adblocker.core.ui.animatedRow
 import li.mercury.adblocker.core.ui.categoryIcon
@@ -82,7 +84,6 @@ import li.mercury.adblocker.core.ui.isolateLtr
 import li.mercury.adblocker.core.ui.pageMargin
 import li.mercury.adblocker.core.ui.relativeTime
 import li.mercury.adblocker.core.ui.segmentedColors
-import li.mercury.adblocker.core.ui.segmentedItems
 
 internal fun listTitle(list: FilterList): String = FilterCatalog.byUrl(list.url)?.title ?: list.title ?: list.url.removePrefix("local://").substringAfter("://").substringBefore('/')
 
@@ -93,11 +94,10 @@ internal fun ListsTab(
     listState: LazyListState,
     countsBefore: Map<String, Int?>,
     onOpenList: (FilterList) -> Unit,
+    onOpenCatalog: () -> Unit,
 ) {
     val margin = pageMargin(LocalCompactWindow.current)
     val motion = MaterialTheme.motionScheme
-    val entries = state.catalog
-    val groups = remember(entries) { entries.groupBy { it.category } }
     LazyColumn(state = listState, contentPadding = PaddingValues(start = margin, end = margin, top = 12.dp, bottom = 96.dp), modifier = Modifier.fillMaxSize()) {
         item(key = "summary") { Box(Modifier.animatedRow(this, motion)) { Summary(state, actions.update) } }
         item(key = "subscribed") {
@@ -115,7 +115,24 @@ internal fun ListsTab(
                 modifier = Modifier.animatedRow(this, motion),
             )
         }
-        catalog(groups, motion, actions.subscribeEntry)
+        if (state.catalog.isNotEmpty()) {
+            item(key = "catalog-header") {
+                SectionHeader(stringResource(R.string.feature_filters_catalog_header), Modifier.animatedRow(this, motion), trailing = state.catalog.size.toString())
+            }
+            item(key = "catalog-browse") {
+                SegmentedGroup(1, Modifier.animatedRow(this, motion)) {
+                    SegmentedItem(
+                        index = 0,
+                        count = 1,
+                        headline = stringResource(R.string.feature_filters_catalog_browse),
+                        supporting = { Text(stringResource(R.string.feature_filters_catalog_browse_supporting)) },
+                        leading = { Icon(AdbIcons.FilterAlt, contentDescription = null, Modifier.size(20.dp)) },
+                        trailing = { Icon(AdbIcons.ChevronRight, contentDescription = null) },
+                        onClick = onOpenCatalog,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -278,26 +295,6 @@ private fun listStatus(list: FilterList, updateState: ListUpdateState?, before: 
     }
 }
 
-/** The lists that can be added, by category, a row an item: a list subscribed to leaves its group as the others close up. */
-private fun LazyListScope.catalog(groups: Map<ListCategory, List<CatalogEntry>>, motion: MotionScheme, onSubscribe: (CatalogEntry) -> Unit) {
-    for ((category, group) in groups) {
-        item(key = "cat-$category") {
-            SectionHeader(stringResource(R.string.feature_filters_available, stringResource(categoryName(category))), Modifier.animatedRow(this, motion))
-        }
-        segmentedItems(group, key = { "cat-${it.url}" }) { index, count, entry -> CatalogRow(entry, index, count, onSubscribe) }
-        if (group.any { it.cosmetic }) {
-            item(key = "cat-note-$category") {
-                Text(
-                    stringResource(R.string.feature_filters_cosmetic_note),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.animatedRow(this, motion).padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                )
-            }
-        }
-    }
-}
-
 /** Lists that can be added, each with a switch, as the subscribed ones have: turning it on subscribes and downloads it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -307,8 +304,7 @@ internal fun CatalogGroup(group: List<CatalogEntry>, onSubscribe: (CatalogEntry)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CatalogRow(entry: CatalogEntry, index: Int, count: Int, onSubscribe: (CatalogEntry) -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
+internal fun CatalogRow(entry: CatalogEntry, index: Int, count: Int, onSubscribe: (CatalogEntry) -> Unit) {
     val label = stringResource(R.string.feature_filters_subscribe, entry.title)
     SegmentedToggleItem(
         index = index,
@@ -317,8 +313,7 @@ private fun CatalogRow(entry: CatalogEntry, index: Int, count: Int, onSubscribe:
         checked = false,
         onCheckedChange = { if (it) onSubscribe(entry) },
         supporting = {
-            val description = entry.descriptions[locale.toLanguageTag()] ?: entry.descriptions[locale.language] ?: entry.descriptions["en"]
-            Text(description ?: stringResource(categoryName(entry.category)), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(catalogDescription(entry) ?: stringResource(categoryName(entry.category)), maxLines = 2, overflow = TextOverflow.Ellipsis)
         },
         leading = { Icon(categoryIcon(entry.category), contentDescription = null, Modifier.size(20.dp)) },
         trailing = { Switch(checked = false, onCheckedChange = null, modifier = Modifier.semantics { contentDescription = label }) },
@@ -326,9 +321,27 @@ private fun CatalogRow(entry: CatalogEntry, index: Int, count: Int, onSubscribe:
 }
 
 @Composable
-internal fun ListInfoSheet(list: FilterList, updating: Boolean, onRetry: () -> Unit, onRemove: () -> Unit, onDismiss: () -> Unit) {
+private fun catalogDescription(entry: CatalogEntry): String? {
+    val locale = LocalConfiguration.current.locales[0]
+    return entry.descriptions[locale.toLanguageTag()] ?: entry.descriptions[locale.language] ?: entry.descriptions["en"]
+}
+
+@Composable
+internal fun ListInfoSheet(
+    list: FilterList,
+    updating: Boolean,
+    onUpdate: () -> Unit,
+    onEditUrl: () -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val entry = FilterCatalog.byUrl(list.url)
     AdaptiveSheet(onDismiss = onDismiss, title = listTitle(list)) {
         Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ListMetaTags(list, entry)
+            entry?.let { catalogDescription(it) }?.let { description ->
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (list.enabled && list.rules != null) {
                 val label = when (list.loaded) {
                     true -> R.string.feature_filters_list_loaded_detail
@@ -347,13 +360,79 @@ internal fun ListInfoSheet(list: FilterList, updating: Boolean, onRetry: () -> U
             list.error?.let {
                 Text(stringResource(R.string.feature_filters_list_last_error, isolateLtr(it)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
-            if (list.enabled && !list.isLocal && list.error != null && !updating) {
-                FilledTonalButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.feature_filters_list_retry))
+            ListInfoActions(list, entry, updating, onUpdate, onEditUrl, onRemove)
+        }
+    }
+}
+
+@Composable
+private fun ListMetaTags(list: FilterList, entry: CatalogEntry?) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (entry != null) {
+            MetaTag(
+                text = stringResource(categoryName(entry.category)),
+                icon = categoryIcon(entry.category),
+                tonal = true,
+            )
+            MetaTag(text = stringResource(R.string.feature_filters_source_builtin))
+        } else if (list.isLocal) {
+            MetaTag(text = stringResource(R.string.feature_filters_source_local))
+        } else {
+            MetaTag(text = stringResource(R.string.feature_filters_source_custom))
+        }
+    }
+}
+
+@Composable
+private fun MetaTag(text: String, icon: ImageVector? = null, tonal: Boolean = false) {
+    val container = if (tonal) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest
+    val content = if (tonal) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(shape = MaterialTheme.shapes.small, color = container, contentColor = content) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun ListInfoActions(
+    list: FilterList,
+    entry: CatalogEntry?,
+    updating: Boolean,
+    onUpdate: () -> Unit,
+    onEditUrl: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val canUpdate = list.enabled && !list.isLocal && !updating
+    val canEdit = entry == null && !list.isLocal
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (canUpdate || canEdit) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canUpdate) {
+                    FilledTonalButton(onClick = onUpdate) {
+                        Icon(AdbIcons.Refresh, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(stringResource(if (list.error != null) R.string.feature_filters_list_retry else R.string.feature_filters_update_now))
+                    }
+                }
+                if (canEdit) {
+                    OutlinedButton(onClick = onEditUrl) {
+                        Icon(AdbIcons.Edit, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.feature_filters_edit_url))
+                    }
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onRemove) { Text(stringResource(R.string.feature_filters_remove_list)) }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onRemove, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                Icon(AdbIcons.Delete, contentDescription = null, Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                Text(stringResource(R.string.feature_filters_remove_list))
             }
         }
     }

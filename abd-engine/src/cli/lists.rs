@@ -18,7 +18,7 @@ use anyhow::{Result, bail};
 
 use super::{Ctx, changed, print_json, unknown};
 use crate::malformed::Malformed;
-use crate::{files, protocol, sources, sources_local};
+use crate::{files, protocol, sources, sources_local, sources_replace};
 
 pub(super) fn run(
     ctx: &Ctx<'_>,
@@ -56,6 +56,28 @@ pub(super) fn run(
             let url = sources_local::import_local(paths, name, &body)?;
             changed(host)?;
             print_json(out, &serde_json::json!({ "url": url }))
+        }
+        ["list", "replace", old_url, new_url, rest @ ..] => {
+            let mut disabled = false;
+            let mut json = false;
+            for arg in rest {
+                match *arg {
+                    "--disabled" if !disabled => disabled = true,
+                    "--json" if !json => json = true,
+                    _ => bail!(Malformed("invalid list replace arguments".to_owned())),
+                }
+            }
+            let replaced = sources_replace::replace(paths, old_url, new_url, !disabled);
+            if !matches!(replaced, Ok((_, false))) {
+                host.reload();
+            }
+            let (url, _) = replaced?;
+            if json {
+                print_json(out, &serde_json::json!({ "url": url }))
+            } else {
+                writeln!(out, "{url}")?;
+                Ok(())
+            }
         }
         ["list", change, url] => {
             let change = match *change {

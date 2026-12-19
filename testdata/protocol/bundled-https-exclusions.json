@@ -1,0 +1,23 @@
+{
+  "ready": true,
+  "total": 6,
+  "sources": [
+    { "id": "banks", "count": 2, "ready": true },
+    { "id": "sensitive", "count": 1, "ready": true },
+    { "id": "android", "count": 1, "ready": true },
+    { "id": "firefox", "count": 1, "ready": true },
+    { "id": "issues", "count": 1, "ready": true }
+  ],
+  "matched": 2,
+  "entries": [
+    {
+      "rule": "bank.example",
+      "source": "banks",
+      "override_host": "bank.example"
+    },
+    {
+      "rule": "*.bank.example",
+      "source": "banks"
+    }
+  ]
+}

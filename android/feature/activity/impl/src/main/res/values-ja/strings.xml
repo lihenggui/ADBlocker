@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">リゾルバはエラーを報告していません。サイトへの接続は確認できません。</string>
     <string name="feature_activity_dns_missing">リゾルバによると、この名前は存在しません。</string>
     <string name="feature_activity_dns_error">リゾルバがエラーを返しました。</string>
+    <string name="feature_activity_filter_by_app">アプリで絞り込む</string>
+    <string name="feature_activity_app_search_hint">アプリを検索</string>
+    <string name="feature_activity_clear_search">検索をクリア</string>
+    <string name="feature_activity_apps_in_recording">この記録内のアプリ</string>
+    <string name="feature_activity_other_filtered_apps">その他のフィルタ対象アプリ</string>
+    <string name="feature_activity_app_search_none">一致するアプリがありません</string>
+    <string name="feature_activity_filter_this_app">このアプリのアクティビティを表示</string>
+    <string name="feature_activity_view_bundled_exclusions">組み込み除外を見る</string>
+    <string name="feature_activity_force_decrypt_added">%1$s を HTTPS 除外に追加しました</string>
 </resources>

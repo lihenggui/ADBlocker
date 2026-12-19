@@ -170,7 +170,7 @@ fn parse_entry(raw: &str) -> Option<(String, bool)> {
     Some((normalized, force_include))
 }
 
-fn normalize_user_host(raw: &str) -> Option<String> {
+pub(super) fn normalize_user_host(raw: &str) -> Option<String> {
     let host = raw.trim_end_matches('.');
     if host.is_empty() || host.contains('*') || host.parse::<std::net::IpAddr>().is_ok() {
         return None;

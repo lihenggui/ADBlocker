@@ -33,8 +33,10 @@ import li.mercury.adblocker.core.data.protocol.parseAppEligibility
 import li.mercury.adblocker.core.data.protocol.parseAppSelections
 import li.mercury.adblocker.core.data.protocol.parseApps
 import li.mercury.adblocker.core.data.protocol.parseBackupImport
+import li.mercury.adblocker.core.data.protocol.parseBundledHttpsExclusions
 import li.mercury.adblocker.core.data.protocol.parseCheck
 import li.mercury.adblocker.core.data.protocol.parseDnsConfig
+import li.mercury.adblocker.core.data.protocol.parseListUrl
 import li.mercury.adblocker.core.data.protocol.parseLists
 import li.mercury.adblocker.core.data.protocol.parseOverview
 import li.mercury.adblocker.core.data.protocol.parsePinned
@@ -57,6 +59,7 @@ import li.mercury.adblocker.core.data.transport.RootTransport
 import li.mercury.adblocker.core.data.transport.TransportSource
 import li.mercury.adblocker.core.model.AppSelections
 import li.mercury.adblocker.core.model.BackupImportSummary
+import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
 import li.mercury.adblocker.core.model.DnsConfig
@@ -118,6 +121,14 @@ interface AbdClient {
     suspend fun allowList(): List<String>
 
     suspend fun httpsExclusions(): List<String> = emptyList()
+
+    suspend fun bundledHttpsExclusions(source: String? = null, query: String? = null): BundledExclusions = BundledExclusions(
+        ready = true,
+        total = 0,
+        sources = emptyList(),
+        matched = 0,
+        entries = emptyList(),
+    )
 
     suspend fun userRules(): String
 
@@ -223,6 +234,9 @@ interface AbdClient {
 
     suspend fun removeList(url: String)
 
+    /** Atomically replaces [oldUrl] with [newUrl] in the requested enabled state, returning the effective URL. */
+    suspend fun replaceList(oldUrl: String, newUrl: String, enabled: Boolean): String = newUrl
+
     suspend fun setListEnabled(url: String, enabled: Boolean)
 
     suspend fun forgetPinned(packageName: String, host: String?)
@@ -301,6 +315,23 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun allowList() = parseAllowList(abd("allow", "list", "--json", label = "allow list"))
 
     override suspend fun httpsExclusions() = parseAllowList(abd("https-exclusion", "list", "--json", label = "https-exclusion list"))
+
+    override suspend fun bundledHttpsExclusions(source: String?, query: String?): BundledExclusions {
+        val args = buildList {
+            add("https-exclusion")
+            add("bundled")
+            add("--json")
+            source?.takeIf(String::isNotBlank)?.let {
+                add("--source")
+                add(it)
+            }
+            query?.trim()?.takeIf(String::isNotEmpty)?.let {
+                add("--query")
+                add(it)
+            }
+        }
+        return parseBundledHttpsExclusions(abd(*args.toTypedArray(), label = "https-exclusion bundled"))
+    }
 
     override suspend fun userRules() = abd("rules", "get", label = "rules get")
 
@@ -499,11 +530,26 @@ internal class DefaultAbdClient @Inject constructor(
     }
 
     override suspend fun configureLists(choices: Map<String, Boolean>) {
+        if (choices.keys.any { url -> url.isEmpty() || url.any { it !in '\u0021'..'\u007E' } }) {
+            throw AbdException.CommandRejected("Invalid subscription address")
+        }
         val selection = choices.entries.joinToString("\n") { (url, enabled) -> if (enabled) url else "#$url" }
         write("list", "configure", input = selection, label = "list configure")
     }
 
     override suspend fun removeList(url: String) = write("list", "remove", url, label = "list remove")
+
+    override suspend fun replaceList(oldUrl: String, newUrl: String, enabled: Boolean): String = writes.mutex.withLock {
+        val args = buildList {
+            add("list")
+            add("replace")
+            add(oldUrl)
+            add(newUrl)
+            if (!enabled) add("--disabled")
+            add("--json")
+        }
+        parseListUrl(abd(*args.toTypedArray(), label = "list replace"))
+    }
 
     override suspend fun setListEnabled(url: String, enabled: Boolean) = write("list", if (enabled) "enable" else "disable", url, label = "list enable")
 

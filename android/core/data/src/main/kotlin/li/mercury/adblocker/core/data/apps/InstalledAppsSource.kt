@@ -199,7 +199,7 @@ class InstalledAppsSource @Inject constructor(
             .mapNotNull { (info, app) ->
                 val internet = pm.checkPermission(INTERNET, info.packageName) == PackageManager.PERMISSION_GRANTED
                 if (internet || app.uid in PERSONAL_APP_UIDS) {
-                    Personal(personalApp(info, app, info.packageName in launchable), internet, app.uid in sharedUids)
+                    Personal(personalApp(info, app, info.packageName in launchable, hasInternet = internet), internet, app.uid in sharedUids)
                 } else {
                     null
                 }
@@ -275,13 +275,14 @@ class InstalledAppsSource @Inject constructor(
         personalApp(info, app, packageName in launcherPackages())
     }
 
-    private fun personalApp(info: PackageInfo, app: ApplicationInfo, launchable: Boolean): InstalledApp = InstalledApp(
+    private fun personalApp(info: PackageInfo, app: ApplicationInfo, launchable: Boolean, hasInternet: Boolean = true): InstalledApp = InstalledApp(
         packageName = info.packageName,
         label = app.loadLabel(pm).toString(),
         icon = AppIconSource(info.packageName, info.lastUpdateTime.toString()),
         isSystem = isSystem(app, launchable),
         isUserInstalled = isUserInstalled(app),
         uid = app.uid,
+        hasInternet = hasInternet,
     )
 
     private fun isUserInstalled(app: ApplicationInfo): Boolean = app.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0

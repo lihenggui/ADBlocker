@@ -30,11 +30,14 @@ import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilteredApp
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.ReadState
+import li.mercury.adblocker.core.model.RequestEvent
+import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.testing.MainDispatcherRule
 import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
 import li.mercury.adblocker.feature.activity.api.ActivityFilter
 import org.junit.Rule
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -90,5 +93,32 @@ class ActivityViewModelTest {
         runCurrent()
         assertEquals(readsBefore + 1, appReads)
         assertEquals(ReadState.Available(false), viewModel.uiState.value.idle)
+    }
+
+    @Test
+    fun givenUnsortedAppsAndOverlays_whenBuildingAppPicker_thenActiveComeFirstAndOverlaysAreHidden() {
+        val zeta = InstalledApp("com.example.zeta", "Zeta", null, isSystem = false)
+        val alpha = InstalledApp("com.example.alpha", "Alpha", null, isSystem = false)
+        val overlay = InstalledApp("android.frameworkres.overlay", "android.frameworkres.overlay", null, isSystem = true, hasInternet = false)
+        val beta = InstalledApp("com.example.beta", "Beta", null, isSystem = false)
+        val events = listOf(
+            RequestEvent(1, Instant.EPOCH, beta.packageName, Verdict.Allowed, "a.example", null, null, null, null),
+            RequestEvent(2, Instant.EPOCH, zeta.packageName, Verdict.Blocked, "b.example", null, null, null, null),
+            RequestEvent(3, Instant.EPOCH, zeta.packageName, Verdict.Blocked, "c.example", null, null, null, null),
+        )
+        val state = ActivityUiState(
+            events = events,
+            apps = ReadState.Available(
+                ActivityApps(
+                    byKey = listOf(zeta, alpha, overlay, beta).associateBy(InstalledApp::appKey),
+                    filtered = listOf(alpha, beta, overlay, zeta),
+                ),
+            ),
+        )
+
+        val (active, others) = buildAppPickerGroups(state)
+        assertEquals(listOf(zeta.appKey, beta.appKey), active.map(ActivityAppOption::appKey))
+        assertEquals(listOf(2, 1), active.map(ActivityAppOption::eventCount))
+        assertEquals(listOf(alpha.appKey), others.map(ActivityAppOption::appKey))
     }
 }

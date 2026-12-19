@@ -78,4 +78,31 @@
     <string name="core_ui_vpn_transfer_rules">The root mode custom rules could not be carried over.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Some root mode trusted sites could not be carried over.</string>
     <string name="core_ui_vpn_transfer_url_filtering">The root mode URL filtering settings could not be carried over.</string>
+    <string name="core_ui_bundled_exclusions_title">Built-in HTTPS exclusions</string>
+    <string name="core_ui_bundled_exclusions_note">Read-only lists kept encrypted by default. Domain blocking still applies.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Search domains</string>
+    <string name="core_ui_clear_search">Clear search</string>
+    <string name="core_ui_bundled_exclusions_all">All</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Update root mode to view built-in HTTPS exclusions.</string>
+    <string name="core_ui_bundled_exclusions_empty">No built-in exclusions downloaded yet. Update lists to fetch them.</string>
+    <string name="core_ui_bundled_exclusions_partial">Downloaded %1$d of %2$d built-in lists. HTTPS inspection stays paused until lists finish updating.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">This list has not been downloaded yet. Update lists to fetch it.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Could not load current HTTPS overrides. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">No matching exclusions</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="one">Showing %1$d of %2$s match. Narrow the search to see more.</item>
+        <item quantity="other">Showing %1$d of %2$s matches. Narrow the search to see more.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Built-in</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Decrypt</string>
+    <string name="core_ui_bundled_exclusions_overridden">Overridden</string>
+    <string name="core_ui_force_decrypt_title">Decrypt this domain?</string>
+    <string name="core_ui_force_decrypt_text">%1$s is in the built-in %2$s list. Adding %3$s overrides built-in exclusions for this domain and all its subdomains across all filtered apps. Banking, payment and system services may break or expose sensitive data locally.</string>
+    <string name="core_ui_force_decrypt_confirm">Decrypt anyway</string>
+    <string name="core_ui_cancel">Cancel</string>
+    <string name="core_ui_bundled_source_banks">Banks</string>
+    <string name="core_ui_bundled_source_sensitive">Sensitive</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Compatibility</string>
 </resources>

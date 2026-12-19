@@ -33,7 +33,6 @@
     <string name="feature_filters_last_updated">Đã cập nhật %1$s</string>
     <string name="feature_filters_never_updated">Chưa tải xuống</string>
     <string name="feature_filters_subscribed_header">Đã đăng ký</string>
-    <string name="feature_filters_available">Có sẵn · %1$s</string>
     <string name="feature_filters_subscribe">Đăng ký %1$s</string>
     <string name="feature_filters_list_fetching">Đang tải xuống và kiểm tra</string>
     <string name="feature_filters_list_loaded">Đã tải vào bộ lọc · %1$s quy tắc</string>
@@ -171,4 +170,35 @@
     <string name="feature_filters_app_label">Gói ứng dụng (tùy chọn)</string>
     <string name="feature_filters_import_local_list">Nhập tệp</string>
     <string name="feature_filters_local_list_imported">Đã nhập danh sách bộ lọc cục bộ</string>
+    <string name="feature_filters_tab_exceptions">Ngoại lệ</string>
+    <string name="feature_filters_catalog_header">Danh mục có sẵn</string>
+    <string name="feature_filters_catalog_title">Danh sách có sẵn</string>
+    <string name="feature_filters_catalog_browse">Duyệt danh sách có sẵn</string>
+    <string name="feature_filters_catalog_browse_supporting">Quảng cáo, quyền riêng tư, bảo mật, khu vực và phiền nhiễu</string>
+    <string name="feature_filters_catalog_all">Tất cả</string>
+    <string name="feature_filters_catalog_empty">Tất cả danh sách có sẵn ở đây đã được đăng ký.</string>
+    <string name="feature_filters_source_builtin">Có sẵn</string>
+    <string name="feature_filters_source_custom">Tùy chỉnh</string>
+    <string name="feature_filters_source_local">Cục bộ</string>
+    <string name="feature_filters_edit_url">Sửa URL</string>
+    <string name="feature_filters_edit_url_text">Đổi địa chỉ HTTPS của danh sách này. Địa chỉ mới được thêm trước khi gỡ địa chỉ cũ.</string>
+    <string name="feature_filters_save_url">Lưu</string>
+    <string name="feature_filters_list_exists">Danh sách này đã được đăng ký.</string>
+    <string name="feature_filters_list_url_updated">Đã cập nhật URL đăng ký</string>
+    <string name="feature_filters_allow_domain">Cho phép tên miền</string>
+    <string name="feature_filters_allow_domain_supporting">Thêm quy tắc dạng @@||example.com^</string>
+    <string name="feature_filters_allow_domain_text">Cho phép tên miền này và tên miền phụ trong các ứng dụng được lọc. Kiểm tra HTTPS vẫn áp dụng nếu đang bật.</string>
+    <string name="feature_filters_allow">Cho phép</string>
+    <string name="feature_filters_allowed_domain">Đã cho phép %1$s</string>
+    <string name="feature_filters_automatic_exclusions_header">Có sẵn và tự động</string>
+    <string name="feature_filters_bundled_exclusions">Danh sách ngoại lệ HTTPS có sẵn</string>
+    <string name="feature_filters_bundled_exclusions_loading">Đang kiểm tra ngoại lệ có sẵn…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">Cập nhật chế độ root để xem ngoại lệ có sẵn.</string>
+    <string name="feature_filters_bundled_exclusions_pending">Chưa tải về. Hãy cập nhật danh sách để tải.</string>
+    <string name="feature_filters_bundled_exclusions_partial">%1$d/%2$d danh sách · %3$s quy tắc · Tạm dừng kiểm tra HTTPS đến khi cập nhật xong</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="other">%1$d danh sách · %2$s quy tắc</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">Ghim chứng chỉ và chứng chỉ EV</string>
+    <string name="feature_filters_auto_exclusions_text">Tự động giữ mã hóa. Đặt lại máy chủ đã ghim trong trang chi tiết của từng ứng dụng.</string>
 </resources>

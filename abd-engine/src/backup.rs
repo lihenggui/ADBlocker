@@ -55,6 +55,8 @@ pub struct Backup {
     #[serde(default)]
     pub app_policy: BTreeMap<String, AppPolicy>,
     pub sources: Vec<BackupSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_sources: Vec<String>,
     pub user_rules: String,
     pub allow: Vec<String>,
     #[serde(default)]
@@ -125,6 +127,11 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
             enabled: s.enabled,
         })
         .collect();
+    let removed_sources: Vec<String> = sources::dismissed(&configured_sources)
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
 
     Ok(Backup {
         schema_version: SCHEMA_VERSION,
@@ -136,6 +143,7 @@ pub fn export(paths: &Paths, defaults: Settings) -> Result<Backup> {
         apps: BackupApps { chosen, excluded },
         app_policy: policies.entries().clone(),
         sources: sources_list,
+        removed_sources,
         user_rules,
         allow: allow.hosts().map(str::to_owned).collect(),
         https_exclusions: https_exclusions.list(),
@@ -277,7 +285,8 @@ fn prepare(
         .filter(|(app, _)| Identity::parse(app).is_none_or(|id| id.profile_serial.is_none()))
         .collect();
     let app_policy_text = AppPolicies::format_checked(&personal_policy)?;
-    let (mut sources_text, list_count, mut enabled_urls) = prepare_sources(&backup.sources)?;
+    let (mut sources_text, list_count, mut enabled_urls) =
+        prepare_sources(&backup.sources, &backup.removed_sources)?;
     append_existing_local_sources(paths, &mut sources_text, &mut enabled_urls)?;
     check_combined_budget(paths, &enabled_urls, backup.user_rules.len())?;
     let allow_text = Allow::format_checked(&backup.allow)?;
@@ -389,20 +398,12 @@ fn check_combined_budget(
     let mut total = user_rules_bytes as u64;
     let lists_dir = paths.lists();
     for url in enabled_urls {
-        let mut counted = false;
-        for name in list_url::copy_names(url) {
-            let path = lists_dir.join(name);
-            match path.metadata() {
-                Ok(meta) => {
-                    total = total.saturating_add(meta.len());
-                    counted = true;
-                    break;
-                }
-                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-                Err(e) => return Err(e.into()),
-            }
+        let (_, path) = sources::active_copy(&lists_dir, url);
+        match path.metadata() {
+            Ok(meta) => total = total.saturating_add(meta.len()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e.into()),
         }
-        let _ = counted;
     }
     if total > list_files::MAX_LISTS as u64 {
         bail!(Malformed(format!(
@@ -463,10 +464,12 @@ fn validate_exclusions(excluded: &[String]) -> Result<Vec<String>> {
     Ok(out.into_iter().collect())
 }
 
-fn prepare_sources(list: &[BackupSource]) -> Result<(String, usize, BTreeSet<String>)> {
-    let mut seen = BTreeSet::new();
-    let mut enabled_urls = BTreeSet::new();
-    let mut out = String::new();
+fn prepare_sources(
+    list: &[BackupSource],
+    removed: &[String],
+) -> Result<(String, usize, BTreeSet<String>)> {
+    let mut raw_seen = BTreeSet::new();
+    let mut raw = String::new();
     for entry in list {
         if !list_url::valid_https(&entry.url) {
             bail!(Malformed(format!(
@@ -474,16 +477,49 @@ fn prepare_sources(list: &[BackupSource]) -> Result<(String, usize, BTreeSet<Str
                 entry.url
             )));
         }
-        if !seen.insert(entry.url.as_str()) {
+        if !raw_seen.insert(entry.url.as_str()) {
             continue;
         }
         if !entry.enabled {
-            out.push('#');
-        } else {
-            enabled_urls.insert(entry.url.clone());
+            raw.push('#');
         }
-        out.push_str(&entry.url);
-        out.push('\n');
+        raw.push_str(&entry.url);
+        raw.push('\n');
+    }
+    let mut out = sources::moved(raw);
+    let parsed = sources::parse(&out);
+    let seen: BTreeSet<String> = parsed.iter().map(|s| s.url.clone()).collect();
+    let enabled_urls: BTreeSet<String> = parsed
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| s.url.clone())
+        .collect();
+
+    // Preserve explicit dismissals carried by the backup without guessing from
+    // the destination device's catalog defaults (which vary by locale and release).
+    let mut raw_removed_seen = BTreeSet::new();
+    let mut raw_removed = String::new();
+    for url in removed {
+        if !list_url::valid_https(url) {
+            bail!(Malformed(format!(
+                "invalid removed subscription URL: {url:?}"
+            )));
+        }
+        if !raw_removed_seen.insert(url.as_str()) {
+            continue;
+        }
+        raw_removed.push_str("#-");
+        raw_removed.push_str(url);
+        raw_removed.push('\n');
+    }
+    let migrated_removed = sources::moved(raw_removed);
+    let mut emitted_removed = BTreeSet::new();
+    for url in sources::dismissed(&migrated_removed) {
+        if !seen.contains(url) && emitted_removed.insert(url) {
+            out.push_str("#-");
+            out.push_str(url);
+            out.push('\n');
+        }
     }
     ensure!(
         out.len() <= sources::MAX_FILE,
@@ -634,6 +670,7 @@ mod tests {
             },
             app_policy: BTreeMap::new(),
             sources: vec![],
+            removed_sources: vec![],
             user_rules: String::new(),
             allow: vec![],
             https_exclusions: vec![],
@@ -672,6 +709,7 @@ mod tests {
                 },
             )]),
             sources: vec![],
+            removed_sources: vec![],
             user_rules: String::new(),
             allow: vec![],
             https_exclusions: vec![],
@@ -718,6 +756,173 @@ mod tests {
             Settings::try_read(&paths.settings(), Settings::UNSAID)
                 .unwrap()
                 .activity_buffer
+        );
+    }
+
+    #[test]
+    fn backup_restore_keeps_removed_default_sources_dismissed() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let removed = sources::subscribed(crate::catalog::default_sources())
+            .next()
+            .unwrap();
+        sources::edit(&paths, removed, sources::Change::Remove).unwrap();
+        let json = export_json(&paths, Settings::UNSAID).unwrap();
+        let exported: Backup = serde_json::from_str(&json).unwrap();
+        assert!(exported.sources.iter().all(|s| s.url != removed));
+        assert_eq!(exported.removed_sources, vec![removed.to_owned()]);
+
+        let restored = tempfile::tempdir().unwrap();
+        let restored_paths = Paths::new(restored.path());
+        import(&restored_paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        assert!(
+            sources::read(&restored_paths)
+                .iter()
+                .all(|s| s.url != removed)
+        );
+    }
+
+    #[test]
+    fn backup_restore_migrates_moved_default_urls_without_dismissing_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let old_mobile = "https://filters.adtidy.org/extension/ublock/filters/11.txt";
+        let current_mobile = "https://filters.adtidy.org/android/filters/11.txt";
+        let sources: Vec<BackupSource> = sources::subscribed(crate::catalog::default_sources())
+            .map(|url| BackupSource {
+                url: if url == current_mobile {
+                    old_mobile.to_owned()
+                } else {
+                    url.to_owned()
+                },
+                enabled: true,
+            })
+            .collect();
+        let expected_count = sources.len();
+        let doc = Backup {
+            schema_version: SCHEMA_VERSION,
+            settings: BackupSettings {
+                url_filtering: true,
+                cosmetic: true,
+                scope: Scope::Chosen,
+            },
+            apps: BackupApps {
+                chosen: vec![],
+                excluded: vec![],
+            },
+            app_policy: BTreeMap::new(),
+            sources,
+            removed_sources: vec![],
+            user_rules: String::new(),
+            allow: vec![],
+            https_exclusions: vec![],
+            dns: DnsConfig::default(),
+            stealth: StealthConfig::default(),
+        };
+        let json = serde_json::to_string(&doc).unwrap();
+        let summary = import(&paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        assert_eq!(summary.lists, expected_count);
+        let restored = sources::read(&paths);
+        assert_eq!(restored.len(), expected_count);
+        assert!(
+            restored
+                .iter()
+                .any(|s| s.url == current_mobile && s.enabled)
+        );
+    }
+
+    #[test]
+    fn backup_restore_counts_migrated_list_copy_in_combined_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::create_dir_all(paths.lists()).unwrap();
+
+        let old_mobile = "https://filters.adtidy.org/extension/ublock/filters/11.txt";
+        let others = [
+            "https://one.example/list.txt",
+            "https://two.example/list.txt",
+            "https://three.example/list.txt",
+        ];
+        // Four 16 MiB copies equal MAX_LISTS (64 MiB); adding custom rules pushes over budget.
+        let chunk = vec![b'a'; filter::MAX_LIST];
+        std::fs::write(paths.lists().join(list_url::file_name(old_mobile)), &chunk).unwrap();
+        for url in others {
+            std::fs::write(paths.lists().join(list_url::file_name(url)), &chunk).unwrap();
+        }
+        let doc = Backup {
+            schema_version: SCHEMA_VERSION,
+            settings: BackupSettings {
+                url_filtering: true,
+                cosmetic: true,
+                scope: Scope::Chosen,
+            },
+            apps: BackupApps::default(),
+            app_policy: BTreeMap::new(),
+            sources: std::iter::once(old_mobile)
+                .chain(others)
+                .map(|url| BackupSource {
+                    url: url.to_owned(),
+                    enabled: true,
+                })
+                .collect(),
+            removed_sources: vec![],
+            user_rules: "||overbudget.example^\n".to_owned(),
+            allow: vec![],
+            https_exclusions: vec![],
+            dns: DnsConfig::default(),
+            stealth: StealthConfig::default(),
+        };
+        let json = serde_json::to_string(&doc).unwrap();
+        let err = import(&paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap_err();
+        assert!(err.is::<Malformed>());
+    }
+
+    #[test]
+    fn backup_restore_preserves_regional_dismissals_and_keeps_legacy_backups_compatible() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let regional = "https://anti-ad.net/easylist.txt";
+        let doc = Backup {
+            schema_version: SCHEMA_VERSION,
+            settings: BackupSettings {
+                url_filtering: true,
+                cosmetic: true,
+                scope: Scope::Chosen,
+            },
+            apps: BackupApps::default(),
+            app_policy: BTreeMap::new(),
+            sources: vec![],
+            removed_sources: vec![regional.to_owned()],
+            user_rules: String::new(),
+            allow: vec![],
+            https_exclusions: vec![],
+            dns: DnsConfig::default(),
+            stealth: StealthConfig::default(),
+        };
+        let json = serde_json::to_string(&doc).unwrap();
+        import(&paths, &json, |apps| {
+            Ok(apps.iter().map(|&a| a.to_owned()).collect())
+        })
+        .unwrap();
+        let saved = std::fs::read_to_string(paths.sources()).unwrap();
+        assert!(saved.lines().any(|l| l == format!("#-{regional}")));
+        // Defaults not listed in removed_sources remain enabled (legacy backup compatibility).
+        let default_url = sources::subscribed(crate::catalog::default_sources())
+            .next()
+            .unwrap();
+        assert!(
+            sources::read(&paths)
+                .iter()
+                .any(|s| s.url == default_url && s.enabled)
         );
     }
 }

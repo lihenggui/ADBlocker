@@ -365,6 +365,7 @@ internal fun withSharedGroups(
             unavailableReason = filter?.unavailableReason ?: AppUnavailableReason.Unavailable.takeIf { group == null },
             sharedProfileSerial = profileSerial,
             sharedMembers = members.map { SharedAppMember(it, installed[it]?.label ?: it) },
+            hasInternet = visible.isEmpty() || visible.any(InstalledApp::hasInternet),
         )
     }
     val memberNames = shared.flatMapTo(mutableSetOf()) { entry -> entry.sharedMembers.map(SharedAppMember::packageName) }

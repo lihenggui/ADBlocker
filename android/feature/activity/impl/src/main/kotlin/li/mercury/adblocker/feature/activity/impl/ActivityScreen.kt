@@ -85,10 +85,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.model.AppIdentity
-import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RequestEvent
-import li.mercury.adblocker.core.ui.AppIcon
 import li.mercury.adblocker.core.ui.AppSnackbarHost
 import li.mercury.adblocker.core.ui.FadeThrough
 import li.mercury.adblocker.core.ui.LocalCompactWindow
@@ -299,8 +297,26 @@ private fun emptyTitle(state: ActivityUiState): Int = when {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Filters(state: ActivityUiState, onVerdict: (VerdictFilter) -> Unit, onApp: (String?) -> Unit, modifier: Modifier = Modifier) {
-    var appMenu by remember { mutableStateOf(false) }
+    var appSheet by remember { mutableStateOf(false) }
+    val app = state.packageName?.let { state.apps.valueOrNull?.byKey?.get(it) }
+    val identity = state.packageName?.let(AppIdentity::fromKey)
     Row(modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+            selected = state.packageName != null,
+            onClick = { appSheet = true },
+            label = {
+                Text(
+                    if (identity == null) {
+                        stringResource(R.string.feature_activity_all_apps)
+                    } else {
+                        profileAppLabel(app?.label ?: identity.packageName.removePrefix("@"), identity.packageName, identity.profileSerial != null, identity.isSharedGroup)
+                    },
+                )
+            },
+            leadingIcon = { Icon(AdbIcons.Apps, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
+            trailingIcon = { Icon(AdbIcons.ArrowDropDown, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
+            border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.packageName != null, borderColor = MaterialTheme.colorScheme.outline),
+        )
         VerdictFilter.entries.forEach { filter ->
             val selected = state.verdict == filter
             FilterChip(
@@ -328,51 +344,9 @@ private fun Filters(state: ActivityUiState, onVerdict: (VerdictFilter) -> Unit, 
                 modifier = Modifier.semantics { role = Role.RadioButton },
             )
         }
-        // The whole chip opens the menu (M3 chips, compact windows).
-        Box {
-            val app = state.packageName?.let { state.apps.valueOrNull?.byKey?.get(it) }
-            val identity = state.packageName?.let(AppIdentity::fromKey)
-            FilterChip(
-                selected = state.packageName != null,
-                onClick = { appMenu = true },
-                label = {
-                    Text(
-                        if (identity == null) {
-                            stringResource(R.string.feature_activity_all_apps)
-                        } else {
-                            profileAppLabel(app?.label ?: identity.packageName.removePrefix("@"), identity.packageName, identity.profileSerial != null, identity.isSharedGroup)
-                        },
-                    )
-                },
-                leadingIcon = { Icon(AdbIcons.Apps, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
-                trailingIcon = { Icon(AdbIcons.ArrowDropDown, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) },
-                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.packageName != null, borderColor = MaterialTheme.colorScheme.outline),
-            )
-            DropdownMenuPopup(expanded = appMenu, onDismissRequest = { appMenu = false }) {
-                val options: List<InstalledApp?> = listOf(null) + state.apps.valueOrNull?.filtered.orEmpty()
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                    options.forEachIndexed { index, option ->
-                        DropdownMenuItem(
-                            onClick = {
-                                appMenu = false
-                                onApp(option?.appKey)
-                            },
-                            text = {
-                                Text(
-                                    if (option == null) {
-                                        stringResource(R.string.feature_activity_all_apps)
-                                    } else {
-                                        profileAppLabel(option.label, option.packageName, option.profileSerial != null, option.isSharedGroup)
-                                    },
-                                )
-                            },
-                            shape = MenuDefaults.itemShape(index, options.size).shape,
-                            leadingIcon = option?.let { { AppIcon(it, it.label, size = 24.dp) } },
-                        )
-                    }
-                }
-            }
-        }
+    }
+    if (appSheet) {
+        AppPickerSheet(state = state, onSelect = onApp, onDismiss = { appSheet = false })
     }
 }
 

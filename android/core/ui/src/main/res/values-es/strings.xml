@@ -72,4 +72,32 @@
     <string name="core_ui_vpn_transfer_rules">No se pudieron transferir las reglas personalizadas del modo root.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">No se pudieron transferir algunos sitios de confianza del modo root.</string>
     <string name="core_ui_vpn_transfer_url_filtering">No se pudieron transferir los ajustes de filtrado por URL del modo root.</string>
+    <string name="core_ui_bundled_exclusions_title">Exclusiones HTTPS integradas</string>
+    <string name="core_ui_bundled_exclusions_note">Listas de solo lectura que permanecen cifradas por defecto. El bloqueo por dominio sigue activo.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Buscar dominios</string>
+    <string name="core_ui_clear_search">Borrar búsqueda</string>
+    <string name="core_ui_bundled_exclusions_all">Todas</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Actualiza el modo root para ver las exclusiones HTTPS integradas.</string>
+    <string name="core_ui_bundled_exclusions_empty">Aún no se descargaron exclusiones integradas. Actualiza las listas para obtenerlas.</string>
+    <string name="core_ui_bundled_exclusions_partial">Descargadas %1$d de %2$d listas integradas. La inspección HTTPS permanece en pausa hasta que terminen de actualizarse.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Esta lista aún no se ha descargado. Actualiza las listas para obtenerla.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">No se pudieron cargar las anulaciones HTTPS actuales. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Sin exclusiones coincidentes</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="one">Mostrando %1$d de %2$s coincidencia. Afina la búsqueda para ver más.</item>
+        <item quantity="many">Mostrando %1$d de %2$s coincidencias. Afina la búsqueda para ver más.</item>
+        <item quantity="other">Mostrando %1$d de %2$s coincidencias. Afina la búsqueda para ver más.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Integrada</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Descifrar</string>
+    <string name="core_ui_bundled_exclusions_overridden">Anulada</string>
+    <string name="core_ui_force_decrypt_title">¿Descifrar este dominio?</string>
+    <string name="core_ui_force_decrypt_text">%1$s está en la lista integrada %2$s. Añadir %3$s anula las exclusiones integradas de este dominio y todos sus subdominios en todas las apps filtradas. Los servicios bancarios, de pago o del sistema pueden fallar o exponer datos sensibles localmente.</string>
+    <string name="core_ui_force_decrypt_confirm">Descifrar de todos modos</string>
+    <string name="core_ui_cancel">Cancelar</string>
+    <string name="core_ui_bundled_source_banks">Bancos</string>
+    <string name="core_ui_bundled_source_sensitive">Sensibles</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Compatibilidad</string>
 </resources>

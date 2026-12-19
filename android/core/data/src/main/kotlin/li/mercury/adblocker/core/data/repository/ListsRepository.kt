@@ -69,6 +69,9 @@ class ListUpdateHandle(
     fun cancel() = onCancel()
 }
 
+/** Thrown when a replacement subscription address resolves to an already-subscribed list. */
+class ListAlreadySubscribedException : Exception("Subscription already exists")
+
 /** The filter list subscriptions. */
 interface ListsRepository {
     suspend fun lists(): List<FilterList>
@@ -105,14 +108,26 @@ interface ListsRepository {
     suspend fun remove(url: String)
 
     /**
+     * Replaces a remote subscription address while keeping its enabled state,
+     * returning the effective address stored by the engine (after any catalog
+     * alias migration). Throws [ListAlreadySubscribedException] without removing
+     * [oldUrl] if [newUrl] resolves to an already-subscribed list.
+     */
+    suspend fun replace(oldUrl: String, newUrl: String, enabled: Boolean): String {
+        if (enabled) add(newUrl) else configure(mapOf(newUrl to false))
+        remove(oldUrl)
+        return newUrl
+    }
+
+    /**
      * Downloads every enabled list, reporting as it goes. One update runs at
      * a time in the app: a second waits for the first to end. It fails with
      * [AbdException.TimedOut] after [UPDATE_TIMEOUT].
      */
     fun update(): Flow<UpdateEvent>
 
-    /** Downloads an enabled remote list if its copy is missing or its last update failed. */
-    fun updateList(url: String): Flow<UpdateEvent>
+    /** Downloads an enabled remote list; when [force] is false, skips if its copy is already present and healthy. */
+    fun updateList(url: String, force: Boolean = false): Flow<UpdateEvent>
 
     /** Refreshes the root module's lists, including after cancelling a root handoff. */
     fun updateRoot(): Flow<UpdateEvent>
@@ -233,9 +248,18 @@ internal class AbdListsRepository(
 
     override suspend fun remove(url: String) = changes.changing { abd.removeList(url) }
 
+    override suspend fun replace(oldUrl: String, newUrl: String, enabled: Boolean): String = changes.changing {
+        if (!isSingleHttpsUrl(newUrl)) throw AbdException.CommandRejected("Invalid subscription address")
+        try {
+            abd.replaceList(oldUrl, newUrl, enabled)
+        } catch (_: AbdException.SubscriptionAlreadyExists) {
+            throw ListAlreadySubscribedException()
+        }
+    }
+
     override fun update(): Flow<UpdateEvent> = update(abd, rootOnly = false)
 
-    override fun updateList(url: String): Flow<UpdateEvent> = update(abd, rootOnly = false, url = url)
+    override fun updateList(url: String, force: Boolean): Flow<UpdateEvent> = update(abd, rootOnly = false, url = url, force = force)
 
     override fun updateRoot(): Flow<UpdateEvent> = update(root, rootOnly = true)
 
@@ -243,6 +267,7 @@ internal class AbdListsRepository(
         client: AbdClient,
         rootOnly: Boolean,
         url: String? = null,
+        force: Boolean = false,
         presetGeneration: Long? = null,
         onCleanSuccess: (suspend () -> Unit)? = null,
     ): Flow<UpdateEvent> = flow {
@@ -267,7 +292,7 @@ internal class AbdListsRepository(
                         val stream = when {
                             url == null -> client.update()
 
-                            client.lists().any { it.url == url && it.enabled && !it.isLocal && (it.rules == null || it.error != null) } -> client.updateList(url)
+                            client.lists().any { it.url == url && it.enabled && !it.isLocal && (force || it.rules == null || it.error != null) } -> client.updateList(url)
 
                             else -> {
                                 skippedSingle = true
@@ -323,6 +348,14 @@ internal class AbdListsRepository(
         }
     }
 }
+
+/** Whether [address] is a single printable-ASCII HTTPS subscription URL within the engine's limit. */
+fun isSingleHttpsUrl(address: String): Boolean = address.startsWith("https://") &&
+    address.length > "https://".length &&
+    address.length <= MAX_SUBSCRIPTION_URL_LENGTH &&
+    address.all { it in '\u0021'..'\u007E' }
+
+private const val MAX_SUBSCRIPTION_URL_LENGTH = 1024
 
 internal fun queryDisplayName(context: Context, uri: Uri): String? = context.contentResolver
     .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
