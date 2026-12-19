@@ -429,6 +429,15 @@ pub fn https_exclusions(paths: &Paths) -> Result<Vec<String>> {
     )
 }
 
+/// `abd https-exclusion bundled --json`.
+pub fn bundled_https_exclusions(
+    paths: &Paths,
+    source: Option<&str>,
+    query: Option<&str>,
+) -> Result<crate::protocol_types::BundledExclusions> {
+    crate::exclusions::inspect_bundled(&paths.exclusions(), source, query)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -1410,5 +1419,51 @@ mod tests {
         assert_eq!(news.effective.https.level, "full");
         assert_eq!(news.https_enabled, None);
         assert_eq!(news.cosmetic_enabled, Some(false));
+    }
+
+    #[test]
+    fn bundled_https_exclusions_json_matches_contract() {
+        let (_dir, paths) = data();
+        std::fs::create_dir_all(paths.exclusions()).unwrap();
+        let write = |name: &str, body: &str| {
+            let url = crate::catalog::exclusion_sources()
+                .lines()
+                .find(|u| u.ends_with(&format!("/{name}.txt")))
+                .unwrap();
+            std::fs::write(paths.exclusions().join(file_name(url)), body).unwrap();
+        };
+        write("banks", "bank.example\n*.bank.example\n");
+        write("sensitive", "pay.example\n");
+        write("android", "googleapis.com\n");
+        write("firefox", "mozilla.org\n");
+        write("issues", "compat.example\n");
+
+        let expected: Value =
+            serde_json::from_str(&sample("bundled-https-exclusions.json")).unwrap();
+        assert_eq!(
+            value(bundled_https_exclusions(&paths, Some("banks"), Some("bank")).unwrap()),
+            expected
+        );
+    }
+
+    #[test]
+    fn list_replace_json_matches_protocol_case() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        crate::sources::edit(
+            &paths,
+            "https://filters.example/old.txt",
+            crate::sources::Change::Add,
+        )
+        .unwrap();
+        let (url, _) = crate::sources_replace::replace(
+            &paths,
+            "https://filters.example/old.txt",
+            "https://filters.example/new.txt",
+            true,
+        )
+        .unwrap();
+        let expected: Value = serde_json::from_str(&sample("list-replace.json")).unwrap();
+        assert_eq!(serde_json::json!({ "url": url }), expected);
     }
 }

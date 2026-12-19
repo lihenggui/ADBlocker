@@ -30,17 +30,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.BundledExclusions
+import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.LocalCompactWindow
 import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedItem
 import li.mercury.adblocker.core.ui.animatedRow
+import li.mercury.adblocker.core.ui.failureText
+import li.mercury.adblocker.core.ui.formatCount
 import li.mercury.adblocker.core.ui.isolateLtr
 import li.mercury.adblocker.core.ui.pageMargin
 import li.mercury.adblocker.core.ui.segmentedItems
@@ -51,20 +55,21 @@ internal fun TrustedTab(
     actions: FiltersActions,
     onAdd: () -> Unit,
     onAddHttpsExclusion: () -> Unit = {},
+    onOpenBundledExclusions: () -> Unit = {},
 ) {
     val margin = pageMargin(LocalCompactWindow.current)
     val motion = MaterialTheme.motionScheme
     LazyColumn(contentPadding = PaddingValues(start = margin, end = margin, top = 12.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
+        item(key = "header") {
+            SectionHeader(stringResource(R.string.feature_filters_tab_trusted), Modifier.animatedRow(this, motion), trailing = state.trusted.size.toString())
+        }
         item(key = "text") {
             Text(
                 stringResource(R.string.feature_filters_trusted_text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.animatedRow(this, motion).padding(horizontal = 16.dp),
+                modifier = Modifier.animatedRow(this, motion).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
-        }
-        item(key = "header") {
-            SectionHeader(stringResource(R.string.feature_filters_tab_trusted), Modifier.animatedRow(this, motion), trailing = state.trusted.size.toString())
         }
         // A row an item: a site removed leaves as the others close up.
         segmentedItems(state.trusted, key = { "site-$it" }) { index, count, host -> TrustedRow(host, index, count, actions.untrust) }
@@ -114,6 +119,72 @@ internal fun TrustedTab(
             }
 
             ReadState.Pending -> Unit
+        }
+        item(key = "builtin-header") {
+            SectionHeader(stringResource(R.string.feature_filters_automatic_exclusions_header), Modifier.animatedRow(this, motion).padding(top = 16.dp))
+        }
+        item(key = "builtin-group") {
+            AutomaticExclusionsGroup(state.bundledExclusionsSummary, onOpenBundledExclusions, Modifier.animatedRow(this, motion))
+        }
+    }
+}
+
+@Composable
+private fun AutomaticExclusionsGroup(
+    bundled: ReadState<BundledExclusions>,
+    onOpenBuiltIn: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bundledSupporting = when (bundled) {
+        ReadState.Pending -> stringResource(R.string.feature_filters_bundled_exclusions_loading)
+
+        is ReadState.Unavailable -> if (bundled.failure == LoadFailure.ModuleOutdated) {
+            stringResource(R.string.feature_filters_bundled_exclusions_unavailable)
+        } else {
+            failureText(bundled.failure)
+        }
+
+        is ReadState.Available -> when {
+            bundled.value.total == 0 -> stringResource(R.string.feature_filters_bundled_exclusions_pending)
+
+            !bundled.value.ready -> stringResource(
+                R.string.feature_filters_bundled_exclusions_partial,
+                bundled.value.sources.count { it.ready },
+                bundled.value.sources.size,
+                formatCount(bundled.value.total),
+            )
+
+            else -> pluralStringResource(
+                R.plurals.feature_filters_bundled_exclusions_summary,
+                bundled.value.sources.size,
+                bundled.value.sources.size,
+                formatCount(bundled.value.total),
+            )
+        }
+    }
+    SegmentedGroup(2, modifier) { index ->
+        when (index) {
+            0 -> SegmentedItem(
+                index = 0,
+                count = 2,
+                headline = stringResource(R.string.feature_filters_bundled_exclusions),
+                supporting = { Text(bundledSupporting) },
+                leading = { Icon(AdbIcons.Security, contentDescription = null, Modifier.size(20.dp)) },
+                trailing = if (bundled is ReadState.Available) {
+                    { Icon(AdbIcons.ChevronRight, contentDescription = null) }
+                } else {
+                    null
+                },
+                onClick = if (bundled is ReadState.Available) onOpenBuiltIn else null,
+            )
+
+            else -> SegmentedItem(
+                index = 1,
+                count = 2,
+                headline = stringResource(R.string.feature_filters_auto_exclusions_title),
+                supporting = { Text(stringResource(R.string.feature_filters_auto_exclusions_text)) },
+                leading = { Icon(AdbIcons.Info, contentDescription = null, Modifier.size(20.dp)) },
+            )
         }
     }
 }

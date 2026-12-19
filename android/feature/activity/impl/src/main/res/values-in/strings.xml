@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">Resolver tidak melaporkan kesalahan. Ini tidak memastikan koneksi ke situs.</string>
     <string name="feature_activity_dns_missing">Resolver melaporkan bahwa nama ini tidak ada.</string>
     <string name="feature_activity_dns_error">Resolver mengembalikan kesalahan.</string>
+    <string name="feature_activity_filter_by_app">Filter menurut aplikasi</string>
+    <string name="feature_activity_app_search_hint">Cari aplikasi</string>
+    <string name="feature_activity_clear_search">Hapus pencarian</string>
+    <string name="feature_activity_apps_in_recording">Dalam rekaman ini</string>
+    <string name="feature_activity_other_filtered_apps">Aplikasi terfilter lainnya</string>
+    <string name="feature_activity_app_search_none">Tidak ada aplikasi yang cocok</string>
+    <string name="feature_activity_filter_this_app">Tampilkan aktivitas aplikasi ini</string>
+    <string name="feature_activity_view_bundled_exclusions">Pengecualian bawaan</string>
+    <string name="feature_activity_force_decrypt_added">%1$s ditambahkan ke pengecualian HTTPS</string>
 </resources>

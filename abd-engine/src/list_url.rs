@@ -63,6 +63,13 @@ pub(crate) const MOVED: &[(&str, &str)] = &[
     ),
 ];
 
+pub(crate) fn current_address(url: &str) -> &str {
+    MOVED
+        .iter()
+        .find_map(|&(old, new)| (old == url).then_some(new))
+        .unwrap_or(url)
+}
+
 pub(crate) fn previous_address(url: &str) -> Option<&'static str> {
     MOVED
         .iter()

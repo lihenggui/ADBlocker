@@ -72,4 +72,32 @@
     <string name="core_ui_vpn_transfer_rules">Les règles personnalisées du mode root n\'ont pas pu être transférées.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Certains sites de confiance du mode root n\'ont pas pu être transférés.</string>
     <string name="core_ui_vpn_transfer_url_filtering">Les paramètres de filtrage des URL du mode root n\'ont pas pu être transférés.</string>
+    <string name="core_ui_bundled_exclusions_title">Exclusions HTTPS intégrées</string>
+    <string name="core_ui_bundled_exclusions_note">Listes en lecture seule chiffrées par défaut. Le blocage par domaine reste actif.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Rechercher des domaines</string>
+    <string name="core_ui_clear_search">Effacer la recherche</string>
+    <string name="core_ui_bundled_exclusions_all">Toutes</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Mettez à jour le mode root pour afficher les exclusions HTTPS intégrées.</string>
+    <string name="core_ui_bundled_exclusions_empty">Aucune exclusion intégrée téléchargée. Mettez à jour les listes pour les récupérer.</string>
+    <string name="core_ui_bundled_exclusions_partial">%1$d listes intégrées sur %2$d téléchargées. L’inspection HTTPS reste en pause jusqu’à la fin de la mise à jour.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Cette liste n’a pas encore été téléchargée. Mettez à jour les listes pour la récupérer.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Impossible de charger les remplacements HTTPS actuels. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Aucune exclusion correspondante</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="one">%1$d résultat affiché sur %2$s. Affinez la recherche pour en voir plus.</item>
+        <item quantity="many">%1$d résultats affichés sur %2$s. Affinez la recherche pour en voir plus.</item>
+        <item quantity="other">%1$d résultats affichés sur %2$s. Affinez la recherche pour en voir plus.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Intégrée</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Déchiffrer</string>
+    <string name="core_ui_bundled_exclusions_overridden">Remplacée</string>
+    <string name="core_ui_force_decrypt_title">Déchiffrer ce domaine ?</string>
+    <string name="core_ui_force_decrypt_text">%1$s figure dans la liste intégrée %2$s. Ajouter %3$s remplace les exclusions intégrées pour ce domaine et tous ses sous-domaines dans toutes les applications filtrées. Les services bancaires, de paiement ou système peuvent échouer ou exposer des données sensibles localement.</string>
+    <string name="core_ui_force_decrypt_confirm">Déchiffrer quand même</string>
+    <string name="core_ui_cancel">Annuler</string>
+    <string name="core_ui_bundled_source_banks">Banques</string>
+    <string name="core_ui_bundled_source_sensitive">Sensibles</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Compatibilité</string>
 </resources>

@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.AbdClient
+import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
@@ -95,6 +96,15 @@ interface RulesRepository {
     /** Hosts excluded from HTTPS decryption (domain blocking still applies); `!host` overrides bundled exclusions. */
     suspend fun httpsExclusions(): List<String> = emptyList()
 
+    /** Read-only bundled HTTPS exclusion counts and bounded matching rules. */
+    suspend fun bundledHttpsExclusions(source: String? = null, query: String? = null): BundledExclusions = BundledExclusions(
+        ready = true,
+        total = 0,
+        sources = emptyList(),
+        matched = 0,
+        entries = emptyList(),
+    )
+
     suspend fun addHttpsExclusion(entry: String) {}
 
     suspend fun removeHttpsExclusion(entry: String) {}
@@ -158,6 +168,8 @@ internal class AbdRulesRepository @Inject constructor(
     override suspend fun untrust(host: String) = changes.changing { abd.disallow(host) }
 
     override suspend fun httpsExclusions(): List<String> = abd.httpsExclusions()
+
+    override suspend fun bundledHttpsExclusions(source: String?, query: String?): BundledExclusions = abd.bundledHttpsExclusions(source, query)
 
     override suspend fun addHttpsExclusion(entry: String) = changes.changing { abd.addHttpsExclusion(entry) }
 

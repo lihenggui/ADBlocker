@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">解析器未回報錯誤。僅憑這筆記錄無法確認應用程式是否已連上網站。</string>
     <string name="feature_activity_dns_missing">解析器回報此網域不存在。</string>
     <string name="feature_activity_dns_error">解析器傳回錯誤。</string>
+    <string name="feature_activity_filter_by_app">依應用程式篩選</string>
+    <string name="feature_activity_app_search_hint">搜尋應用程式名稱或套件名稱</string>
+    <string name="feature_activity_clear_search">清除搜尋</string>
+    <string name="feature_activity_apps_in_recording">本次活動中的應用程式</string>
+    <string name="feature_activity_other_filtered_apps">其他受過濾應用程式</string>
+    <string name="feature_activity_app_search_none">找不到符合的應用程式</string>
+    <string name="feature_activity_filter_this_app">檢視此應用程式的活動</string>
+    <string name="feature_activity_view_bundled_exclusions">檢視內建排除</string>
+    <string name="feature_activity_force_decrypt_added">已將 %1$s 加入 HTTPS 排除</string>
 </resources>

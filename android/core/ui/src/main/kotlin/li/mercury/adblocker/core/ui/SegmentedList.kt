@@ -101,11 +101,16 @@ fun SegmentedItem(
     selected: Boolean = false,
     /** The headline's style when it is not the list item's own, such as monospace for a host. */
     headlineStyle: TextStyle? = null,
+    headlineLines: Int = 1,
     onClick: (() -> Unit)? = null,
 ) {
     val shapes = ListItemDefaults.segmentedShapes(index, count)
     val content: @Composable () -> Unit = {
-        if (headlineStyle == null) Text(headline, maxLines = 1, overflow = TextOverflow.Ellipsis) else Text(headline, maxLines = 1, overflow = TextOverflow.Ellipsis, style = headlineStyle)
+        if (headlineStyle == null) {
+            Text(headline, maxLines = headlineLines, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text(headline, maxLines = headlineLines, overflow = TextOverflow.Ellipsis, style = headlineStyle)
+        }
     }
     when {
         onClick == null -> SegmentedListItem(

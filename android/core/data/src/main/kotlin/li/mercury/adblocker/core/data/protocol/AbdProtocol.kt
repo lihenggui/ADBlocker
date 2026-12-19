@@ -79,7 +79,7 @@ import java.time.Instant
  * AbdException.BadOutput.
  */
 
-private val json = Json {
+internal val json = Json {
     ignoreUnknownKeys = true
     // Values of enum-like fields the app does not know are mapped by hand.
     coerceInputValues = false
@@ -87,7 +87,7 @@ private val json = Json {
 
 // The serializer's messages quote the text they could not read, which can
 // name hosts and addresses: only the kind of error is kept.
-private inline fun <T> reading(what: String, block: () -> T): T = try {
+internal inline fun <T> reading(what: String, block: () -> T): T = try {
     block()
 } catch (e: SerializationException) {
     throw AbdException.BadOutput("$what: ${e.javaClass.simpleName}")

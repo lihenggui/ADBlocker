@@ -29,9 +29,12 @@ commit.
 | `app-profiles-partial.json` | `abd app profiles --json` | One known profile could not be queried, another has no eligible apps, and a healthy sibling still has its package list |
 | `stats.json` | `abd stats --json <start1> ... <start8>` | Seven daily pairs of blocked requests and hosts, across retained apps and per app |
 | `lists.json` | `abd lists --json` | One list disabled, one that failed |
+| `list-replace.json` | `abd list replace <old> <new> [--disabled] --json` | Effective subscription URL after replacing an address |
 | `update.jsonl` | `abd update --json` | One event a line |
 | `pinned.json` | `abd pinned --json` | |
 | `allow.json` | `abd allow list --json` | |
+| `https-exclusions.json` | `abd https-exclusion list --json` | User HTTPS exclusions and `!host` overrides |
+| `bundled-https-exclusions.json` | `abd https-exclusion bundled --json [--source <id>] [--query <text>]` | Read-only bundled HTTPS exclusion counts and bounded matches |
 | `rules-check.json` | `abd rules check --json` | For `rules.txt` checked with user-rule permissions |
 | `rules.txt` | input of `abd rules check` and `abd rules set` | |
 | `check.json` | `abd check --json [--app <app>] <url> <page> <kind>` | |

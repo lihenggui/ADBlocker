@@ -75,4 +75,33 @@
     <string name="core_ui_vpn_transfer_rules">Не удалось перенести пользовательские правила из режима root.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Не удалось перенести некоторые доверенные сайты из режима root.</string>
     <string name="core_ui_vpn_transfer_url_filtering">Не удалось перенести настройки фильтрации по URL из режима root.</string>
+    <string name="core_ui_bundled_exclusions_title">Встроенные исключения HTTPS</string>
+    <string name="core_ui_bundled_exclusions_note">Списки только для чтения, трафик к которым по умолчанию не расшифровывается. Блокировка по домену сохраняется.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Поиск доменов</string>
+    <string name="core_ui_clear_search">Очистить поиск</string>
+    <string name="core_ui_bundled_exclusions_all">Все</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Обновите root-режим, чтобы просмотреть встроенные исключения HTTPS.</string>
+    <string name="core_ui_bundled_exclusions_empty">Встроенные исключения ещё не загружены. Обновите списки.</string>
+    <string name="core_ui_bundled_exclusions_partial">Загружено %1$d из %2$d встроенных списков. Проверка HTTPS приостановлена до завершения обновления.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Этот список ещё не загружен. Обновите списки, чтобы загрузить его.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Не удалось загрузить текущие переопределения HTTPS. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Подходящих исключений не найдено</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="one">Показано %1$d из %2$s совпадения. Уточните поиск.</item>
+        <item quantity="few">Показано %1$d из %2$s совпадений. Уточните поиск.</item>
+        <item quantity="many">Показано %1$d из %2$s совпадений. Уточните поиск.</item>
+        <item quantity="other">Показано %1$d из %2$s совпадений. Уточните поиск.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Встроенный</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Расшифровать</string>
+    <string name="core_ui_bundled_exclusions_overridden">Переопределено</string>
+    <string name="core_ui_force_decrypt_title">Расшифровывать этот домен?</string>
+    <string name="core_ui_force_decrypt_text">%1$s входит во встроенный список «%2$s». Добавление %3$s переопределит встроенные исключения для этого домена и всех его поддоменов во всех фильтруемых приложениях. Банковские, платёжные и системные сервисы могут перестать работать или раскрыть конфиденциальные данные локально.</string>
+    <string name="core_ui_force_decrypt_confirm">Всё равно расшифровать</string>
+    <string name="core_ui_cancel">Отмена</string>
+    <string name="core_ui_bundled_source_banks">Банки</string>
+    <string name="core_ui_bundled_source_sensitive">Чувствительные</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Совместимость</string>
 </resources>

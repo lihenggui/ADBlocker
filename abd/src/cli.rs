@@ -64,6 +64,7 @@ usage: abd <command>, as root
   allow list [--json]
   https-exclusion add|remove <host>   skip HTTPS decryption for a host (prefix with ! to force decryption)
   https-exclusion list [--json]
+  https-exclusion bundled [--json] [--source <id>] [--query <text>]
   dns [--json]                        show upstream DNS and DNS blocking configuration
   dns set [--mode system|dot|doh] [--server <host-or-url>] [--bootstrap <ips>]
           [--block-mode zero|nxdomain|refused] [--cname on|off] [--block-dot-853 on|off]
@@ -84,6 +85,7 @@ usage: abd <command>, as root
   lists [--json]                      the filter lists
   list configure                    read subscription choices from standard input
   list add|remove|enable|disable <url>
+  list replace <old> <new> [--disabled] [--json]
   list import <name> [--json]         import a local filter list from standard input
   update [--json]                     download the filter lists
   update [--json] --list <url>         download one enabled list or refresh a parked previous copy

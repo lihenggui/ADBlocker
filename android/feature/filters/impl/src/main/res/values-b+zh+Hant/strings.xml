@@ -33,7 +33,6 @@
     <string name="feature_filters_last_updated">更新於 %1$s</string>
     <string name="feature_filters_never_updated">尚未下載</string>
     <string name="feature_filters_subscribed_header">已訂閱</string>
-    <string name="feature_filters_available">可訂閱 · %1$s</string>
     <string name="feature_filters_subscribe">訂閱 %1$s</string>
     <string name="feature_filters_list_fetching">正在下載並檢查</string>
     <string name="feature_filters_list_loaded">已載入 · %1$s 條規則</string>
@@ -171,4 +170,35 @@
     <string name="feature_filters_app_label">應用程式套件名稱（選填）</string>
     <string name="feature_filters_import_local_list">匯入檔案</string>
     <string name="feature_filters_local_list_imported">已匯入本機過濾清單</string>
+    <string name="feature_filters_tab_exceptions">例外</string>
+    <string name="feature_filters_catalog_header">內建目錄</string>
+    <string name="feature_filters_catalog_title">內建訂閱目錄</string>
+    <string name="feature_filters_catalog_browse">瀏覽內建訂閱目錄</string>
+    <string name="feature_filters_catalog_browse_supporting">依廣告、隱私、安全、區域與干擾元素瀏覽</string>
+    <string name="feature_filters_catalog_all">全部</string>
+    <string name="feature_filters_catalog_empty">此分類下的內建清單皆已訂閱。</string>
+    <string name="feature_filters_source_builtin">內建</string>
+    <string name="feature_filters_source_custom">外部</string>
+    <string name="feature_filters_source_local">本機</string>
+    <string name="feature_filters_edit_url">編輯連結</string>
+    <string name="feature_filters_edit_url_text">修改此外部訂閱的 HTTPS 位址。新位址加入成功後再移除舊位址。</string>
+    <string name="feature_filters_save_url">儲存</string>
+    <string name="feature_filters_list_exists">此位址已在訂閱清單中。</string>
+    <string name="feature_filters_list_url_updated">已更新訂閱連結</string>
+    <string name="feature_filters_allow_domain">放行網域</string>
+    <string name="feature_filters_allow_domain_supporting">新增形如 @@||example.com^ 的規則</string>
+    <string name="feature_filters_allow_domain_text">在所有受過濾的應用程式中放行此網域及其子網域（仍視需要檢查 HTTPS）。</string>
+    <string name="feature_filters_allow">放行</string>
+    <string name="feature_filters_allowed_domain">已放行 %1$s</string>
+    <string name="feature_filters_automatic_exclusions_header">內建與自動排除</string>
+    <string name="feature_filters_bundled_exclusions">內建 HTTPS 排除清單</string>
+    <string name="feature_filters_bundled_exclusions_loading">正在讀取內建排除…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">更新 Root 模式後可檢視內建排除。</string>
+    <string name="feature_filters_bundled_exclusions_pending">尚未下載，更新訂閱後可檢視。</string>
+    <string name="feature_filters_bundled_exclusions_partial">已就緒 %1$d/%2$d 個清單 · %3$s 條規則 · 更新完成後開啟 HTTPS 檢查</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="other">%1$d 個清單 · 共 %2$s 條規則</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">憑證釘選與 EV 憑證</string>
+    <string name="feature_filters_auto_exclusions_text">自動保持加密。憑證釘選紀錄可在對應「應用程式詳情」中重設。</string>
 </resources>

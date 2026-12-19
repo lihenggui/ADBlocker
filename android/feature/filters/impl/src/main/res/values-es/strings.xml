@@ -35,7 +35,6 @@
     <string name="feature_filters_last_updated">Actualizada %1$s</string>
     <string name="feature_filters_never_updated">Aún sin descargar</string>
     <string name="feature_filters_subscribed_header">Suscripciones</string>
-    <string name="feature_filters_available">Disponibles · %1$s</string>
     <string name="feature_filters_subscribe">Suscribirse a %1$s</string>
     <string name="feature_filters_list_fetching">Descargando y comprobando</string>
     <string name="feature_filters_list_loaded">Cargada · %1$s reglas</string>
@@ -187,4 +186,37 @@
     <string name="feature_filters_app_label">Paquete de aplicación (opcional)</string>
     <string name="feature_filters_import_local_list">Importar archivo</string>
     <string name="feature_filters_local_list_imported">Lista de filtros local importada</string>
+    <string name="feature_filters_tab_exceptions">Excepciones</string>
+    <string name="feature_filters_catalog_header">Catálogo integrado</string>
+    <string name="feature_filters_catalog_title">Listas integradas</string>
+    <string name="feature_filters_catalog_browse">Explorar listas integradas</string>
+    <string name="feature_filters_catalog_browse_supporting">Anuncios, privacidad, seguridad, regionales y molestias</string>
+    <string name="feature_filters_catalog_all">Todas</string>
+    <string name="feature_filters_catalog_empty">Ya te suscribiste a todas las listas integradas aquí.</string>
+    <string name="feature_filters_source_builtin">Integrada</string>
+    <string name="feature_filters_source_custom">Personalizada</string>
+    <string name="feature_filters_source_local">Local</string>
+    <string name="feature_filters_edit_url">Editar URL</string>
+    <string name="feature_filters_edit_url_text">Cambia la dirección HTTPS de esta lista. La nueva dirección se agrega antes de quitar la anterior.</string>
+    <string name="feature_filters_save_url">Guardar</string>
+    <string name="feature_filters_list_exists">Esta lista ya está suscrita.</string>
+    <string name="feature_filters_list_url_updated">URL de suscripción actualizada</string>
+    <string name="feature_filters_allow_domain">Permitir dominio</string>
+    <string name="feature_filters_allow_domain_supporting">Añadir una regla como @@||example.com^</string>
+    <string name="feature_filters_allow_domain_text">Permitir este dominio y sus subdominios en las apps filtradas. La inspección HTTPS sigue aplicándose.</string>
+    <string name="feature_filters_allow">Permitir</string>
+    <string name="feature_filters_allowed_domain">%1$s permitido</string>
+    <string name="feature_filters_automatic_exclusions_header">Integradas y automáticas</string>
+    <string name="feature_filters_bundled_exclusions">Exclusiones HTTPS integradas</string>
+    <string name="feature_filters_bundled_exclusions_loading">Comprobando exclusiones integradas…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">Actualiza el modo root para ver las exclusiones integradas.</string>
+    <string name="feature_filters_bundled_exclusions_pending">Aún no descargadas. Actualiza las listas para obtenerlas.</string>
+    <string name="feature_filters_bundled_exclusions_partial">%1$d de %2$d listas · %3$s reglas · Inspección HTTPS en pausa hasta actualizar</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="one">%1$d lista · %2$s reglas</item>
+        <item quantity="many">%1$d listas · %2$s reglas</item>
+        <item quantity="other">%1$d listas · %2$s reglas</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">Fijación de certificados y certificados EV</string>
+    <string name="feature_filters_auto_exclusions_text">Se mantienen cifrados automáticamente. Restablece los hosts fijados desde la página de cada app.</string>
 </resources>

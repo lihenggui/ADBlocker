@@ -39,6 +39,7 @@ import li.mercury.adblocker.core.data.CatalogEntry
 import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.DataChanges
+import li.mercury.adblocker.core.data.repository.ListAlreadySubscribedException
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.data.repository.RulesTooLargeException
@@ -46,7 +47,9 @@ import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.repository.checkEnteredUrl
 import li.mercury.adblocker.core.data.repository.hostOf
 import li.mercury.adblocker.core.data.repository.httpsExclusionOf
+import li.mercury.adblocker.core.data.repository.isSingleHttpsUrl
 import li.mercury.adblocker.core.data.toLoadFailure
+import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.ListUpdateStatus
@@ -56,6 +59,7 @@ import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RulesCheck
 import li.mercury.adblocker.core.model.UpdateEvent
 import li.mercury.adblocker.core.model.UpdateInterval
+import li.mercury.adblocker.core.model.clampBundledExclusionQuery
 import li.mercury.adblocker.core.ui.MessageQueue
 import li.mercury.adblocker.core.ui.UiMessage
 import li.mercury.adblocker.core.ui.isolateLtr
@@ -76,6 +80,10 @@ data class FiltersUiState(
     val rulesCheckUnavailable: Boolean = false,
     val trusted: List<String> = emptyList(),
     val httpsExclusions: ReadState<List<String>> = ReadState.Available(emptyList()),
+    val bundledExclusionsSummary: ReadState<BundledExclusions> = ReadState.Pending,
+    val bundledExclusions: ReadState<BundledExclusions> = ReadState.Pending,
+    val bundledQuery: String = "",
+    val bundledSource: String? = null,
     val urlCheck: RuleCheckResult? = null,
     /** When the lists are updated by themselves, as the settings say. */
     val schedule: UpdateInterval = UpdateInterval.Daily,
@@ -118,10 +126,12 @@ class FiltersViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FiltersUiState())
     private var update: Job? = null
     private val changingLists = mutableMapOf<String, Boolean>()
+    private val listWriteJobs = mutableMapOf<String, Job>()
     private var listRevision = 0L
 
     private var updateAgain = false
-    private val pendingDownloads = linkedSetOf<String>()
+    private val pendingDownloads = linkedMapOf<String, Boolean>()
+    private var bundledSearchJob: Job? = null
 
     fun refresh() {
         reload.tryEmit(Unit)
@@ -137,7 +147,9 @@ class FiltersViewModel @Inject constructor(
             val check = suspendRunCatching { rules.check(userRules) }
             val trusted = rules.trustedSites()
             val httpsExclusions = readSection { rules.httpsExclusions() }
+            val bundledSummary = readSection { rules.bundledHttpsExclusions() }
             state.update {
+                val filteredBundled = if (it.bundledQuery.isBlank() && it.bundledSource == null) bundledSummary else it.bundledExclusions
                 it.copy(
                     loading = false,
                     failure = null,
@@ -146,7 +158,12 @@ class FiltersViewModel @Inject constructor(
                     rulesCheckUnavailable = check.isFailure,
                     trusted = trusted,
                     httpsExclusions = httpsExclusions,
+                    bundledExclusionsSummary = bundledSummary,
+                    bundledExclusions = filteredBundled,
                 )
+            }
+            if (state.value.bundledQuery.isNotBlank() || state.value.bundledSource != null) {
+                queryBundledExclusions(immediate = true)
             }
             confirmLoadedCopies(revision)
         }.onFailure { e ->
@@ -169,13 +186,17 @@ class FiltersViewModel @Inject constructor(
         val lists = listsRepository.lists()
         state.update { current ->
             if (revision != listRevision || update != null) return@update current
-            val changes = current.lists.filter { it.url in changingLists }.associateBy { it.url }.toMutableMap()
-            val confirmed = lists.map { list ->
-                val choice = changes.remove(list.url)?.enabled
-                if (choice != null && choice != list.enabled) list.copy(enabled = choice, loaded = null) else list
-            }
-            current.copy(lists = confirmed + changes.values)
+            current.copy(lists = mergeChangingLists(lists, current.lists))
         }
+    }
+
+    private fun mergeChangingLists(confirmed: List<FilterList>, current: List<FilterList>): List<FilterList> {
+        val changes = current.filter { it.url in changingLists }.associateBy { it.url }.toMutableMap()
+        val merged = confirmed.map { list ->
+            val choice = changes.remove(list.url)?.enabled
+            if (choice != null && choice != list.enabled) list.copy(enabled = choice, loaded = null) else list
+        }
+        return merged + changes.values
     }
 
     fun selectTab(tab: FiltersTab) = state.update { it.copy(tab = tab) }
@@ -184,12 +205,20 @@ class FiltersViewModel @Inject constructor(
     fun updateLists() = requestUpdate(null)
 
     fun retryList(url: String) {
-        if (state.value.lists.any { it.url == url && it.enabled && !it.isLocal }) requestUpdate(url)
+        if (state.value.lists.any { it.url == url && it.enabled && !it.isLocal }) requestUpdate(url, force = true)
     }
 
-    private fun requestUpdate(url: String?) {
+    fun updateList(url: String) {
+        if (state.value.lists.any { it.url == url && it.enabled && !it.isLocal }) requestUpdate(url, force = true)
+    }
+
+    private fun requestUpdate(url: String?, force: Boolean = false) {
         if (update != null) {
-            if (url == null) updateAgain = true else pendingDownloads.add(url)
+            if (url == null) {
+                updateAgain = true
+            } else {
+                pendingDownloads[url] = (pendingDownloads[url] == true) || force
+            }
             return
         }
         // Started once it is known as the update, so that a second call
@@ -203,7 +232,7 @@ class FiltersViewModel @Inject constructor(
             var added = 0L
             try {
                 suspendRunCatching("update") {
-                    val events = if (url == null) listsRepository.update() else listsRepository.updateList(url)
+                    val events = if (url == null) listsRepository.update() else listsRepository.updateList(url, force = force)
                     events.collect { event ->
                         when (event) {
                             is UpdateEvent.Started -> Unit
@@ -258,12 +287,12 @@ class FiltersViewModel @Inject constructor(
             updateAgain = false
             updateLists()
         } else {
-            val next = pendingDownloads.firstOrNull()
+            val next = pendingDownloads.entries.firstOrNull()
             if (next == null) {
                 refresh()
             } else {
-                pendingDownloads.remove(next)
-                requestUpdate(next)
+                pendingDownloads.remove(next.key)
+                requestUpdate(next.key, force = next.value)
             }
         }
     }
@@ -274,13 +303,14 @@ class FiltersViewModel @Inject constructor(
         val saving = changingLists.put(list.url, enabled) != null
         replaceList(before.copy(enabled = enabled, loaded = null))
         if (saving) return
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             try {
                 saveSelection(before)
             } finally {
                 listWriteFinished(list.url)
             }
         }
+        listWriteJobs[list.url] = job
     }
 
     // One writer per address. A tap can supersede either a save or its readback.
@@ -332,6 +362,7 @@ class FiltersViewModel @Inject constructor(
     private fun listWriteFinished(url: String) {
         listRevision++
         changingLists.remove(url)
+        listWriteJobs.remove(url)
         refresh()
     }
 
@@ -339,7 +370,7 @@ class FiltersViewModel @Inject constructor(
 
     fun subscribe(url: String) = act {
         val address = url.trim()
-        if (!address.startsWith("https://")) {
+        if (!isSingleHttpsUrl(address)) {
             messages.show(UiMessage(R.string.feature_filters_https_only))
             return@act
         }
@@ -365,8 +396,50 @@ class FiltersViewModel @Inject constructor(
     }
 
     fun remove(list: FilterList) = act {
+        pendingDownloads.remove(list.url)
         listsRepository.remove(list.url)
         messages.show(UiMessage(R.string.feature_filters_removed))
+    }
+
+    fun replaceListUrl(list: FilterList, newUrl: String) = act {
+        val address = newUrl.trim()
+        if (!isSingleHttpsUrl(address)) {
+            messages.show(UiMessage(R.string.feature_filters_https_only))
+            return@act
+        }
+        if (address == list.url) return@act
+        // Wait for any in-flight toggle on this list so the replacement uses its
+        // confirmed enabled state instead of racing or discarding the edit.
+        listWriteJobs[list.url]?.join()
+        listWriteJobs[address]?.join()
+        val current = state.value.lists.firstOrNull { it.url == list.url } ?: return@act
+        if (state.value.lists.any { it.url == address }) {
+            messages.show(UiMessage(R.string.feature_filters_list_exists))
+            return@act
+        }
+        val effectiveUrl = try {
+            listsRepository.replace(current.url, address, current.enabled)
+        } catch (_: ListAlreadySubscribedException) {
+            messages.show(UiMessage(R.string.feature_filters_list_exists))
+            return@act
+        }
+        pendingDownloads.remove(current.url)
+        listRevision++
+        // Read back the replacement before starting a download, because an
+        // active update suppresses DataChanges reloads.
+        val refreshed = suspendRunCatching("list replace readback") { listsRepository.lists() }.getOrNull()
+        state.update { s ->
+            val updated = if (refreshed != null) {
+                mergeChangingLists(refreshed, s.lists)
+            } else {
+                s.lists.map { item ->
+                    if (item.url == current.url) FilterList(effectiveUrl, enabled = current.enabled, title = null, rules = null, updated = null, error = null) else item
+                }
+            }
+            s.copy(lists = updated)
+        }
+        messages.show(UiMessage(R.string.feature_filters_list_url_updated))
+        if (current.enabled) requestUpdate(effectiveUrl, force = true)
     }
 
     fun blockDomain(input: String) = act {
@@ -377,6 +450,16 @@ class FiltersViewModel @Inject constructor(
         }
         rules.blockDomain(host)
         messages.show(UiMessage(R.string.feature_filters_blocked_domain, listOf(isolateLtr(host))))
+    }
+
+    fun allowDomain(input: String) = act {
+        val host = hostOf(input)
+        if (host == null) {
+            messages.show(UiMessage(R.string.feature_filters_not_a_domain))
+            return@act
+        }
+        rules.allowDomain(host)
+        messages.show(UiMessage(R.string.feature_filters_allowed_domain, listOf(isolateLtr(host))))
     }
 
     fun trust(input: String) = act {
@@ -397,7 +480,7 @@ class FiltersViewModel @Inject constructor(
             messages.show(UiMessage(R.string.feature_filters_not_a_domain))
             return@act
         }
-        val existing = state.value.httpsExclusions.valueOrNull.orEmpty()
+        val existing = rules.httpsExclusions()
         if (entry in existing) {
             return@act
         }
@@ -416,6 +499,43 @@ class FiltersViewModel @Inject constructor(
     }
 
     fun removeHttpsExclusion(entry: String) = act { rules.removeHttpsExclusion(entry) }
+
+    fun setBundledQuery(query: String) {
+        val clamped = clampBundledExclusionQuery(query)
+        state.update { it.copy(bundledQuery = clamped) }
+        queryBundledExclusions()
+    }
+
+    fun setBundledSource(source: String?) {
+        state.update { it.copy(bundledSource = source) }
+        queryBundledExclusions()
+    }
+
+    fun resetBundledSearch() {
+        bundledSearchJob?.cancel()
+        state.update { it.copy(bundledQuery = "", bundledSource = null, bundledExclusions = it.bundledExclusionsSummary) }
+    }
+
+    private fun queryBundledExclusions(immediate: Boolean = false) {
+        bundledSearchJob?.cancel()
+        val query = state.value.bundledQuery.trim()
+        val source = state.value.bundledSource
+        if (query.isEmpty() && source == null) {
+            state.update { it.copy(bundledExclusions = it.bundledExclusionsSummary) }
+            return
+        }
+        bundledSearchJob = viewModelScope.launch {
+            if (!immediate) delay(BUNDLED_SEARCH_DEBOUNCE_MS)
+            val result = readSection { rules.bundledHttpsExclusions(source = source, query = query.ifEmpty { null }) }
+            state.update { current ->
+                if (current.bundledQuery.trim() == query && current.bundledSource == source) {
+                    current.copy(bundledExclusions = result)
+                } else {
+                    current
+                }
+            }
+        }
+    }
 
     fun checkUrl(url: String, page: String, kind: String, app: String = "") = act {
         state.update { it.copy(urlCheck = rules.checkEnteredUrl(url, page, kind, app)) }
@@ -457,6 +577,8 @@ class FiltersViewModel @Inject constructor(
         }
     }
 }
+
+private const val BUNDLED_SEARCH_DEBOUNCE_MS = 180L
 
 /** Maps an active repository update to the remote lists it is actually fetching. */
 private fun ListUpdateStatus.toFilterStates(subscriptions: List<FilterList>): Map<String, ListUpdateState>? {

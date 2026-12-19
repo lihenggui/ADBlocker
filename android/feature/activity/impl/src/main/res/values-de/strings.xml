@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">Der Resolver hat keinen Fehler gemeldet. Eine Verbindung zur Website ist damit nicht bestätigt.</string>
     <string name="feature_activity_dns_missing">Laut Resolver existiert dieser Name nicht.</string>
     <string name="feature_activity_dns_error">Der Resolver hat einen Fehler gemeldet.</string>
+    <string name="feature_activity_filter_by_app">Nach App filtern</string>
+    <string name="feature_activity_app_search_hint">Apps suchen</string>
+    <string name="feature_activity_clear_search">Suche löschen</string>
+    <string name="feature_activity_apps_in_recording">In dieser Aufzeichnung</string>
+    <string name="feature_activity_other_filtered_apps">Weitere gefilterte Apps</string>
+    <string name="feature_activity_app_search_none">Keine passenden Apps</string>
+    <string name="feature_activity_filter_this_app">Aktivität dieser App anzeigen</string>
+    <string name="feature_activity_view_bundled_exclusions">Integrierte Ausnahmen</string>
+    <string name="feature_activity_force_decrypt_added">%1$s zu HTTPS-Ausnahmen hinzugefügt</string>
 </resources>

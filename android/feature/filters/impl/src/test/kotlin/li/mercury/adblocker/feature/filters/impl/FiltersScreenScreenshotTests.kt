@@ -324,7 +324,7 @@ class FiltersScreenScreenshotTests {
         val list = DemoData.lists.first().copy(error = "connection timed out", loaded = true)
         var retries = 0
         capturePhone("FiltersRetryList", darkMode = true) {
-            ListInfoSheet(list, updating = false, onRetry = { retries++ }, onRemove = {}, onDismiss = {})
+            ListInfoSheet(list, updating = false, onUpdate = { retries++ }, onEditUrl = {}, onRemove = {}, onDismiss = {})
         }
         composeTestRule.onNodeWithText("Retry download").assertIsDisplayed().performClick()
         composeTestRule.runOnIdle { assertEquals(1, retries) }
@@ -357,7 +357,7 @@ class FiltersScreenScreenshotTests {
             actions = FiltersActions(
                 selectTab = {},
                 update = {},
-                retryList = {},
+                updateList = {},
                 setEnabled = { _, _ -> },
                 subscribeEntry = {},
                 subscribeUrl = {},

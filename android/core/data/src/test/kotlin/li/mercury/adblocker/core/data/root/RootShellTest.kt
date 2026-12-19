@@ -363,4 +363,14 @@ class RootShellTest {
         assertEquals(listOf("modules/adblocker", "status"), said(bounded("$abd status", 5)))
         assertEquals(listOf("modules/adblocker", "input"), said("echo input | ${timedCommand(abd, 5, replaceShell = true)}"))
     }
+
+    @Test
+    fun exitFailureClassifiesDuplicateSubscriptionForBothRootAndVpnTransports() {
+        assertTrue(exitFailure(2, "abd: subscription already exists\n\nUsage: ...") is AbdException.SubscriptionAlreadyExists)
+        assertTrue(exitFailure(2, "subscription already exists\n") is AbdException.SubscriptionAlreadyExists)
+        assertTrue(exitFailure(2, "abd: unknown command: foo") is AbdException.ModuleOutdated)
+        val generic = exitFailure(2, "abd: not a host: secret.example")
+        assertTrue(generic is AbdException.CommandRejected && generic !is AbdException.SubscriptionAlreadyExists && generic !is AbdException.ModuleOutdated)
+        assertTrue("secret.example" !in generic.message.orEmpty())
+    }
 }

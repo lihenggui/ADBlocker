@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,11 +58,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import li.mercury.adblocker.core.data.CatalogEntry
 import li.mercury.adblocker.core.data.repository.HostInput
+import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.hostOf
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
 import li.mercury.adblocker.core.designsystem.motion.lateralTransform
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.ui.AppSnackbarHost
+import li.mercury.adblocker.core.ui.BundledExclusionsSheet
 import li.mercury.adblocker.core.ui.ContentKind
 import li.mercury.adblocker.core.ui.FadeThrough
 import li.mercury.adblocker.core.ui.FailureView
@@ -87,17 +90,22 @@ fun FiltersScreen(
         actions = FiltersActions(
             selectTab = viewModel::selectTab,
             update = viewModel::updateLists,
-            retryList = viewModel::retryList,
+            updateList = viewModel::updateList,
             setEnabled = viewModel::setEnabled,
             subscribeEntry = viewModel::subscribe,
             subscribeUrl = viewModel::subscribe,
+            replaceListUrl = viewModel::replaceListUrl,
             importLocalList = { localListImporter.launch(arrayOf("text/plain", "*/*")) },
             remove = viewModel::remove,
             blockDomain = viewModel::blockDomain,
+            allowDomain = viewModel::allowDomain,
             trust = viewModel::trust,
             untrust = viewModel::untrust,
             addHttpsExclusion = viewModel::addHttpsExclusion,
             removeHttpsExclusion = viewModel::removeHttpsExclusion,
+            setBundledQuery = viewModel::setBundledQuery,
+            setBundledSource = viewModel::setBundledSource,
+            resetBundledSearch = viewModel::resetBundledSearch,
             checkUrl = viewModel::checkUrl,
             clearUrlCheck = viewModel::clearUrlCheck,
             import = { importer.launch(arrayOf("text/plain")) },
@@ -113,17 +121,22 @@ fun FiltersScreen(
 internal data class FiltersActions(
     val selectTab: (FiltersTab) -> Unit,
     val update: () -> Unit,
-    val retryList: (String) -> Unit,
+    val updateList: (String) -> Unit = {},
     val setEnabled: (FilterList, Boolean) -> Unit,
     val subscribeEntry: (CatalogEntry) -> Unit,
     val subscribeUrl: (String) -> Unit,
+    val replaceListUrl: (FilterList, String) -> Unit = { _, _ -> },
     val importLocalList: () -> Unit = {},
     val remove: (FilterList) -> Unit,
     val blockDomain: (String) -> Unit,
+    val allowDomain: (String) -> Unit = {},
     val trust: (String) -> Unit,
     val untrust: (String) -> Unit,
     val addHttpsExclusion: (String) -> Unit = {},
     val removeHttpsExclusion: (String) -> Unit = {},
+    val setBundledQuery: (String) -> Unit = {},
+    val setBundledSource: (String?) -> Unit = {},
+    val resetBundledSearch: () -> Unit = {},
     val checkUrl: (String, String, String, String) -> Unit,
     val clearUrlCheck: () -> Unit,
     val import: () -> Unit,
@@ -137,15 +150,23 @@ internal data class FiltersActions(
 private sealed interface Overlay {
     data object AddList : Overlay
 
+    data object Catalog : Overlay
+
     data object BlockDomain : Overlay
+
+    data object AllowDomain : Overlay
 
     data object Trust : Overlay
 
     data object HttpsExclusion : Overlay
 
+    data object BundledExclusions : Overlay
+
     data object TestUrl : Overlay
 
     data class ListInfo(val list: FilterList) : Overlay
+
+    data class EditListUrl(val list: FilterList) : Overlay
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -211,29 +232,129 @@ internal fun FiltersScreen(state: FiltersUiState, actions: FiltersActions, modif
                     state.failure != null -> FailureView(state.failure, actions.retry)
 
                     // Peers: the lateral pattern, sliding together, no fade.
-                    else -> AnimatedContent(
-                        targetState = state.tab,
-                        transitionSpec = { lateralTransform(forward = targetState.ordinal > initialState.ordinal, isRtl) },
-                        label = "tabs",
-                    ) { tab ->
-                        when (tab) {
-                            FiltersTab.Lists -> ListsTab(state, actions, listsState, countsBefore) { overlay = Overlay.ListInfo(it) }
-                            FiltersTab.Rules -> RulesTab(state, actions, onBlockDomain = { overlay = Overlay.BlockDomain }, onTestUrl = { overlay = Overlay.TestUrl })
-                            FiltersTab.Trusted -> TrustedTab(state, actions, { overlay = Overlay.Trust }, { overlay = Overlay.HttpsExclusion })
-                        }
-                    }
+                    else -> FiltersTabBody(state, actions, listsState, countsBefore, isRtl) { overlay = it }
                 }
             }
         }
     }
-    FiltersOverlay(overlay, state, actions) { overlay = null }
+    FiltersOverlay(overlay, state, actions, onOpen = { overlay = it }) { overlay = null }
 }
 
 @Composable
-private fun FiltersOverlay(overlay: Overlay?, state: FiltersUiState, actions: FiltersActions, onDismiss: () -> Unit) {
+private fun FiltersTabBody(
+    state: FiltersUiState,
+    actions: FiltersActions,
+    listsState: LazyListState,
+    countsBefore: Map<String, Int?>,
+    isRtl: Boolean,
+    onOpen: (Overlay) -> Unit,
+) {
+    AnimatedContent(
+        targetState = state.tab,
+        transitionSpec = { lateralTransform(forward = targetState.ordinal > initialState.ordinal, isRtl) },
+        label = "tabs",
+    ) { tab ->
+        when (tab) {
+            FiltersTab.Lists -> ListsTab(
+                state = state,
+                actions = actions,
+                listState = listsState,
+                countsBefore = countsBefore,
+                onOpenList = { onOpen(Overlay.ListInfo(it)) },
+                onOpenCatalog = { onOpen(Overlay.Catalog) },
+            )
+
+            FiltersTab.Rules -> RulesTab(
+                state = state,
+                actions = actions,
+                onBlockDomain = { onOpen(Overlay.BlockDomain) },
+                onAllowDomain = { onOpen(Overlay.AllowDomain) },
+                onTestUrl = { onOpen(Overlay.TestUrl) },
+            )
+
+            FiltersTab.Trusted -> TrustedTab(
+                state = state,
+                actions = actions,
+                onAdd = { onOpen(Overlay.Trust) },
+                onAddHttpsExclusion = { onOpen(Overlay.HttpsExclusion) },
+                onOpenBundledExclusions = { onOpen(Overlay.BundledExclusions) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FiltersOverlay(
+    overlay: Overlay?,
+    state: FiltersUiState,
+    actions: FiltersActions,
+    onOpen: (Overlay) -> Unit,
+    onDismiss: () -> Unit,
+) {
     when (overlay) {
         null -> Unit
 
+        Overlay.AddList, Overlay.BlockDomain, Overlay.AllowDomain, Overlay.Trust, Overlay.HttpsExclusion, is Overlay.EditListUrl ->
+            InputOverlay(overlay, actions, onDismiss)
+
+        Overlay.Catalog -> CatalogSheet(
+            entries = state.catalog,
+            onSubscribe = { entry ->
+                actions.subscribeEntry(entry)
+                // Dismiss the catalog so download progress and snackbar outcomes stay visible.
+                onDismiss()
+            },
+            onDismiss = onDismiss,
+        )
+
+        Overlay.BundledExclusions -> BundledExclusionsOverlay(state, actions, onDismiss)
+
+        Overlay.TestUrl -> TestUrlSheet(state.urlCheck, actions.checkUrl) {
+            actions.clearUrlCheck()
+            onDismiss()
+        }
+
+        is Overlay.ListInfo -> {
+            val list = state.lists.firstOrNull { it.url == overlay.list.url } ?: overlay.list
+            ListInfoSheet(
+                list = list,
+                updating = state.updating?.containsKey(list.url) == true,
+                onUpdate = {
+                    actions.updateList(list.url)
+                    onDismiss()
+                },
+                onEditUrl = { onOpen(Overlay.EditListUrl(list)) },
+                onRemove = {
+                    actions.remove(list)
+                    onDismiss()
+                },
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BundledExclusionsOverlay(state: FiltersUiState, actions: FiltersActions, onDismiss: () -> Unit) {
+    BundledExclusionsSheet(
+        state = state.bundledExclusions,
+        query = state.bundledQuery,
+        source = state.bundledSource,
+        userExclusions = state.httpsExclusions,
+        onQueryChange = actions.setBundledQuery,
+        onSourceChange = actions.setBundledSource,
+        onForceDecrypt = { host -> actions.addHttpsExclusion("!$host") },
+        onRetryUserExclusions = actions.retry,
+        onDismiss = {
+            actions.resetBundledSearch()
+            onDismiss()
+        },
+    )
+}
+
+@Composable
+private fun InputOverlay(overlay: Overlay, actions: FiltersActions, onDismiss: () -> Unit) {
+    when (overlay) {
         Overlay.AddList -> TextInputSheet(
             title = stringResource(R.string.feature_filters_add_list),
             text = stringResource(R.string.feature_filters_add_list_text),
@@ -255,6 +376,16 @@ private fun FiltersOverlay(overlay: Overlay?, state: FiltersUiState, actions: Fi
             preview = { value -> hostOf(value, HostInput.RulePreview)?.let { stringResource(R.string.feature_filters_block_preview, isolateLtr("||$it^")) } },
         )
 
+        Overlay.AllowDomain -> TextInputSheet(
+            title = stringResource(R.string.feature_filters_allow_domain),
+            text = stringResource(R.string.feature_filters_allow_domain_text),
+            label = stringResource(R.string.feature_filters_domain_label),
+            confirm = stringResource(R.string.feature_filters_allow),
+            onConfirm = actions.allowDomain,
+            onDismiss = onDismiss,
+            preview = { value -> hostOf(value)?.let { stringResource(R.string.feature_filters_block_preview, isolateLtr(allowRule(it))) } },
+        )
+
         Overlay.Trust -> TextInputSheet(
             title = stringResource(R.string.feature_filters_add_trusted),
             text = stringResource(R.string.feature_filters_trusted_text),
@@ -273,32 +404,22 @@ private fun FiltersOverlay(overlay: Overlay?, state: FiltersUiState, actions: Fi
             onDismiss = onDismiss,
         )
 
-        Overlay.TestUrl -> TestUrlSheet(state.urlCheck, actions.checkUrl) {
-            actions.clearUrlCheck()
-            onDismiss()
-        }
+        is Overlay.EditListUrl -> TextInputSheet(
+            title = stringResource(R.string.feature_filters_edit_url),
+            text = stringResource(R.string.feature_filters_edit_url_text),
+            label = stringResource(R.string.feature_filters_add_list_label),
+            confirm = stringResource(R.string.feature_filters_save_url),
+            initialValue = overlay.list.url,
+            onConfirm = { newUrl -> actions.replaceListUrl(overlay.list, newUrl) },
+            onDismiss = onDismiss,
+        )
 
-        is Overlay.ListInfo -> {
-            val list = state.lists.firstOrNull { it.url == overlay.list.url } ?: overlay.list
-            ListInfoSheet(
-                list = list,
-                updating = state.updating?.containsKey(list.url) == true,
-                onRetry = {
-                    actions.retryList(list.url)
-                    onDismiss()
-                },
-                onRemove = {
-                    actions.remove(list)
-                    onDismiss()
-                },
-                onDismiss = onDismiss,
-            )
-        }
+        else -> Unit
     }
 }
 
 private fun tabLabel(tab: FiltersTab) = when (tab) {
     FiltersTab.Lists -> R.string.feature_filters_tab_lists
     FiltersTab.Rules -> R.string.feature_filters_tab_rules
-    FiltersTab.Trusted -> R.string.feature_filters_tab_trusted
+    FiltersTab.Trusted -> R.string.feature_filters_tab_exceptions
 }

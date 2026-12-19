@@ -41,6 +41,7 @@ import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.ui.UiMessage
 import li.mercury.adblocker.feature.activity.api.ActivityFilter
 import timber.log.Timber
+import java.text.Collator
 import javax.inject.Inject
 
 /** Which requests the list shows. */
@@ -137,9 +138,13 @@ class ActivityViewModel @Inject constructor(
     private suspend fun loadMeta() {
         val appMetadata = readSection {
             val entries = apps.apps()
+            val collator = Collator.getInstance()
             ActivityApps(
                 byKey = entries.associate { it.appKey to it.app },
-                filtered = entries.filter { it.isFiltered }.map { it.app },
+                filtered = entries
+                    .filter { it.isFiltered }
+                    .map { it.app }
+                    .sortedWith(compareBy(collator) { it.label }),
             )
         }
         val status = readSection { daemon.status() }

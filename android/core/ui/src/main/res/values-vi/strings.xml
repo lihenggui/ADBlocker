@@ -66,4 +66,30 @@
     <string name="core_ui_vpn_transfer_rules">Không thể chuyển các quy tắc tùy chỉnh của chế độ root sang.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Không thể chuyển một số trang tin cậy của chế độ root sang.</string>
     <string name="core_ui_vpn_transfer_url_filtering">Không thể chuyển cài đặt lọc theo URL của chế độ root sang.</string>
+    <string name="core_ui_bundled_exclusions_title">Ngoại lệ HTTPS có sẵn</string>
+    <string name="core_ui_bundled_exclusions_note">Danh sách chỉ đọc được giữ mã hóa mặc định. Chặn theo tên miền vẫn hoạt động.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Tìm tên miền</string>
+    <string name="core_ui_clear_search">Xóa tìm kiếm</string>
+    <string name="core_ui_bundled_exclusions_all">Tất cả</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Cập nhật chế độ root để xem ngoại lệ HTTPS có sẵn.</string>
+    <string name="core_ui_bundled_exclusions_empty">Chưa tải ngoại lệ có sẵn nào. Hãy cập nhật danh sách để tải về.</string>
+    <string name="core_ui_bundled_exclusions_partial">Đã tải %1$d/%2$d danh sách có sẵn. Kiểm tra HTTPS tạm dừng cho đến khi cập nhật xong danh sách.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Danh sách này chưa được tải xuống. Hãy cập nhật danh sách để tải về.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Không thể tải cài đặt ghi đè HTTPS hiện tại. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Không có ngoại lệ phù hợp</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="other">Đang hiển thị %1$d/%2$s kết quả. Hãy thu hẹp từ khóa tìm kiếm.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Có sẵn</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Giải mã</string>
+    <string name="core_ui_bundled_exclusions_overridden">Đã ghi đè</string>
+    <string name="core_ui_force_decrypt_title">Giải mã tên miền này?</string>
+    <string name="core_ui_force_decrypt_text">%1$s nằm trong danh sách %2$s có sẵn. Thêm %3$s sẽ ghi đè ngoại lệ có sẵn cho tên miền này và mọi tên miền phụ trên tất cả ứng dụng được lọc. Dịch vụ ngân hàng, thanh toán hoặc hệ thống có thể gặp lỗi hoặc giải mã dữ liệu nhạy cảm cục bộ.</string>
+    <string name="core_ui_force_decrypt_confirm">Vẫn giải mã</string>
+    <string name="core_ui_cancel">Hủy</string>
+    <string name="core_ui_bundled_source_banks">Ngân hàng</string>
+    <string name="core_ui_bundled_source_sensitive">Nhạy cảm</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Tương thích</string>
 </resources>

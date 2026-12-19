@@ -39,7 +39,6 @@
     <!-- Heading for filter lists the user subscribes to. -->
     <string name="feature_filters_subscribed_header">Subscribed</string>
     <!-- %1$s is the category of available filter lists. -->
-    <string name="feature_filters_available">Available · %1$s</string>
     <!-- %1$s is the filter list's name. Used for the list's toggle. -->
     <string name="feature_filters_subscribe">Subscribe to %1$s</string>
     <string name="feature_filters_list_fetching">Downloading and checking</string>
@@ -211,4 +210,36 @@
     <string name="feature_filters_app_label">App package (optional)</string>
     <string name="feature_filters_import_local_list">Import file</string>
     <string name="feature_filters_local_list_imported">Local filter list imported</string>
+    <string name="feature_filters_tab_exceptions">Exceptions</string>
+    <string name="feature_filters_catalog_header">Built-in catalog</string>
+    <string name="feature_filters_catalog_title">Built-in lists</string>
+    <string name="feature_filters_catalog_browse">Browse built-in lists</string>
+    <string name="feature_filters_catalog_browse_supporting">Ads, privacy, security, regional and annoyances</string>
+    <string name="feature_filters_catalog_all">All</string>
+    <string name="feature_filters_catalog_empty">Every built-in list here is already subscribed.</string>
+    <string name="feature_filters_source_builtin">Built-in</string>
+    <string name="feature_filters_source_custom">Custom</string>
+    <string name="feature_filters_source_local">Local</string>
+    <string name="feature_filters_edit_url">Edit URL</string>
+    <string name="feature_filters_edit_url_text">Change the HTTPS address for this list. The new address is added before the old one is removed.</string>
+    <string name="feature_filters_save_url">Save</string>
+    <string name="feature_filters_list_exists">This list is already subscribed.</string>
+    <string name="feature_filters_list_url_updated">Subscription URL updated</string>
+    <string name="feature_filters_allow_domain">Allow domain</string>
+    <string name="feature_filters_allow_domain_supporting">Add a rule like @@||example.com^</string>
+    <string name="feature_filters_allow_domain_text">Allow this domain and its subdomains in filtered apps. HTTPS inspection still applies where enabled.</string>
+    <string name="feature_filters_allow">Allow</string>
+    <string name="feature_filters_allowed_domain">Allowed %1$s</string>
+    <string name="feature_filters_automatic_exclusions_header">Built-in and automatic</string>
+    <string name="feature_filters_bundled_exclusions">Built-in HTTPS exclusions</string>
+    <string name="feature_filters_bundled_exclusions_loading">Checking built-in exclusions…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">Update root mode to view built-in exclusions.</string>
+    <string name="feature_filters_bundled_exclusions_pending">Not downloaded yet. Update lists to fetch them.</string>
+    <string name="feature_filters_bundled_exclusions_partial">%1$d of %2$d lists · %3$s rules · HTTPS inspection paused until update finishes</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="one">%1$d list · %2$s rules</item>
+        <item quantity="other">%1$d lists · %2$s rules</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">Certificate pinning and EV certificates</string>
+    <string name="feature_filters_auto_exclusions_text">Kept encrypted automatically. Reset pinned hosts from each app’s page.</string>
 </resources>

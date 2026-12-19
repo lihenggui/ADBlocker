@@ -302,3 +302,28 @@ pub struct TemporaryState {
     pub entries: Vec<TemporaryEntry>,
     pub issue: Option<TemporaryIssue>,
 }
+
+/// Read-only view of bundled HTTPS exclusion lists (`abd https-exclusion bundled --json`).
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct BundledExclusions {
+    pub ready: bool,
+    pub total: usize,
+    pub sources: Vec<BundledExclusionSource>,
+    pub matched: usize,
+    pub entries: Vec<BundledExclusionEntry>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct BundledExclusionSource {
+    pub id: String,
+    pub count: usize,
+    pub ready: bool,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct BundledExclusionEntry {
+    pub rule: String,
+    pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub override_host: Option<String>,
+}

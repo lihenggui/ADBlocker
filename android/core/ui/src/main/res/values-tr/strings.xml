@@ -69,4 +69,31 @@
     <string name="core_ui_vpn_transfer_rules">Root modundaki özel kurallar aktarılamadı.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Root modundaki bazı güvenilen siteler aktarılamadı.</string>
     <string name="core_ui_vpn_transfer_url_filtering">Root modunun URL filtreleme ayarları aktarılamadı.</string>
+    <string name="core_ui_bundled_exclusions_title">Yerleşik HTTPS istisnaları</string>
+    <string name="core_ui_bundled_exclusions_note">Varsayılan olarak şifreli bırakılan salt okunur listeler. Alan adı engellemesi sürer.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Alan adı ara</string>
+    <string name="core_ui_clear_search">Aramayı temizle</string>
+    <string name="core_ui_bundled_exclusions_all">Tümü</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Yerleşik HTTPS istisnalarını görmek için root modunu güncelleyin.</string>
+    <string name="core_ui_bundled_exclusions_empty">Henüz yerleşik istisna indirilmedi. Almak için listeleri güncelleyin.</string>
+    <string name="core_ui_bundled_exclusions_partial">%2$d yerleşik listeden %1$d tanesi indirildi. Listelerin güncellemesi bitene kadar HTTPS denetimi duraklatılır.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Bu liste henüz indirilmedi. Almak için listeleri güncelleyin.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Geçerli HTTPS geçersiz kılmaları yüklenemedi. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Eşleşen istisna yok</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="one">%2$s eşleşmeden %1$d tanesi gösteriliyor. Aramayı daraltın.</item>
+        <item quantity="other">%2$s eşleşmeden %1$d tanesi gösteriliyor. Aramayı daraltın.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Yerleşik</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Şifreyi çöz</string>
+    <string name="core_ui_bundled_exclusions_overridden">Geçersiz kılındı</string>
+    <string name="core_ui_force_decrypt_title">Bu alan adının şifresi çözülsün mü?</string>
+    <string name="core_ui_force_decrypt_text">%1$s yerleşik %2$s listesinde. %3$s eklemek, filtrelenen tüm uygulamalarda bu alan adı ve tüm alt alan adları için yerleşik istisnaları geçersiz kılar. Bankacılık, ödeme ve sistem hizmetleri bozulabilir veya hassas veriler yerel olarak çözülebilir.</string>
+    <string name="core_ui_force_decrypt_confirm">Yine de çöz</string>
+    <string name="core_ui_cancel">İptal</string>
+    <string name="core_ui_bundled_source_banks">Bankalar</string>
+    <string name="core_ui_bundled_source_sensitive">Hassas</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Uyumluluk</string>
 </resources>

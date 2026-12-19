@@ -22,7 +22,9 @@
 //! `$app=` and package names, for those apps only. A whole-label wildcard
 //! matches one nonempty DNS label.
 
+mod inspect;
 mod user;
+pub use inspect::inspect_bundled;
 pub use user::{MAX_USER_FILE, UserExclusions};
 
 use std::collections::{HashMap, HashSet};

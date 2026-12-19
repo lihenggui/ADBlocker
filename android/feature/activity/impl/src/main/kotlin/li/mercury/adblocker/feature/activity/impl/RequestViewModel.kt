@@ -23,6 +23,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,22 +31,29 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
+import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.blockRule
 import li.mercury.adblocker.core.data.repository.hostOf
+import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.DnsOutcome
 import li.mercury.adblocker.core.model.InstalledApp
+import li.mercury.adblocker.core.model.PassReason
+import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleSource
 import li.mercury.adblocker.core.model.Verdict
+import li.mercury.adblocker.core.model.clampBundledExclusionQuery
 import li.mercury.adblocker.core.ui.UiMessage
 import li.mercury.adblocker.core.ui.appLabelArgument
 import li.mercury.adblocker.core.ui.isolateLtr
+import li.mercury.adblocker.feature.activity.api.ActivityFilter
 
 // A rule on the original name cannot lift a block on a CNAME alias.
 // Also avoid offering to fix an upstream lookup failure with a local rule.
@@ -97,6 +105,8 @@ data class RequestUiState(
         ?.takeIf { it.verdict != Verdict.Passed && it.dns == null }
         ?.let { hostOf(it.host) }
 
+    internal val canInspectBundledExclusions: Boolean = request?.verdict == Verdict.Passed && request.reason == PassReason.Excluded
+
     private val blockedHost: String? = request
         ?.takeIf { it.blocked && it.canTargetHost && !ruleCheckPending }
         ?.let { exceptionHost(it.host) }
@@ -121,6 +131,14 @@ data class RequestUiState(
     }
 }
 
+data class RequestBundledExclusionsUiState(
+    val open: Boolean = false,
+    val query: String = "",
+    val source: String? = null,
+    val result: ReadState<BundledExclusions> = ReadState.Pending,
+    val userExclusions: ReadState<List<String>> = ReadState.Pending,
+)
+
 @HiltViewModel(assistedFactory = RequestViewModel.Factory::class)
 class RequestViewModel @AssistedInject constructor(
     @Assisted requestId: Long,
@@ -128,6 +146,7 @@ class RequestViewModel @AssistedInject constructor(
     private val apps: AppsRepository,
     private val rules: RulesRepository,
     activityMessages: ActivityMessages = ActivityMessages(),
+    private val filter: ActivityFilter = ActivityFilter(),
 ) : ViewModel() {
     private val messages = activityMessages.queue
     internal val pendingMessages = messages.pending
@@ -138,6 +157,9 @@ class RequestViewModel @AssistedInject constructor(
     private val revision = MutableStateFlow(0)
     private val done = MutableStateFlow(false)
     private var action: Job? = null
+    private val bundledState = MutableStateFlow(RequestBundledExclusionsUiState())
+    val bundledExclusions: StateFlow<RequestBundledExclusionsUiState> = bundledState
+    private var bundledSearchJob: Job? = null
     val uiState: StateFlow<RequestUiState> = flow {
         emit(initial)
         val request = request ?: return@flow
@@ -295,6 +317,79 @@ class RequestViewModel @AssistedInject constructor(
 
     private fun ruleAppLabel(app: String) = appLabelArgument(uiState.value.app?.label ?: app, app)
 
+    fun filterByApp() {
+        val appKey = request?.appKey ?: return
+        filter.packageName.value = appKey
+        done.value = true
+    }
+
+    fun openBundledExclusions() {
+        val host = request?.host ?: return
+        bundledState.update {
+            it.copy(
+                open = true,
+                query = clampBundledExclusionQuery(host),
+                source = null,
+                result = ReadState.Pending,
+                userExclusions = ReadState.Pending,
+            )
+        }
+        queryBundledExclusions(immediate = true)
+    }
+
+    fun closeBundledExclusions() {
+        bundledSearchJob?.cancel()
+        bundledState.update { it.copy(open = false) }
+    }
+
+    fun setBundledQuery(query: String) {
+        bundledState.update { it.copy(query = clampBundledExclusionQuery(query)) }
+        queryBundledExclusions(immediate = false)
+    }
+
+    fun setBundledSource(source: String?) {
+        bundledState.update { it.copy(source = source) }
+        queryBundledExclusions(immediate = true)
+    }
+
+    fun retryBundledExclusions() = queryBundledExclusions(immediate = true)
+
+    fun forceDecryptHost(host: String) {
+        act(closeOnSuccess = false) {
+            val entry = "!$host"
+            val existing = rules.httpsExclusions()
+            if (entry in existing) return@act
+            val hadExclude = host in existing
+            rules.addHttpsExclusion(entry)
+            val updated = existing.filterNot { it == host } + entry
+            bundledState.update { it.copy(userExclusions = ReadState.Available(updated)) }
+            messages.show(
+                UiMessage(R.string.feature_activity_force_decrypt_added, listOf(isolateLtr(entry)), R.string.feature_activity_undo) {
+                    suspendRunCatching("undo force decrypt") {
+                        if (hadExclude) rules.addHttpsExclusion(host) else rules.removeHttpsExclusion(entry)
+                        bundledState.update { it.copy(userExclusions = ReadState.Available(existing)) }
+                    }.onFailure { showFailure() }
+                },
+            )
+        }
+    }
+
+    private fun queryBundledExclusions(immediate: Boolean) {
+        bundledSearchJob?.cancel()
+        bundledSearchJob = viewModelScope.launch {
+            if (!immediate) delay(BUNDLED_SEARCH_DEBOUNCE_MS)
+            val current = bundledState.value
+            val result = readSection {
+                rules.bundledHttpsExclusions(
+                    source = current.source,
+                    query = current.query.trim().ifEmpty { null },
+                )
+            }
+            val userExclusions = readSection { rules.httpsExclusions() }
+            bundledState.update { it.copy(result = result, userExclusions = userExclusions) }
+        }
+    }
+
     fun forgetPinned() = act { request ->
         apps.forgetPinned(request.appKey, request.host)
         messages.show(UiMessage(R.string.feature_activity_forgotten))
@@ -316,3 +411,5 @@ class RequestViewModel @AssistedInject constructor(
         fun create(requestId: Long): RequestViewModel
     }
 }
+
+private const val BUNDLED_SEARCH_DEBOUNCE_MS = 180L

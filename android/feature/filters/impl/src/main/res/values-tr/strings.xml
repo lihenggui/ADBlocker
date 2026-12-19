@@ -34,7 +34,6 @@
     <string name="feature_filters_last_updated">%1$s güncellendi</string>
     <string name="feature_filters_never_updated">Henüz indirilmedi</string>
     <string name="feature_filters_subscribed_header">Abone olunanlar</string>
-    <string name="feature_filters_available">Kullanılabilir · %1$s</string>
     <string name="feature_filters_subscribe">%1$s listesine abone ol</string>
     <string name="feature_filters_list_fetching">İndiriliyor ve kontrol ediliyor</string>
     <string name="feature_filters_list_loaded">Yüklendi · %1$s kural</string>
@@ -179,4 +178,36 @@
     <string name="feature_filters_app_label">Uygulama paketi (isteğe bağlı)</string>
     <string name="feature_filters_import_local_list">Dosya içe aktar</string>
     <string name="feature_filters_local_list_imported">Yerel filtre listesi içe aktarıldı</string>
+    <string name="feature_filters_tab_exceptions">İstisnalar</string>
+    <string name="feature_filters_catalog_header">Yerleşik katalog</string>
+    <string name="feature_filters_catalog_title">Yerleşik listeler</string>
+    <string name="feature_filters_catalog_browse">Yerleşik listelere göz at</string>
+    <string name="feature_filters_catalog_browse_supporting">Reklam, gizlilik, güvenlik, bölgesel ve rahatsız edici öğeler</string>
+    <string name="feature_filters_catalog_all">Tümü</string>
+    <string name="feature_filters_catalog_empty">Buradaki tüm yerleşik listelere zaten abonesiniz.</string>
+    <string name="feature_filters_source_builtin">Yerleşik</string>
+    <string name="feature_filters_source_custom">Özel</string>
+    <string name="feature_filters_source_local">Yerel</string>
+    <string name="feature_filters_edit_url">URL’yi düzenle</string>
+    <string name="feature_filters_edit_url_text">Bu listenin HTTPS adresini değiştirin. Eski adres kaldırılmadan önce yenisi eklenir.</string>
+    <string name="feature_filters_save_url">Kaydet</string>
+    <string name="feature_filters_list_exists">Bu listeye zaten abone olundu.</string>
+    <string name="feature_filters_list_url_updated">Abonelik URL’si güncellendi</string>
+    <string name="feature_filters_allow_domain">Alan adına izin ver</string>
+    <string name="feature_filters_allow_domain_supporting">@@||example.com^ gibi bir kural ekle</string>
+    <string name="feature_filters_allow_domain_text">Filtrelenen uygulamalarda bu alan adına ve alt alan adlarına izin verir. Etkinse HTTPS incelemesi sürer.</string>
+    <string name="feature_filters_allow">İzin ver</string>
+    <string name="feature_filters_allowed_domain">%1$s için izin verildi</string>
+    <string name="feature_filters_automatic_exclusions_header">Yerleşik ve otomatik</string>
+    <string name="feature_filters_bundled_exclusions">Yerleşik HTTPS istisnaları</string>
+    <string name="feature_filters_bundled_exclusions_loading">Yerleşik istisnalar kontrol ediliyor…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">Yerleşik istisnaları görmek için root modunu güncelleyin.</string>
+    <string name="feature_filters_bundled_exclusions_pending">Henüz indirilmedi. Almak için listeleri güncelleyin.</string>
+    <string name="feature_filters_bundled_exclusions_partial">%2$d listeden %1$d tanesi · %3$s kural · Güncelleme bitene kadar HTTPS denetimi duraklatıldı</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="one">%1$d liste · %2$s kural</item>
+        <item quantity="other">%1$d liste · %2$s kural</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">Sertifika sabitleme ve EV sertifikaları</string>
+    <string name="feature_filters_auto_exclusions_text">Otomatik olarak şifreli kalır. Sabitlenen sunucuları ilgili uygulamanın sayfasından sıfırlayın.</string>
 </resources>

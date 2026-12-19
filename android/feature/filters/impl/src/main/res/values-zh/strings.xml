@@ -33,7 +33,6 @@
     <string name="feature_filters_last_updated">%1$s更新</string>
     <string name="feature_filters_never_updated">尚未下载</string>
     <string name="feature_filters_subscribed_header">已订阅</string>
-    <string name="feature_filters_available">可添加 · %1$s</string>
     <string name="feature_filters_subscribe">订阅 %1$s</string>
     <string name="feature_filters_list_fetching">正在下载并检查</string>
     <string name="feature_filters_list_loaded">已加载 · %1$s 条规则</string>
@@ -171,4 +170,35 @@
     <string name="feature_filters_app_label">应用包名（可选）</string>
     <string name="feature_filters_import_local_list">导入文件</string>
     <string name="feature_filters_local_list_imported">已导入本地过滤列表</string>
+    <string name="feature_filters_tab_exceptions">例外</string>
+    <string name="feature_filters_catalog_header">内置目录</string>
+    <string name="feature_filters_catalog_title">内置订阅目录</string>
+    <string name="feature_filters_catalog_browse">浏览内置订阅目录</string>
+    <string name="feature_filters_catalog_browse_supporting">按广告、隐私、安全、区域与烦人元素浏览</string>
+    <string name="feature_filters_catalog_all">全部</string>
+    <string name="feature_filters_catalog_empty">该分类下的内置列表均已订阅。</string>
+    <string name="feature_filters_source_builtin">内置</string>
+    <string name="feature_filters_source_custom">外部</string>
+    <string name="feature_filters_source_local">本地</string>
+    <string name="feature_filters_edit_url">编辑链接</string>
+    <string name="feature_filters_edit_url_text">修改此外部订阅的 HTTPS 地址。新地址添加成功后再移除旧地址。</string>
+    <string name="feature_filters_save_url">保存</string>
+    <string name="feature_filters_list_exists">该地址已在订阅列表中。</string>
+    <string name="feature_filters_list_url_updated">已更新订阅链接</string>
+    <string name="feature_filters_allow_domain">放行域名</string>
+    <string name="feature_filters_allow_domain_supporting">添加形如 @@||example.com^ 的规则</string>
+    <string name="feature_filters_allow_domain_text">在所有被过滤的应用中放行此域名及其子域名（仍按需检查 HTTPS）。</string>
+    <string name="feature_filters_allow">放行</string>
+    <string name="feature_filters_allowed_domain">已放行 %1$s</string>
+    <string name="feature_filters_automatic_exclusions_header">内置与自动排除</string>
+    <string name="feature_filters_bundled_exclusions">内置 HTTPS 排除列表</string>
+    <string name="feature_filters_bundled_exclusions_loading">正在读取内置排除…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">更新 Root 模式后可查看内置排除。</string>
+    <string name="feature_filters_bundled_exclusions_pending">尚未下载，更新订阅后可查看。</string>
+    <string name="feature_filters_bundled_exclusions_partial">已就绪 %1$d/%2$d 个列表 · %3$s 条规则 · 更新完成后开启 HTTPS 检查</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="other">%1$d 个列表 · 共 %2$s 条规则</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">证书固定与 EV 证书</string>
+    <string name="feature_filters_auto_exclusions_text">自动保持加密。证书固定记录可在对应“应用详情”中重置。</string>
 </resources>

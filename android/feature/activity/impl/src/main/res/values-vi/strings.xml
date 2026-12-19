@@ -168,4 +168,13 @@
     <string name="feature_activity_dns_answer">Trình phân giải không báo lỗi. Điều này không xác nhận kết nối tới trang web.</string>
     <string name="feature_activity_dns_missing">Trình phân giải báo tên này không tồn tại.</string>
     <string name="feature_activity_dns_error">Trình phân giải trả về lỗi.</string>
+    <string name="feature_activity_filter_by_app">Lọc theo ứng dụng</string>
+    <string name="feature_activity_app_search_hint">Tìm ứng dụng</string>
+    <string name="feature_activity_clear_search">Xóa tìm kiếm</string>
+    <string name="feature_activity_apps_in_recording">Trong bản ghi này</string>
+    <string name="feature_activity_other_filtered_apps">Ứng dụng được lọc khác</string>
+    <string name="feature_activity_app_search_none">Không có ứng dụng phù hợp</string>
+    <string name="feature_activity_filter_this_app">Xem hoạt động của ứng dụng này</string>
+    <string name="feature_activity_view_bundled_exclusions">Ngoại lệ có sẵn</string>
+    <string name="feature_activity_force_decrypt_added">Đã thêm %1$s vào ngoại lệ HTTPS</string>
 </resources>

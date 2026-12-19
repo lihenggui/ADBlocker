@@ -36,7 +36,6 @@
     <string name="feature_filters_last_updated">Обновлено %1$s</string>
     <string name="feature_filters_never_updated">Еще не загружен</string>
     <string name="feature_filters_subscribed_header">Подписки</string>
-    <string name="feature_filters_available">Доступные · %1$s</string>
     <string name="feature_filters_subscribe">Подписаться на %1$s</string>
     <string name="feature_filters_list_fetching">Загрузка и проверка</string>
     <string name="feature_filters_list_loaded">Загружено правил: %1$s</string>
@@ -195,4 +194,38 @@
     <string name="feature_filters_app_label">Пакет приложения (необязательно)</string>
     <string name="feature_filters_import_local_list">Импорт файла</string>
     <string name="feature_filters_local_list_imported">Локальный список фильтров импортирован</string>
+    <string name="feature_filters_tab_exceptions">Исключения</string>
+    <string name="feature_filters_catalog_header">Встроенный каталог</string>
+    <string name="feature_filters_catalog_title">Встроенные списки</string>
+    <string name="feature_filters_catalog_browse">Открыть встроенный каталог</string>
+    <string name="feature_filters_catalog_browse_supporting">Реклама, приватность, безопасность, региональные и раздражители</string>
+    <string name="feature_filters_catalog_all">Все</string>
+    <string name="feature_filters_catalog_empty">Все встроенные списки здесь уже добавлены.</string>
+    <string name="feature_filters_source_builtin">Встроенный</string>
+    <string name="feature_filters_source_custom">Внешний</string>
+    <string name="feature_filters_source_local">Локальный</string>
+    <string name="feature_filters_edit_url">Изменить URL</string>
+    <string name="feature_filters_edit_url_text">Измените HTTPS-адрес этого списка. Новый адрес добавится до удаления старого.</string>
+    <string name="feature_filters_save_url">Сохранить</string>
+    <string name="feature_filters_list_exists">Этот список уже добавлен.</string>
+    <string name="feature_filters_list_url_updated">URL подписки обновлён</string>
+    <string name="feature_filters_allow_domain">Разрешить домен</string>
+    <string name="feature_filters_allow_domain_supporting">Добавить правило вида @@||example.com^</string>
+    <string name="feature_filters_allow_domain_text">Разрешить этот домен и его поддомены в фильтруемых приложениях. Проверка HTTPS продолжит работать.</string>
+    <string name="feature_filters_allow">Разрешить</string>
+    <string name="feature_filters_allowed_domain">Разрешён %1$s</string>
+    <string name="feature_filters_automatic_exclusions_header">Встроенные и автоматические</string>
+    <string name="feature_filters_bundled_exclusions">Встроенные исключения HTTPS</string>
+    <string name="feature_filters_bundled_exclusions_loading">Проверка встроенных исключений…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">Обновите root-режим, чтобы просмотреть встроенные исключения.</string>
+    <string name="feature_filters_bundled_exclusions_pending">Ещё не загружены. Обновите списки.</string>
+    <string name="feature_filters_bundled_exclusions_partial">%1$d из %2$d списков · %3$s правил · Проверка HTTPS приостановлена до обновления</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="one">%1$d список · %2$s правил</item>
+        <item quantity="few">%1$d списка · %2$s правил</item>
+        <item quantity="many">%1$d списков · %2$s правил</item>
+        <item quantity="other">%1$d списка · %2$s правил</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">Закрепление сертификатов и EV-сертификаты</string>
+    <string name="feature_filters_auto_exclusions_text">Остаются зашифрованными автоматически. Сбросить закреплённые хосты можно на странице приложения.</string>
 </resources>

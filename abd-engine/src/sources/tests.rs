@@ -41,15 +41,19 @@ fn a_default_that_a_saved_selection_does_not_name_is_on_until_it_is_turned_off()
     assert!(rest.iter().all(|url| on(url)));
     assert_eq!(read(&paths).len(), defaults.len() + 1);
 
-    // Removed, it is not a default the file does not name.
+    // Removed, a default leaves the subscribed list and stays dismissed.
     let removed = rest[0];
     edit(&paths, removed, Change::Remove).unwrap();
     assert!(!on(removed));
+    assert!(read(&paths).iter().all(|s| s.url != removed));
     assert!(
         std::fs::read_to_string(paths.sources())
             .unwrap()
-            .contains(&format!("#{removed}\n"))
+            .contains(&format!("#-{removed}\n"))
     );
+    assert!(edit(&paths, removed, Change::Enable).is_err());
+    edit(&paths, removed, Change::Add).unwrap();
+    assert!(on(removed));
     edit(&paths, A, Change::Remove).unwrap();
     assert!(read(&paths).iter().all(|s| s.url != A));
 }

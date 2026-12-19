@@ -14,10 +14,11 @@
 
 use std::io::{Read, Write};
 
-use anyhow::Result;
+use anyhow::{Result, bail};
 
 use super::{Ctx, changed, print_json, unknown};
 use crate::exclusions::UserExclusions;
+use crate::malformed::Malformed;
 use crate::protocol;
 
 pub(super) fn run(
@@ -41,6 +42,59 @@ pub(super) fn run(
         ["https-exclusion", "list", "--json"] => {
             print_json(out, &protocol::https_exclusions(paths)?)
         }
+        ["https-exclusion", "bundled", rest @ ..] => run_bundled(paths, rest, out),
         _ => unknown(args),
+    }
+}
+
+fn run_bundled(paths: &crate::paths::Paths, rest: &[&str], out: &mut dyn Write) -> Result<()> {
+    let mut json = false;
+    let mut source: Option<&str> = None;
+    let mut query: Option<&str> = None;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i] {
+            "--json" if !json => {
+                json = true;
+                i += 1;
+            }
+            "--source" if source.is_none() && i + 1 < rest.len() => {
+                source = Some(rest[i + 1]);
+                i += 2;
+            }
+            "--query" if query.is_none() && i + 1 < rest.len() => {
+                query = Some(rest[i + 1]);
+                i += 2;
+            }
+            _ => bail!(Malformed(
+                "invalid https-exclusion bundled arguments".to_owned()
+            )),
+        }
+    }
+    let bundled = protocol::bundled_https_exclusions(paths, source, query)?;
+    if json {
+        print_json(out, &bundled)
+    } else {
+        for entry in &bundled.entries {
+            writeln!(out, "{}\t{}", entry.source, entry.rule)?;
+        }
+        if bundled.matched > bundled.entries.len() {
+            writeln!(
+                out,
+                "# showing {} of {} matches",
+                bundled.entries.len(),
+                bundled.matched
+            )?;
+        }
+        if !bundled.ready {
+            let ready_count = bundled.sources.iter().filter(|s| s.ready).count();
+            writeln!(
+                out,
+                "# incomplete: {} of {} built-in lists ready",
+                ready_count,
+                bundled.sources.len()
+            )?;
+        }
+        Ok(())
     }
 }

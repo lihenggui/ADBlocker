@@ -17,7 +17,9 @@
 //!
 //! `sources` holds an address a line. A source that is disabled stays in
 //! it, as `#` and its address with nothing between: a comment, for
-//! `update.rs`, that is told from others by being an address.
+//! `update.rs`, that is told from others by being an address. A removed
+//! catalog default stays in it as `#-` and its address so future default
+//! merges do not re-enable it.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -49,9 +51,17 @@ pub(crate) fn subscribed(text: &str) -> impl Iterator<Item = &str> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
 }
 
+pub(crate) fn dismissed(text: &str) -> impl Iterator<Item = &str> {
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| line.strip_prefix("#-"))
+        .filter(|url| valid_https(url))
+}
+
 pub(crate) fn parse(text: &str) -> Vec<Source> {
     text.lines()
         .map(str::trim)
+        .filter(|line| !line.starts_with("#-"))
         .filter_map(|line| match line.strip_prefix('#') {
             Some(url) => valid(url).then(|| Source {
                 url: url.to_owned(),
@@ -81,7 +91,7 @@ pub(crate) fn text_of(file: &Path) -> Result<Option<String>> {
 }
 
 /// A saved choice follows the catalog's current address.
-fn moved(text: String) -> String {
+pub(crate) fn moved(text: String) -> String {
     let has = |url: &str| text.lines().any(|line| address(line) == url);
     let pending: Vec<_> = MOVED.iter().filter(|(old, _)| has(old)).collect();
     if pending.is_empty() {
@@ -94,7 +104,10 @@ fn moved(text: String) -> String {
             // The new address chosen as well: its line is the choice.
             Some((_, new)) if has(new) => continue,
             Some((_, new)) => {
-                if line.trim().starts_with('#') {
+                let trimmed = line.trim();
+                if trimmed.starts_with("#-") {
+                    out.push_str("#-");
+                } else if trimmed.starts_with('#') {
                     out.push('#');
                 }
                 out.push_str(new);
@@ -133,10 +146,12 @@ pub(crate) fn selection(file: &Path, default: &str) -> Result<String> {
     Ok(text)
 }
 
-/// The list a line of the sources file names, turned on or off.
+/// The list a line of the sources file names, turned on, off or removed.
 fn address(line: &str) -> &str {
     let line = line.trim();
-    line.strip_prefix('#').unwrap_or(line)
+    line.strip_prefix("#-")
+        .or_else(|| line.strip_prefix('#'))
+        .unwrap_or(line)
 }
 
 /// The selection in effect for the lists of `paths`.
@@ -181,7 +196,7 @@ pub fn configure(paths: &Paths, selection: &str) -> Result<()> {
     let mut remaining = choices.clone();
     let mut next = String::with_capacity(current.len());
     for line in current.lines() {
-        let url = line.trim().trim_start_matches('#');
+        let url = address(line);
         if let Some(enabled) = remaining.remove(url) {
             append_source(&mut next, url, enabled);
         } else if !choices.contains_key(url) {
@@ -274,7 +289,7 @@ fn append_source(out: &mut String, url: &str, enabled: bool) {
     out.push('\n');
 }
 
-fn validate_size(selection: &str) -> Result<()> {
+pub(crate) fn validate_size(selection: &str) -> Result<()> {
     if selection.len() > MAX_FILE {
         bail!(Malformed(
             "subscription file exceeds its size limit".to_owned()
@@ -291,39 +306,10 @@ pub fn edit(paths: &Paths, url: &str, change: Change) -> Result<bool> {
             "not an https address of a list: {url:?}"
         )));
     }
+    let url = crate::list_url::current_address(url);
     let _lock = files::lock(&paths.sources())?;
     let text = configured(paths)?;
-    let disabled = format!("#{url}");
-    let is = |line: &str, as_: &str| line.trim() == as_;
-    let present = text.lines().any(|l| is(l, url) || is(l, &disabled));
-    let mut lines: Vec<&str> = text.lines().collect();
-    match change {
-        Change::Add if !present => lines.push(url),
-        Change::Add | Change::Enable => {
-            for line in &mut lines {
-                if is(line, &disabled) {
-                    *line = url;
-                }
-            }
-        }
-        // A default that the file does not name is on: one that is removed
-        // stays named, turned off.
-        Change::Remove if !subscribed(crate::catalog::default_sources()).any(|d| d == url) => {
-            lines.retain(|l| !is(l, url) && !is(l, &disabled));
-        }
-        Change::Remove | Change::Disable => {
-            for line in &mut lines {
-                if is(line, url) {
-                    *line = &disabled;
-                }
-            }
-        }
-    }
-    if !present && matches!(change, Change::Enable | Change::Disable) {
-        bail!("not a source: {url}");
-    }
-    let mut new = lines.join("\n");
-    new.push('\n');
+    let new = rewrite_sources(&text, url, &change)?;
     validate_size(&new)?;
     match change {
         Change::Add | Change::Enable => {
@@ -351,7 +337,62 @@ pub fn edit(paths: &Paths, url: &str, change: Change) -> Result<bool> {
     }
 }
 
-fn withdraw(paths: &Paths, url: &str, selection: &str, keep_cached: bool) -> Result<()> {
+fn rewrite_sources(text: &str, url: &str, change: &Change) -> Result<String> {
+    let disabled = format!("#{url}");
+    let removed = format!("#-{url}");
+    let is = |line: &str, as_: &str| line.trim() == as_;
+    let is_subscribed = |line: &str| is(line, url) || is(line, &disabled);
+    let is_named = |line: &str| is_subscribed(line) || is(line, &removed);
+    let present_subscribed = text.lines().any(is_subscribed);
+    let present_named = text.lines().any(is_named);
+    if !present_subscribed && matches!(change, Change::Enable | Change::Disable) {
+        bail!("not a source: {url}");
+    }
+    let mut lines: Vec<&str> = text.lines().collect();
+    match change {
+        Change::Add if !present_named => lines.push(url),
+        Change::Add => {
+            for line in &mut lines {
+                if is(line, &disabled) || is(line, &removed) {
+                    *line = url;
+                }
+            }
+        }
+        Change::Enable => {
+            for line in &mut lines {
+                if is(line, &disabled) {
+                    *line = url;
+                }
+            }
+        }
+        // A default that the file does not name is on: one that is removed
+        // stays named as dismissed so defaults do not re-enable it.
+        Change::Remove if subscribed(crate::catalog::default_sources()).any(|d| d == url) => {
+            if present_named {
+                for line in &mut lines {
+                    if is_subscribed(line) {
+                        *line = &removed;
+                    }
+                }
+            } else {
+                lines.push(&removed);
+            }
+        }
+        Change::Remove => lines.retain(|l| !is_named(l)),
+        Change::Disable => {
+            for line in &mut lines {
+                if is(line, url) {
+                    *line = &disabled;
+                }
+            }
+        }
+    }
+    let mut new = lines.join("\n");
+    new.push('\n');
+    Ok(new)
+}
+
+pub(crate) fn withdraw(paths: &Paths, url: &str, selection: &str, keep_cached: bool) -> Result<()> {
     let dir = paths.lists();
     let had_current = has_copy(&dir, url, "txt") || has_disabled_copy(&dir, url);
     let occupied = if keep_cached {
@@ -425,7 +466,7 @@ fn copy_paths(dir: &Path, url: &str, extension: &str) -> impl Iterator<Item = Pa
     copy_names(url).map(move |name| dir.join(name).with_extension(extension))
 }
 
-fn copy_path(dir: &Path, url: &str, extension: &str) -> PathBuf {
+pub(crate) fn copy_path(dir: &Path, url: &str, extension: &str) -> PathBuf {
     let mut copies = copy_paths(dir, url, extension);
     let current = copies.next().expect("current list name");
     if !current.is_file()
@@ -441,7 +482,7 @@ pub(crate) fn active_copy<'a>(dir: &Path, url: &'a str) -> (&'a str, PathBuf) {
     preferred_copy(dir, url, "txt")
 }
 
-fn preferred_copy<'a>(dir: &Path, url: &'a str, extension: &str) -> (&'a str, PathBuf) {
+pub(crate) fn preferred_copy<'a>(dir: &Path, url: &'a str, extension: &str) -> (&'a str, PathBuf) {
     let current = copy_path(dir, url, extension);
     if let Some(old) = previous_address(url)
         && !current.is_file()
@@ -476,7 +517,7 @@ pub(crate) fn prune_previous_copy(
     Ok(())
 }
 
-fn has_copy(dir: &Path, url: &str, extension: &str) -> bool {
+pub(crate) fn has_copy(dir: &Path, url: &str, extension: &str) -> bool {
     copy_path(dir, url, extension).is_file()
 }
 
@@ -513,7 +554,7 @@ pub(crate) fn check_parked_replacement(
     Ok(())
 }
 
-fn check_restore_budget(paths: &Paths, url: &str) -> std::io::Result<()> {
+pub(crate) fn check_restore_budget(paths: &Paths, url: &str) -> std::io::Result<()> {
     let dir = paths.lists();
     let (address, disabled) = preferred_copy(&dir, url, "disabled");
     if has_copy(&dir, url, "txt") || has_copy(&dir, address, "txt") {
@@ -547,7 +588,7 @@ fn disabled_bytes(dir: &Path) -> std::io::Result<u64> {
     Ok(occupied)
 }
 
-fn restore_copy(dir: &Path, url: &str, disabled: &Path) -> std::io::Result<bool> {
+pub(crate) fn restore_copy(dir: &Path, url: &str, disabled: &Path) -> std::io::Result<bool> {
     if !disabled.try_exists()? {
         return Ok(false);
     }

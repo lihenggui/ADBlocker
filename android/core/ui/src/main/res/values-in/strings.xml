@@ -66,4 +66,30 @@
     <string name="core_ui_vpn_transfer_rules">Aturan kustom dari mode root tidak dapat dipindahkan.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Beberapa situs tepercaya dari mode root tidak dapat dipindahkan.</string>
     <string name="core_ui_vpn_transfer_url_filtering">Setelan penyaringan URL dari mode root tidak dapat dipindahkan.</string>
+    <string name="core_ui_bundled_exclusions_title">Pengecualian HTTPS bawaan</string>
+    <string name="core_ui_bundled_exclusions_note">Daftar baca-saja yang tetap terenkripsi secara bawaan. Pemblokiran domain tetap berlaku.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Cari domain</string>
+    <string name="core_ui_clear_search">Hapus pencarian</string>
+    <string name="core_ui_bundled_exclusions_all">Semua</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Perbarui mode root untuk melihat pengecualian HTTPS bawaan.</string>
+    <string name="core_ui_bundled_exclusions_empty">Belum ada pengecualian bawaan yang diunduh. Perbarui daftar untuk mengambilnya.</string>
+    <string name="core_ui_bundled_exclusions_partial">%1$d dari %2$d daftar bawaan diunduh. Inspeksi HTTPS tetap dijeda hingga pembaruan daftar selesai.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Daftar ini belum diunduh. Perbarui daftar untuk mengambilnya.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Tidak dapat memuat pengecualian HTTPS saat ini. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Tidak ada pengecualian yang cocok</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="other">Menampilkan %1$d dari %2$s hasil. Persempit pencarian untuk melihat lainnya.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Bawaan</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Dekripsi</string>
+    <string name="core_ui_bundled_exclusions_overridden">Ditindih</string>
+    <string name="core_ui_force_decrypt_title">Dekripsi domain ini?</string>
+    <string name="core_ui_force_decrypt_text">%1$s ada di daftar bawaan %2$s. Menambahkan %3$s menindih pengecualian bawaan untuk domain ini dan semua subdomainnya di semua aplikasi yang difilter. Layanan perbankan, pembayaran, atau sistem dapat terganggu atau membuka data sensitif secara lokal.</string>
+    <string name="core_ui_force_decrypt_confirm">Tetap dekripsi</string>
+    <string name="core_ui_cancel">Batal</string>
+    <string name="core_ui_bundled_source_banks">Bank</string>
+    <string name="core_ui_bundled_source_sensitive">Sensitif</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Kompatibilitas</string>
 </resources>

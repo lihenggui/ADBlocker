@@ -193,4 +193,13 @@
     <string name="feature_activity_dns_answer">The resolver reported no error. This does not confirm a connection to the site.</string>
     <string name="feature_activity_dns_missing">The resolver reported that this name does not exist.</string>
     <string name="feature_activity_dns_error">The resolver returned an error.</string>
+    <string name="feature_activity_filter_by_app">Filter by app</string>
+    <string name="feature_activity_app_search_hint">Search apps</string>
+    <string name="feature_activity_clear_search">Clear search</string>
+    <string name="feature_activity_apps_in_recording">In this recording</string>
+    <string name="feature_activity_other_filtered_apps">Other filtered apps</string>
+    <string name="feature_activity_app_search_none">No matching apps</string>
+    <string name="feature_activity_filter_this_app">Show activity for this app</string>
+    <string name="feature_activity_view_bundled_exclusions">Built-in exclusions</string>
+    <string name="feature_activity_force_decrypt_added">Added %1$s to HTTPS exclusions</string>
 </resources>

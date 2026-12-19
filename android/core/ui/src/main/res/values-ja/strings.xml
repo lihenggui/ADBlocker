@@ -66,4 +66,30 @@
     <string name="core_ui_vpn_transfer_rules">root モードのカスタムルールを引き継げませんでした。</string>
     <string name="core_ui_vpn_transfer_trusted_sites">root モードの信頼済みサイトを一部引き継げませんでした。</string>
     <string name="core_ui_vpn_transfer_url_filtering">root モードの URL フィルタリング設定を引き継げませんでした。</string>
+    <string name="core_ui_bundled_exclusions_title">組み込み HTTPS 除外</string>
+    <string name="core_ui_bundled_exclusions_note">既定で暗号化を維持する読み取り専用リストです。ドメイン単位のブロックは引き続き適用されます。</string>
+    <string name="core_ui_bundled_exclusions_search_hint">ドメインを検索</string>
+    <string name="core_ui_clear_search">検索をクリア</string>
+    <string name="core_ui_bundled_exclusions_all">すべて</string>
+    <string name="core_ui_bundled_exclusions_unavailable">組み込み HTTPS 除外を表示するには root モードを更新してください。</string>
+    <string name="core_ui_bundled_exclusions_empty">組み込み除外リストが未取得です。リストを更新して取得してください。</string>
+    <string name="core_ui_bundled_exclusions_partial">組み込みリスト %2$d 件中 %1$d 件を取得済みです。すべてのリストの更新が完了するまで HTTPS 検査は一時停止されます。</string>
+    <string name="core_ui_bundled_exclusions_source_pending">このリストはまだダウンロードされていません。リストを更新して取得してください。</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">現在の HTTPS 上書き設定を読み込めませんでした。%1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">一致する除外ルールがありません</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="other">%2$s 件中 %1$d 件を表示中。検索条件を絞り込んでください。</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · 組み込み</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">復号する</string>
+    <string name="core_ui_bundled_exclusions_overridden">上書き済み</string>
+    <string name="core_ui_force_decrypt_title">このドメインを復号しますか？</string>
+    <string name="core_ui_force_decrypt_text">%1$s は組み込みの「%2$s」リストに含まれています。%3$s を追加すると、フィルター対象のすべてのアプリでこのドメインと全サブドメインの組み込み除外を上書きします。銀行・決済・システムサービスが正常に動作しなくなったり、機密データがローカルで復号されたりする可能性があります。</string>
+    <string name="core_ui_force_decrypt_confirm">復号を追加</string>
+    <string name="core_ui_cancel">キャンセル</string>
+    <string name="core_ui_bundled_source_banks">銀行</string>
+    <string name="core_ui_bundled_source_sensitive">機密</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">互換性</string>
 </resources>

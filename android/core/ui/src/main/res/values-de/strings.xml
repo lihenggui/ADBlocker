@@ -69,4 +69,31 @@
     <string name="core_ui_vpn_transfer_rules">Die eigenen Regeln des root-Modus konnten nicht übernommen werden.</string>
     <string name="core_ui_vpn_transfer_trusted_sites">Einige vertraute Websites des root-Modus konnten nicht übernommen werden.</string>
     <string name="core_ui_vpn_transfer_url_filtering">Die Einstellung zur URL-Filterung des root-Modus konnte nicht übernommen werden.</string>
+    <string name="core_ui_bundled_exclusions_title">Integrierte HTTPS-Ausnahmen</string>
+    <string name="core_ui_bundled_exclusions_note">Schreibgeschützte Listen, die standardmäßig verschlüsselt bleiben. Domain-Blockierung gilt weiterhin.</string>
+    <string name="core_ui_bundled_exclusions_search_hint">Domains suchen</string>
+    <string name="core_ui_clear_search">Suche löschen</string>
+    <string name="core_ui_bundled_exclusions_all">Alle</string>
+    <string name="core_ui_bundled_exclusions_unavailable">Root-Modus aktualisieren, um integrierte HTTPS-Ausnahmen anzuzeigen.</string>
+    <string name="core_ui_bundled_exclusions_empty">Noch keine integrierten Ausnahmen heruntergeladen. Listen aktualisieren, um sie abzurufen.</string>
+    <string name="core_ui_bundled_exclusions_partial">%1$d von %2$d integrierten Listen heruntergeladen. Die HTTPS-Prüfung bleibt pausiert, bis alle Listen aktualisiert sind.</string>
+    <string name="core_ui_bundled_exclusions_source_pending">Diese Liste wurde noch nicht heruntergeladen. Listen aktualisieren, um sie abzurufen.</string>
+    <string name="core_ui_bundled_exclusions_user_policy_unavailable">Aktuelle HTTPS-Ausnahmen konnten nicht geladen werden. %1$s</string>
+    <string name="core_ui_bundled_exclusions_no_matches">Keine passenden Ausnahmen</string>
+    <plurals name="core_ui_bundled_exclusions_showing">
+        <item quantity="one">%1$d von %2$s Treffer angezeigt. Suche eingrenzen für mehr.</item>
+        <item quantity="other">%1$d von %2$s Treffern angezeigt. Suche eingrenzen für mehr.</item>
+    </plurals>
+    <string name="core_ui_bundled_exclusions_entry_source">%1$s · Integriert</string>
+    <string name="core_ui_bundled_exclusions_force_decrypt">Entschlüsseln</string>
+    <string name="core_ui_bundled_exclusions_overridden">Überschrieben</string>
+    <string name="core_ui_force_decrypt_title">Diese Domain entschlüsseln?</string>
+    <string name="core_ui_force_decrypt_text">%1$s steht in der integrierten Liste „%2$s“. Das Hinzufügen von %3$s hebt integrierte Ausnahmen für diese Domain und alle Subdomains in allen gefilterten Apps auf. Banking-, Zahlungs- und Systemdienste können fehlschlagen oder sensible Daten lokal offenlegen.</string>
+    <string name="core_ui_force_decrypt_confirm">Trotzdem entschlüsseln</string>
+    <string name="core_ui_cancel">Abbrechen</string>
+    <string name="core_ui_bundled_source_banks">Banken</string>
+    <string name="core_ui_bundled_source_sensitive">Sensibel</string>
+    <string name="core_ui_bundled_source_android">Android</string>
+    <string name="core_ui_bundled_source_firefox">Firefox</string>
+    <string name="core_ui_bundled_source_issues">Kompatibilität</string>
 </resources>

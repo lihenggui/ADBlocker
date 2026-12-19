@@ -41,6 +41,9 @@ sealed class AbdException(message: String) : Exception(message) {
      */
     class ModuleOutdated : CommandRejected("abd does not know the command")
 
+    /** Replacing a subscription targeted an address that is already subscribed (directly or via a catalog alias). */
+    class SubscriptionAlreadyExists : CommandRejected("subscription already exists")
+
     /** A root command failed; the message carries what it printed. */
     class CommandFailed(message: String) : AbdException(message)
 

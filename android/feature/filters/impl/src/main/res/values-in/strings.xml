@@ -33,7 +33,6 @@
     <string name="feature_filters_last_updated">Diperbarui %1$s</string>
     <string name="feature_filters_never_updated">Belum diunduh</string>
     <string name="feature_filters_subscribed_header">Langganan</string>
-    <string name="feature_filters_available">Tersedia · %1$s</string>
     <string name="feature_filters_subscribe">Berlangganan %1$s</string>
     <string name="feature_filters_list_fetching">Mengunduh dan memeriksa</string>
     <string name="feature_filters_list_loaded">Dimuat · %1$s aturan</string>
@@ -171,4 +170,35 @@
     <string name="feature_filters_app_label">Paket aplikasi (opsional)</string>
     <string name="feature_filters_import_local_list">Impor file</string>
     <string name="feature_filters_local_list_imported">Daftar filter lokal diimpor</string>
+    <string name="feature_filters_tab_exceptions">Pengecualian</string>
+    <string name="feature_filters_catalog_header">Katalog bawaan</string>
+    <string name="feature_filters_catalog_title">Daftar bawaan</string>
+    <string name="feature_filters_catalog_browse">Jelajahi daftar bawaan</string>
+    <string name="feature_filters_catalog_browse_supporting">Iklan, privasi, keamanan, regional, dan gangguan</string>
+    <string name="feature_filters_catalog_all">Semua</string>
+    <string name="feature_filters_catalog_empty">Semua daftar bawaan di sini sudah dilanggan.</string>
+    <string name="feature_filters_source_builtin">Bawaan</string>
+    <string name="feature_filters_source_custom">Khusus</string>
+    <string name="feature_filters_source_local">Lokal</string>
+    <string name="feature_filters_edit_url">Edit URL</string>
+    <string name="feature_filters_edit_url_text">Ubah alamat HTTPS daftar ini. Alamat baru ditambahkan sebelum yang lama dihapus.</string>
+    <string name="feature_filters_save_url">Simpan</string>
+    <string name="feature_filters_list_exists">Daftar ini sudah dilanggan.</string>
+    <string name="feature_filters_list_url_updated">URL langganan diperbarui</string>
+    <string name="feature_filters_allow_domain">Izinkan domain</string>
+    <string name="feature_filters_allow_domain_supporting">Tambahkan aturan seperti @@||example.com^</string>
+    <string name="feature_filters_allow_domain_text">Izinkan domain ini dan subdomainnya di aplikasi yang difilter. Inspeksi HTTPS tetap berlaku bila aktif.</string>
+    <string name="feature_filters_allow">Izinkan</string>
+    <string name="feature_filters_allowed_domain">%1$s diizinkan</string>
+    <string name="feature_filters_automatic_exclusions_header">Bawaan dan otomatis</string>
+    <string name="feature_filters_bundled_exclusions">Pengecualian HTTPS bawaan</string>
+    <string name="feature_filters_bundled_exclusions_loading">Memeriksa pengecualian bawaan…</string>
+    <string name="feature_filters_bundled_exclusions_unavailable">Perbarui mode root untuk melihat pengecualian bawaan.</string>
+    <string name="feature_filters_bundled_exclusions_pending">Belum diunduh. Perbarui daftar untuk mengambilnya.</string>
+    <string name="feature_filters_bundled_exclusions_partial">%1$d dari %2$d daftar · %3$s aturan · Inspeksi HTTPS dijeda hingga pembaruan selesai</string>
+    <plurals name="feature_filters_bundled_exclusions_summary">
+        <item quantity="other">%1$d daftar · %2$s aturan</item>
+    </plurals>
+    <string name="feature_filters_auto_exclusions_title">Certificate pinning dan sertifikat EV</string>
+    <string name="feature_filters_auto_exclusions_text">Tetap terenkripsi otomatis. Atur ulang host yang disematkan dari halaman tiap aplikasi.</string>
 </resources>

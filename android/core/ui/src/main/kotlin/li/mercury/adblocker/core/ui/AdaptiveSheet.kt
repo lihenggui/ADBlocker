@@ -20,6 +20,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -50,7 +51,13 @@ import androidx.compose.ui.window.DialogProperties
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdaptiveSheet(onDismiss: () -> Unit, title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun AdaptiveSheet(
+    onDismiss: () -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     // One body for both containers, so that what it remembers survives the
     // window crossing the expanded breakpoint while it is open.
     val body = remember(content) {
@@ -67,13 +74,20 @@ fun AdaptiveSheet(onDismiss: () -> Unit, title: String, modifier: Modifier = Mod
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                modifier = modifier.widthIn(min = 280.dp, max = 560.dp).graphicsLayer {
-                    val fraction = PredictiveBackEasing.transform(progress.value)
-                    scaleX = 1f - 0.1f * fraction
-                    scaleY = scaleX
-                },
+                modifier = modifier.widthIn(min = 280.dp, max = 560.dp)
+                    .then(if (scrollable) Modifier else Modifier.heightIn(max = 640.dp))
+                    .graphicsLayer {
+                        val fraction = PredictiveBackEasing.transform(progress.value)
+                        scaleX = 1f - 0.1f * fraction
+                        scaleY = scaleX
+                    },
             ) {
-                body(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp), title)
+                val bodyModifier = if (scrollable) {
+                    Modifier.verticalScroll(rememberScrollState()).padding(vertical = 24.dp)
+                } else {
+                    Modifier.padding(top = 24.dp)
+                }
+                body(bodyModifier, title)
             }
         }
     } else {
@@ -82,7 +96,12 @@ fun AdaptiveSheet(onDismiss: () -> Unit, title: String, modifier: Modifier = Mod
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
         ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = modifier) {
-            body(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp), title)
+            val bodyModifier = if (scrollable) {
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)
+            } else {
+                Modifier.fillMaxWidth().navigationBarsPadding()
+            }
+            body(bodyModifier, title)
         }
     }
 }

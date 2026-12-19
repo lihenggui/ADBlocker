@@ -87,6 +87,8 @@ data class InstalledApp(
     val sharedProfileSerial: Long? = null,
     val sharedMembers: List<SharedAppMember> = emptyList(),
     val uid: Int? = null,
+    /** Whether Android grants this package `INTERNET`; false for non-network system overlays. */
+    val hasInternet: Boolean = true,
 ) {
     val profileSerial: Long? get() = work?.serial ?: sharedProfileSerial
     val appKey: String get() = AppIdentity(packageName, profileSerial).key
