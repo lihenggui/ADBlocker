@@ -1,5 +1,7 @@
 # Security
 
+English | [Русский](SECURITY.ru.md)
+
 With **URL filtering** off, ADBlocker can check the remote address and
 visible host name of an HTTPS connection. The request path and contents
 stay encrypted. With **URL filtering** on, ADBlocker decrypts eligible

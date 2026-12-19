@@ -32,6 +32,6 @@
     <string name="vpn_action_open">Открыть</string>
 
     <string name="vpn_revoked_title">Фильтрация остановлена</string>
-    <string name="vpn_revoked_text">VPN отключена другим VPN-приложением или в системных настройках. Выбранные приложения подключаются к сети без фильтрации.</string>
+    <string name="vpn_revoked_text">VPN отключен другим VPN-приложением или в системных настройках. Выбранные приложения подключаются к сети без фильтрации.</string>
     <string name="vpn_status_unavailable">Статус фильтрации недоступен</string>
 </resources>

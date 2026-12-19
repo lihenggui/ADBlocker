@@ -38,10 +38,10 @@
     <string name="feature_appdetail_pinned">Домены, отклоняющие сертификат</string>
     <string name="feature_appdetail_pinned_none">Нет</string>
     <string name="feature_appdetail_pinned_count">%1$d · фильтруются только по домену</string>
-    <string name="feature_appdetail_pinned_text">Приложение само проверяет сертификаты этих доменов. Если забыть домен, при следующем подключении к нему будет предпринята новая попытка расшифровки.</string>
+    <string name="feature_appdetail_pinned_text">Приложение само проверяет сертификаты этих доменов. Если забыть домен, при следующем подключении расшифровка повторится.</string>
     <string name="feature_appdetail_forget">Забыть</string>
     <string name="feature_appdetail_forget_all">Забыть все</string>
-    <string name="feature_appdetail_forgotten">Домен забыт. При следующем подключении будет предпринята новая попытка расшифровки.</string>
+    <string name="feature_appdetail_forgotten">Домен забыт. При следующем подключении расшифровка повторится.</string>
     <string name="feature_appdetail_paused">Фильтрация приложения приостановлена на час</string>
     <string name="feature_appdetail_group_paused">Фильтрация группы приостановлена на час</string>
     <string name="feature_appdetail_undo">Отменить</string>
@@ -68,8 +68,8 @@
     <string name="feature_appdetail_cosmetic_text">Применять косметические правила и скриптлеты на расшифрованных страницах</string>
     <string name="feature_appdetail_level_app_https_off">Фильтрация HTTPS для этого приложения отключена. Блокируются только домены целиком.</string>
     <string name="feature_appdetail_coverage_title">Детали фильтрации · 7 дней</string>
-    <string name="feature_appdetail_coverage_open">Развёрнуто</string>
-    <string name="feature_appdetail_coverage_closed">Свёрнуто</string>
+    <string name="feature_appdetail_coverage_open">Развернуто</string>
+    <string name="feature_appdetail_coverage_closed">Свернуто</string>
     <string name="feature_appdetail_coverage_empty">Нет данных за 7 дней. Обновление может занять время.</string>
     <string name="feature_appdetail_coverage_legacy">Обновите механизм фильтрации для просмотра деталей.</string>
     <string name="feature_appdetail_coverage_hosts">Блокировки доменов и адресов</string>

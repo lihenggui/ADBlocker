@@ -95,10 +95,10 @@
     <string name="feature_onboarding_method_root_no_root">Фильтрует зашифрованные сайты по URL. Требуется root-доступ.</string>
     <string name="feature_onboarding_method_root_unsupported">Фильтрует зашифрованные сайты по URL. На этом устройстве не поддерживается.</string>
     <string name="feature_onboarding_vpn_title">Режим VPN</string>
-    <string name="feature_onboarding_vpn_text">ADBlocker настраивает VPN на этом устройстве. Через нее проходят только соединения выбранных приложений.</string>
-    <string name="feature_onboarding_vpn_apps">Выбранные приложения подключаются через локальную VPN. На другие приложения это не влияет.</string>
+    <string name="feature_onboarding_vpn_text">ADBlocker настраивает VPN на этом устройстве. Через него проходят только соединения выбранных приложений.</string>
+    <string name="feature_onboarding_vpn_apps">Выбранные приложения подключаются через локальный VPN. На другие приложения это не влияет.</string>
     <string name="feature_onboarding_vpn_domains">Домены рекламы и трекеров блокируются по домену назначения каждого соединения. Соединения не расшифровываются.</string>
-    <string name="feature_onboarding_vpn_one">Android позволяет использовать только одну VPN одновременно. При запуске фильтрации другое VPN-приложение отключается.</string>
+    <string name="feature_onboarding_vpn_one">Android позволяет использовать только один VPN одновременно. При запуске фильтрации другое VPN-приложение отключается.</string>
     <string name="feature_onboarding_vpn_local">VPN работает на этом устройстве и не подключается ни к одному удаленному VPN-серверу. Трафик каждого приложения идет напрямую к месту назначения.</string>
     <string name="feature_onboarding_vpn_hint">Фильтрацию зашифрованных сайтов по URL можно настроить позже в настройках.</string>
     <string name="feature_onboarding_filter_later_title">Настроить фильтрацию позже</string>
@@ -110,7 +110,7 @@
     <string name="feature_onboarding_grant_vpn">VPN</string>
     <string name="feature_onboarding_grant_vpn_text">Подтверждается в системном диалоговом окне</string>
     <string name="feature_onboarding_grant_lists_text">При первой загрузке нужно подключение к сети</string>
-    <string name="feature_onboarding_vpn_refused">Использование VPN не разрешено. Без нее фильтрация не может начаться.</string>
+    <string name="feature_onboarding_vpn_refused">Использование VPN не разрешено. Без него фильтрация не может начаться.</string>
     <string name="feature_onboarding_starting_title">Запуск</string>
     <string name="feature_onboarding_start_failed_title">Фильтрация не запустилась</string>
     <string name="feature_onboarding_start_failed_text">Не удалось запустить VPN. Это не влияет на доступ приложений к сети.</string>
@@ -118,7 +118,7 @@
     <string name="feature_onboarding_notifications_allowed">Уведомления разрешены</string>
     <string name="feature_onboarding_notifications_off">Уведомления не разрешены</string>
     <string name="feature_onboarding_notifications_off_text">Можно разрешить в настройках</string>
-    <string name="feature_onboarding_vpn_connected">VPN подключена</string>
+    <string name="feature_onboarding_vpn_connected">VPN подключен</string>
     <string name="feature_onboarding_vpn_connected_text">VPN используют только выбранные приложения</string>
     <string name="feature_onboarding_lists_downloaded">Списки загружены</string>
     <plurals name="feature_onboarding_lists_count">

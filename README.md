@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](README.zh-CN.md) | [Русский](README.ru.md)
 
 ADBlocker blocks ads and trackers in Android apps using standard browser filter
 lists such as EasyList, uBlock Origin, and AdGuard. One Rust filtering engine
