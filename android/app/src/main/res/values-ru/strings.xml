@@ -27,7 +27,7 @@
     <string name="tile_paused">На паузе</string>
     <string name="tile_stopped">Не запущено</string>
     <string name="widget_label">Блокировка рекламы</string>
-    <string name="widget_description">Показывает, работает ли фильтрация и сколько заблокировано сегодня, и ставит её на паузу или возобновляет.</string>
+    <string name="widget_description">Показывает, работает ли фильтрация и сколько заблокировано сегодня, и ставит ее на паузу или возобновляет.</string>
     <string name="widget_status_filtering">Фильтрация</string>
     <string name="widget_status_starting">Запуск…</string>
     <string name="widget_status_no_apps">Приложения не выбраны</string>
@@ -57,6 +57,6 @@
     <string name="widget_resume_failed">Не удалось возобновить</string>
     <string name="widget_choose_apps">Выберите приложения для фильтрации</string>
     <string name="widget_action_choose">Выбрать</string>
-    <string name="widget_vpn_off">VPN отключена</string>
+    <string name="widget_vpn_off">VPN отключен</string>
     <string name="widget_unavailable">Статус недоступен</string>
 </resources>
