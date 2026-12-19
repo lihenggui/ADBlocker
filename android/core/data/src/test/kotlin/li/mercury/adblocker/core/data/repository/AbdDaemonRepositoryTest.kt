@@ -85,7 +85,11 @@ class AbdDaemonRepositoryTest {
     @Test
     fun givenDaemonSettings_whenChanged_thenEveryCommandSignalsAReadback() = runTest {
         var notifications = 0
+        var pauseNotifications = 0
+        var appNotifications = 0
         backgroundScope.launch { changes.changes.collect { notifications++ } }
+        backgroundScope.launch { changes.pauseChanges.collect { pauseNotifications++ } }
+        backgroundScope.launch { changes.appChanges.collect { appNotifications++ } }
         runCurrent()
 
         repository.pause(null)
@@ -113,6 +117,8 @@ class AbdDaemonRepositoryTest {
             commands,
         )
         assertEquals(commands.size, notifications)
+        assertEquals(3, pauseNotifications)
+        assertEquals(3, appNotifications)
     }
 
     @Test

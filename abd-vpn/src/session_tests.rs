@@ -697,3 +697,111 @@ fn the_app_is_told_when_the_vpn_ends_by_itself() {
     assert!(status().contains("\"running\":false"));
     assert_eq!(InApp(&session).vpn_ipv6(), None);
 }
+
+struct RevocablePlatform {
+    allow_app: std::sync::atomic::AtomicBool,
+    ca_installed: std::sync::atomic::AtomicBool,
+}
+
+impl RevocablePlatform {
+    fn new() -> Self {
+        Self {
+            allow_app: std::sync::atomic::AtomicBool::new(true),
+            ca_installed: std::sync::atomic::AtomicBool::new(true),
+        }
+    }
+}
+
+impl Platform for RevocablePlatform {
+    fn owner(&self, _: i32, _: SocketAddr, _: SocketAddr) -> Option<u32> {
+        Some(10001)
+    }
+    fn uid_of(&self, package: &str) -> Option<u32> {
+        (package == "com.app" && self.allow_app.load(std::sync::atomic::Ordering::Relaxed))
+            .then_some(10001)
+    }
+    fn ca_installed(&self) -> bool {
+        self.ca_installed.load(std::sync::atomic::Ordering::Relaxed)
+    }
+    fn protect(&self, _: RawFd) -> bool {
+        true
+    }
+}
+
+#[test]
+fn pausing_and_resuming_revalidates_vpn_selection_trust_and_udp_admissions_without_recompiling_lists()
+ {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Arc::new(RevocablePlatform::new());
+    let session = Session::open(dir.path(), &[a_root()], platform.clone()).unwrap();
+    assert_eq!(
+        session.command(&["app", "add", "com.app"], b""),
+        Output::default()
+    );
+    let (system, ours) = UnixDatagram::pair().unwrap();
+    session
+        .start(ours.into(), false, Vec::new(), Box::new(|_| {}))
+        .unwrap();
+
+    let status = || said(&session.command(&["status", "--json"], b"")).to_owned();
+    assert!(status().contains("\"filtering_apps\":1"));
+
+    // A rule added on disk without a full reload is not compiled by a pause/resume cycle.
+    std::fs::write(session.engine.paths().user_rules(), "||ads.example^\n").unwrap();
+
+    let udp_policy = session.engine.udp_policy();
+    let src: SocketAddr = "10.0.0.2:40000".parse().unwrap();
+    let dst: SocketAddr = "1.1.1.1:443".parse().unwrap();
+
+    assert_eq!(
+        session.command(&["pause", "--minutes", "60"], b""),
+        Output::default()
+    );
+    let paused = status();
+    assert!(paused.contains("\"paused\":true"));
+    assert!(paused.contains("\"filtering_apps\":0"));
+    assert!(paused.contains("\"rules\":0"));
+    assert!(session.engine.apply_at().borrow().is_some());
+
+    // Capture a paused UDP admission; resuming must invalidate it and recheck CA trust.
+    let paused_admission = (udp_policy.lookup)(src, dst).unwrap();
+    assert!(!paused_admission.filter);
+    assert!((udp_policy.current)(paused_admission));
+    platform.ca_installed.store(false, Relaxed);
+
+    assert_eq!(session.command(&["resume"], b""), Output::default());
+    assert!(!(udp_policy.current)(paused_admission));
+    let resumed_admission = (udp_policy.lookup)(src, dst).unwrap();
+    assert!(resumed_admission.filter);
+    assert!(
+        !udp_policy
+            .ctx
+            .as_ref()
+            .unwrap()
+            .selection
+            .https_inspection_available
+            .load(Relaxed)
+    );
+    let resumed = status();
+    assert!(resumed.contains("\"paused\":false"));
+    assert!(resumed.contains("\"filtering_apps\":1"));
+    assert!(resumed.contains("\"rules\":0"));
+    assert!(session.engine.apply_at().borrow().is_none());
+
+    // Losing exclusive UID ownership while paused prevents reactivation on resume.
+    assert_eq!(
+        session.command(&["pause", "--minutes", "60"], b""),
+        Output::default()
+    );
+    platform.allow_app.store(false, Relaxed);
+    assert_eq!(session.command(&["resume"], b""), Output::default());
+    assert!(status().contains("\"filtering_apps\":0"));
+
+    // Restoring ownership allows a later resume to filter the app again.
+    platform.allow_app.store(true, Relaxed);
+    assert_eq!(session.command(&["resume"], b""), Output::default());
+    assert!(status().contains("\"filtering_apps\":1"));
+    drop(system);
+}

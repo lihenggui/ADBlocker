@@ -78,20 +78,6 @@
     <string name="feature_overview_service_stopped">Не запущена</string>
     <string name="feature_overview_updating">Обновление режима root…</string>
     <string name="feature_overview_restart_to_update">Перезагрузите устройство, чтобы завершить обновление модуля.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="one">Пауза на %1$d час. Приложения подключаются без фильтрации.</item>
-        <item quantity="few">Пауза на %1$d часа. Приложения подключаются без фильтрации.</item>
-        <item quantity="many">Пауза на %1$d часов. Приложения подключаются без фильтрации.</item>
-        <item quantity="other">Пауза на %1$d часа. Приложения подключаются без фильтрации.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="one">Пауза на %1$d минуту. Приложения подключаются без фильтрации.</item>
-        <item quantity="few">Пауза на %1$d минуты. Приложения подключаются без фильтрации.</item>
-        <item quantity="many">Пауза на %1$d минут. Приложения подключаются без фильтрации.</item>
-        <item quantity="other">Пауза на %1$d минуты. Приложения подключаются без фильтрации.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">Пауза до возобновления. Приложения подключаются без фильтрации.</string>
-    <string name="feature_overview_undo">Отменить</string>
     <string name="feature_overview_module_disabled">Модуль ADBlocker отключен или помечен для удаления в менеджере root. Измените его состояние там.</string>
     <string name="feature_overview_module_disabled_in">Модуль ADBlocker отключен или помечен для удаления в %1$s. Измените его состояние там.</string>
     <string name="feature_overview_service_timeout">Служба фильтрации не ответила вовремя.</string>

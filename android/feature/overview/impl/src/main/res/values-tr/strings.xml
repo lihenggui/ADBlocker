@@ -66,16 +66,6 @@
     <string name="feature_overview_service_stopped">Çalışmıyor</string>
     <string name="feature_overview_updating">Root modu güncelleniyor…</string>
     <string name="feature_overview_restart_to_update">Modül güncellemesini tamamlamak için cihazı yeniden başlatın.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="one">%1$d saatliğine duraklatıldı. Uygulamalar filtrelenmeden bağlanır.</item>
-        <item quantity="other">%1$d saatliğine duraklatıldı. Uygulamalar filtrelenmeden bağlanır.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="one">%1$d dakikalığına duraklatıldı. Uygulamalar filtrelenmeden bağlanır.</item>
-        <item quantity="other">%1$d dakikalığına duraklatıldı. Uygulamalar filtrelenmeden bağlanır.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">Devam edilene kadar duraklatıldı. Uygulamalar filtrelenmeden bağlanır.</string>
-    <string name="feature_overview_undo">Geri al</string>
     <string name="feature_overview_module_disabled">ADBlocker modülü root yöneticisinde kapatıldı veya kaldırılmak üzere işaretlendi. Ayarı oradan değiştirin.</string>
     <string name="feature_overview_module_disabled_in">ADBlocker modülü %1$s içinde kapatıldı veya kaldırılmak üzere işaretlendi. Ayarı oradan değiştirin.</string>
     <string name="feature_overview_service_timeout">Filtreleme hizmeti zamanında yanıt vermedi.</string>

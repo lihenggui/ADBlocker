@@ -47,7 +47,6 @@ import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.repository.AppsRepository
-import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.FilterMethodRepository
 import li.mercury.adblocker.core.data.repository.FilterMethodSwitch
@@ -57,6 +56,8 @@ import li.mercury.adblocker.core.data.repository.ModuleRepository
 import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.repository.OverviewRepository
+import li.mercury.adblocker.core.data.repository.PauseMutations
+import li.mercury.adblocker.core.data.repository.PendingGlobalPause
 import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.toLoadFailure
 import li.mercury.adblocker.core.data.vpn.VpnController
@@ -150,10 +151,16 @@ enum class OverviewNotice {
 /** How long the overview waits between reads while it is shown: the daemon writes its counts every 30 s at most. */
 private const val REFRESH_MS = 30_000L
 
+private data class LoadedOverview(
+    val state: OverviewUiState,
+    val pauseVersion: Long,
+    val resumeFilteredApps: Int = 0,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class OverviewViewModel @Inject constructor(
-    private val daemon: DaemonRepository,
+    private val pauseMutations: PauseMutations,
     private val apps: AppsRepository,
     private val overview: OverviewRepository,
     private val module: ModuleRepository,
@@ -165,7 +172,7 @@ class OverviewViewModel @Inject constructor(
     private val lists: ListsRepository,
     @Dispatcher(IO) private val io: CoroutineDispatcher,
     @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
-    changes: DataChanges,
+    private val changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
     val pendingMessages = messages.pending
@@ -187,6 +194,7 @@ class OverviewViewModel @Inject constructor(
      * replacement with the cache the change made stale.
      */
     private var appsStale = true
+    private var lastActiveFilteredApps: Int? = null
 
     private var collecting = false
     private var initialReadUsed = false
@@ -203,7 +211,8 @@ class OverviewViewModel @Inject constructor(
                 emit(false)
             }
         },
-        changes.changes.map { true },
+        changes.appChanges.map { true },
+        changes.pauseChanges.map { false },
         reload.map { true },
         // The VPN started, stopped or was taken over: the engine's status changes with it.
         vpn.status.drop(1).map { false },
@@ -216,10 +225,19 @@ class OverviewViewModel @Inject constructor(
             collecting = false
             initialReadUsed = false
         }
-        .onEach { withApps -> if (withApps) appsStale = true }
+        .onEach { withApps ->
+            if (withApps) {
+                appsStale = true
+                lastActiveFilteredApps = null
+            }
+        }
         .mapLatest { load() }
-        .combine(starting) { state, inProgress ->
-            if (state is OverviewUiState.Ready && inProgress) state.copy(starting = true) else state
+        .combine(starting) { loaded, inProgress ->
+            val state = loaded.state
+            if (state is OverviewUiState.Ready && inProgress) loaded.copy(state = state.copy(starting = true)) else loaded
+        }
+        .combine(pauseMutations.globalPause) { loaded, pending ->
+            applyPendingPause(loaded, pending)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OverviewUiState.Loading)
 
@@ -230,10 +248,11 @@ class OverviewViewModel @Inject constructor(
         initialReadUsed = true
     }
 
-    private suspend fun load(): OverviewUiState {
+    private suspend fun load(): LoadedOverview {
+        val pauseVersion = changes.pauseVersion
         val updating = updater.state.value == ModuleUpdate.Updating
         // While root mode updates, a failed read is the update's doing: it is said once the update ends.
-        return read(updating).getOrElse { e ->
+        val state = read(updating).getOrElse { e ->
             val failure = e.toLoadFailure()
             when {
                 updating -> OverviewUiState.Updating
@@ -244,6 +263,19 @@ class OverviewViewModel @Inject constructor(
                 else -> OverviewUiState.Failed(failure)
             }
         }
+        return LoadedOverview(state, pauseVersion, resumeFilteredApps(state))
+    }
+
+    private fun resumeFilteredApps(state: OverviewUiState): Int {
+        if (state !is OverviewUiState.Ready) return 0
+        if (state.status.running && !state.status.paused) {
+            lastActiveFilteredApps = state.filteredApps
+            return state.filteredApps
+        }
+        return lastActiveFilteredApps
+            ?: installed?.apps?.count { it.isFiltered && it.filter?.pausedUntil == null }
+            ?: state.status.apps
+            ?: 0
     }
 
     private suspend fun read(updating: Boolean): Result<OverviewUiState> = suspendRunCatching("overview") {
@@ -306,18 +338,9 @@ class OverviewViewModel @Inject constructor(
     }
 
     /** Pauses every app for [minutes], or until resumed if null. */
-    fun pause(minutes: Int?) = act {
-        daemon.pause(minutes)
-        val undo = R.string.feature_overview_undo
-        val message = when {
-            minutes == null -> UiMessage(R.string.feature_overview_paused_until_resumed, actionLabel = undo) { resume() }
-            minutes % 60 == 0 -> UiMessage(R.plurals.feature_overview_paused_for_hours, listOf(minutes / 60), undo, quantity = minutes / 60) { resume() }
-            else -> UiMessage(R.plurals.feature_overview_paused_for_minutes, listOf(minutes), undo, quantity = minutes) { resume() }
-        }
-        messages.show(message)
-    }
+    fun pause(minutes: Int?) = pauseMutations.pauseGlobal(minutes, ::showActionFailure)
 
-    fun resume() = act { daemon.resume() }
+    fun resume() = pauseMutations.resumeGlobal(::showActionFailure)
 
     fun startService() = startRoot(module::startDaemon)
 
@@ -392,21 +415,34 @@ class OverviewViewModel @Inject constructor(
         }
     }
 
+    private fun showActionFailure(e: Throwable) {
+        val text = when (val failure = e.toLoadFailure()) {
+            LoadFailure.RootStartFailed -> failureTextResource(failure)
+            LoadFailure.TimedOut -> R.string.feature_overview_service_timeout
+            else -> R.string.feature_overview_action_failed
+        }
+        messages.show(UiMessage(text))
+    }
+
     private fun act(block: suspend () -> Unit) {
-        viewModelScope.launchCatching("overview action", onFailure = { e ->
-            val text = when (val failure = e.toLoadFailure()) {
-                LoadFailure.RootStartFailed -> failureTextResource(failure)
-                LoadFailure.TimedOut -> R.string.feature_overview_service_timeout
-                else -> R.string.feature_overview_action_failed
-            }
-            messages.show(UiMessage(text))
-        }) {
+        viewModelScope.launchCatching("overview action", onFailure = ::showActionFailure) {
             block()
         }
     }
 
     private companion object {
         const val TOP_APPS = 3
+
+        fun applyPendingPause(loaded: LoadedOverview, pending: PendingGlobalPause?): OverviewUiState {
+            val state = loaded.state
+            if (state !is OverviewUiState.Ready) return state
+            val active = pending?.takeIf { it.appliesTo(loaded.pauseVersion) } ?: return state
+            val filteredApps = if (!active.paused && state.filteredApps == 0) loaded.resumeFilteredApps else state.filteredApps
+            return state.copy(
+                status = state.status.copy(paused = active.paused, resumeAt = active.resumeAt),
+                filteredApps = filteredApps,
+            )
+        }
 
         /** In All apps, the VPN routes the apps the system lists: where it withholds the list, most go unfiltered. */
         fun appsUnseen(data: UserData, status: DaemonStatus, inventory: AppInventory<*>): Boolean = data.capabilities.usesVpn && status.filteringScope.isAutomatic && inventory.listWithheld

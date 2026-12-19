@@ -172,15 +172,34 @@ internal fun StatusHero(status: DaemonStatus, filteredApps: Int, actions: HeroAc
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
             }
-            AnimatedContent(targetState = hero, transitionSpec = { swapTransform(motion, rise) }, label = "detail") { shown ->
+            HeroDetail(hero, status, filteredApps, vpn, motion, rise)
+            HeroAction(hero, actions, motion, rise)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun HeroDetail(hero: Hero, status: DaemonStatus, filteredApps: Int, vpn: VpnStatus?, motion: MotionScheme, rise: Int) {
+    AnimatedContent(targetState = hero, transitionSpec = { swapTransform(motion, rise) }, label = "detail") { shown ->
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        ) {
+            Text(
+                text = heroDetail(shown, status, filteredApps, vpn),
+                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = HERO_DETAIL_ALPHA },
+            )
+            if (shown == Hero.Paused) {
                 Text(
-                    text = heroDetail(shown, status, filteredApps, vpn),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    text = stringResource(R.string.feature_overview_stopped_detail),
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp).graphicsLayer { alpha = HERO_DETAIL_ALPHA },
                 )
             }
-            HeroAction(hero, actions, motion, rise)
         }
     }
 }

@@ -66,16 +66,6 @@
     <string name="feature_overview_service_stopped">Inaktiv</string>
     <string name="feature_overview_updating">root-Modus wird aktualisiert …</string>
     <string name="feature_overview_restart_to_update">Starte das Gerät neu, um das Modulupdate abzuschließen.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="one">%1$d Stunde pausiert. Apps verbinden sich ohne Filterung.</item>
-        <item quantity="other">%1$d Stunden pausiert. Apps verbinden sich ohne Filterung.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="one">%1$d Minute pausiert. Apps verbinden sich ohne Filterung.</item>
-        <item quantity="other">%1$d Minuten pausiert. Apps verbinden sich ohne Filterung.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">Bis zum Fortsetzen pausiert. Apps verbinden sich ohne Filterung.</string>
-    <string name="feature_overview_undo">Rückgängig</string>
     <string name="feature_overview_module_disabled">Das ADBlocker-Modul ist im root-Manager deaktiviert oder zur Entfernung markiert. Ändere die Einstellung dort.</string>
     <string name="feature_overview_module_disabled_in">Das ADBlocker-Modul ist in %1$s deaktiviert oder zur Entfernung markiert. Ändere die Einstellung dort.</string>
     <string name="feature_overview_service_timeout">Der Filterdienst hat nicht rechtzeitig geantwortet.</string>

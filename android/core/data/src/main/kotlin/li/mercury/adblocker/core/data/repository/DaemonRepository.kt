@@ -158,9 +158,9 @@ internal class AbdDaemonRepository(
 
     override suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate) = changes.changing { abd.setProxyConfig(config, password) }
 
-    override suspend fun pause(minutes: Int?) = changes.changing { abd.pause(minutes) }
+    override suspend fun pause(minutes: Int?) = changes.changingPause { abd.pause(minutes) }
 
-    override suspend fun resume() = changes.changing { abd.resume() }
+    override suspend fun resume() = changes.changingPause { abd.resume() }
 
     override suspend fun pauseForMethod(expected: FilterMethod, minutes: Int?, allowMutation: () -> Boolean): Boolean = runForMethod(expected, expectedPaused = false, allowMutation = allowMutation) { it.pause(minutes) }
 
@@ -185,7 +185,7 @@ internal class AbdDaemonRepository(
             return@withLock false
         }
         try {
-            changes.changing { change(client) }
+            changes.changingPause { change(client) }
         } finally {
             // What was read before the change is not shown after it, should the read that follows fail.
             overview?.forgetStatus(expected)

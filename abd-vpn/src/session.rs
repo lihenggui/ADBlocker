@@ -106,6 +106,9 @@ impl Host for InApp<'_> {
     fn reload(&self) {
         self.0.reload();
     }
+    fn reload_pauses(&self) {
+        self.0.reload_pauses();
+    }
     fn manages_pins(&self) -> bool {
         true
     }
@@ -246,6 +249,11 @@ impl Session {
     fn reload(&self) {
         let _on = self.runtime().enter();
         self.engine.reload();
+    }
+
+    fn reload_pauses(&self) {
+        let _on = self.runtime().enter();
+        self.engine.apply();
     }
 
     /// Does one command. Not for the two that go on (`stream`).

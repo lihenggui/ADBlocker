@@ -16,7 +16,12 @@
 
 package li.mercury.adblocker.feature.appdetail.impl
 
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -25,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
+import li.mercury.adblocker.core.data.repository.PauseMutations
 import li.mercury.adblocker.core.data.repository.StatsRepository
 import li.mercury.adblocker.core.model.AppCount
 import li.mercury.adblocker.core.model.AppEntry
@@ -43,14 +49,33 @@ import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
 import li.mercury.adblocker.feature.activity.api.ActivityFilter
 import org.junit.Rule
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
+import javax.inject.Provider
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppDetailViewModelTest {
     @get:Rule
     val main = MainDispatcherRule()
+
+    private val fixedNow = Instant.parse("2026-11-19T15:00:00Z")
+    private val fixedClock = Provider { Clock.fixed(fixedNow, ZoneOffset.UTC) }
+
+    private fun pauseMutations(
+        apps: AppsRepository,
+        changes: DataChanges,
+        appScope: CoroutineScope = CoroutineScope(SupervisorJob() + main.testDispatcher),
+    ) = PauseMutations(
+        daemon = unexpected(),
+        apps = apps,
+        changes = changes,
+        clock = fixedClock,
+        appScope = appScope,
+    )
 
     @Test
     fun givenIndependentCountAndPinReadFailures_whenDetailsReload_thenAvailableSectionsStayUsable() = runTest {
@@ -73,7 +98,8 @@ class AppDetailViewModelTest {
                 return StatsSummary.Empty
             }
         }
-        val viewModel = AppDetailViewModel(app.packageName, apps, stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, DataChanges())
+        val changes = DataChanges()
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -112,7 +138,8 @@ class AppDetailViewModelTest {
                 resumes += packageName
             }
         }
-        val viewModel = AppDetailViewModel(target, apps, unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, DataChanges())
+        val changes = DataChanges()
+        val viewModel = AppDetailViewModel(target, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
         viewModel.pause()
         runCurrent()
         assertEquals(listOf(target), pauses)
@@ -143,7 +170,7 @@ class AppDetailViewModelTest {
 
             override suspend fun pinned(packageName: String?) = emptyList<PinnedHost>()
         }
-        val viewModel = AppDetailViewModel(app.packageName, apps, unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
         val visible = backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals(1, reads)
@@ -206,7 +233,8 @@ class AppDetailViewModelTest {
         val stats = object : StatsRepository {
             override suspend fun summary() = StatsSummary.Empty.copy(perApp = mapOf(target to counts))
         }
-        val viewModel = AppDetailViewModel(member, apps, stats, filter, TestUserDataRepository(), unexpected(), main.testDispatcher, DataChanges())
+        val changes = DataChanges()
+        val viewModel = AppDetailViewModel(member, apps, pauseMutations(apps, changes), stats, filter, TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals(target, viewModel.uiState.value.entry?.appKey)
@@ -222,5 +250,124 @@ class AppDetailViewModelTest {
         assertEquals(target, filter.packageName.value)
         assertEquals(listOf<String?>(target), pinTargets)
         assertEquals(listOf("filtered:false", "pause:60", "resume", "forget:example.com").map { target to it }, writes)
+    }
+
+    @Test
+    fun givenFilteredApp_whenPaused_thenUiUpdatesImmediatelyAndRollsBackOnFailure() = runTest {
+        val changes = DataChanges()
+        val app = InstalledApp("com.example.news", "News", null, isSystem = false)
+        var pausedUntil: Instant? = null
+        var gate: CompletableDeferred<Unit>? = null
+        var fail = false
+        val apps = object : AppsRepository by unexpected() {
+            override suspend fun app(packageName: String) = AppEntry(app, FilteredApp(packageName, FilterLevel.Hosts, pausedUntil))
+
+            override suspend fun pinned(packageName: String?) = emptyList<PinnedHost>()
+
+            override suspend fun pause(packageName: String, minutes: Int) = changes.changing {
+                gate?.await()
+                if (fail) throw AbdException.TimedOut()
+                pausedUntil = fixedNow.plusSeconds(minutes * 60L + 5)
+            }
+        }
+        val stats = object : StatsRepository {
+            override suspend fun summary() = StatsSummary.Empty
+        }
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        assertNull(viewModel.uiState.value.entry?.filter?.pausedUntil)
+
+        val failGate = CompletableDeferred<Unit>()
+        gate = failGate
+        fail = true
+        viewModel.pause()
+        runCurrent()
+        assertEquals(fixedNow.plusSeconds(3_600), viewModel.uiState.value.entry?.filter?.pausedUntil)
+        assertEquals(emptyList(), viewModel.pendingMessages.value)
+
+        failGate.complete(Unit)
+        runCurrent()
+        assertNull(viewModel.uiState.value.entry?.filter?.pausedUntil)
+        assertEquals(R.string.feature_appdetail_failed, viewModel.pendingMessages.value.single().message.text)
+        viewModel.onMessageShown(viewModel.pendingMessages.value.single().id)
+
+        val okGate = CompletableDeferred<Unit>()
+        gate = okGate
+        fail = false
+        viewModel.pause()
+        runCurrent()
+        assertEquals(fixedNow.plusSeconds(3_600), viewModel.uiState.value.entry?.filter?.pausedUntil)
+
+        okGate.complete(Unit)
+        runCurrent()
+        assertEquals(fixedNow.plusSeconds(3_605), viewModel.uiState.value.entry?.filter?.pausedUntil)
+        assertEquals(R.string.feature_appdetail_paused, viewModel.pendingMessages.value.single().message.text)
+    }
+
+    @Test
+    fun givenGlobalPauseChange_whenDetailsAreCollected_thenDetailsDoNotReload() = runTest {
+        val changes = DataChanges()
+        val app = InstalledApp("com.example.news", "News", null, isSystem = false)
+        var reads = 0
+        val apps = object : AppsRepository by unexpected() {
+            override suspend fun app(packageName: String): AppEntry {
+                reads++
+                return AppEntry(app, FilteredApp(packageName, FilterLevel.Hosts, null))
+            }
+
+            override suspend fun pinned(packageName: String?) = emptyList<PinnedHost>()
+        }
+        val stats = object : StatsRepository {
+            override suspend fun summary() = StatsSummary.Empty
+        }
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+        assertEquals(1, reads)
+
+        changes.notifyPauseChanged()
+        runCurrent()
+        assertEquals(1, reads)
+    }
+
+    @Test
+    fun givenPauseInFlightAndResumeQueued_whenScreenCloses_thenQueuedResumeStillCompletes() = runTest {
+        val changes = DataChanges()
+        val app = InstalledApp("com.example.news", "News", null, isSystem = false)
+        val pauseGate = CompletableDeferred<Unit>()
+        val writes = mutableListOf<String>()
+        val apps = object : AppsRepository by unexpected() {
+            override suspend fun app(packageName: String) = AppEntry(app, FilteredApp(packageName, FilterLevel.Hosts, null))
+
+            override suspend fun pinned(packageName: String?) = emptyList<PinnedHost>()
+
+            override suspend fun pause(packageName: String, minutes: Int) = changes.changing {
+                writes += "pause"
+                pauseGate.await()
+            }
+
+            override suspend fun resume(packageName: String) = changes.changing {
+                writes += "resume"
+            }
+        }
+        val stats = object : StatsRepository {
+            override suspend fun summary() = StatsSummary.Empty
+        }
+        val mutations = pauseMutations(apps, changes, backgroundScope)
+        val viewModel = AppDetailViewModel(app.packageName, apps, mutations, stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+
+        viewModel.pause()
+        runCurrent()
+        viewModel.resume()
+        // Simulate closing the screen before the first write finishes.
+        collector.cancel()
+        viewModel.viewModelScope.cancel()
+
+        pauseGate.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("pause", "resume"), writes)
     }
 }

@@ -122,7 +122,7 @@ class FiltersViewModel @Inject constructor(
             wifiOnly = data.updateOnWifiOnly,
         )
     }
-        .refreshWhileCollected(merge(changes.changes, reload), ::load)
+        .refreshWhileCollected(merge(changes.appChanges, reload), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FiltersUiState())
     private var update: Job? = null
     private val changingLists = mutableMapOf<String, Boolean>()

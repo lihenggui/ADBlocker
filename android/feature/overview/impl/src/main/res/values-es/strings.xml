@@ -72,18 +72,6 @@
     <string name="feature_overview_service_stopped">Detenido</string>
     <string name="feature_overview_updating">Actualizando el modo root…</string>
     <string name="feature_overview_restart_to_update">Reinicia el dispositivo para terminar de actualizar el módulo.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="one">En pausa durante %1$d hora. Las aplicaciones se conectan sin filtrado.</item>
-        <item quantity="many">En pausa durante %1$d horas. Las aplicaciones se conectan sin filtrado.</item>
-        <item quantity="other">En pausa durante %1$d horas. Las aplicaciones se conectan sin filtrado.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="one">En pausa durante %1$d minuto. Las aplicaciones se conectan sin filtrado.</item>
-        <item quantity="many">En pausa durante %1$d minutos. Las aplicaciones se conectan sin filtrado.</item>
-        <item quantity="other">En pausa durante %1$d minutos. Las aplicaciones se conectan sin filtrado.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">En pausa hasta que reanudes el filtrado. Las aplicaciones se conectan sin filtrado.</string>
-    <string name="feature_overview_undo">Deshacer</string>
     <string name="feature_overview_module_disabled">El módulo de ADBlocker está desactivado o marcado para eliminarse en el gestor de root. Cámbialo allí.</string>
     <string name="feature_overview_module_disabled_in">El módulo de ADBlocker está desactivado o marcado para eliminarse en %1$s. Cámbialo allí.</string>
     <string name="feature_overview_service_timeout">El servicio de filtrado no respondió a tiempo.</string>

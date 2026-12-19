@@ -60,14 +60,6 @@
     <string name="feature_overview_service_stopped">停止中</string>
     <string name="feature_overview_updating">root モードを更新中…</string>
     <string name="feature_overview_restart_to_update">デバイスを再起動してモジュールの更新を完了してください。</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="other">%1$d 時間一時停止しました。アプリはフィルタリングなしで接続します。</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="other">%1$d 分間一時停止しました。アプリはフィルタリングなしで接続します。</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">再開するまで一時停止しました。アプリはフィルタリングなしで接続します。</string>
-    <string name="feature_overview_undo">元に戻す</string>
     <string name="feature_overview_module_disabled">root 管理アプリで ADBlocker モジュールが無効になっているか、削除が予定されています。root 管理アプリで設定を変更してください。</string>
     <string name="feature_overview_module_disabled_in">%1$s で ADBlocker モジュールが無効になっているか、削除が予定されています。そこで設定を変更してください。</string>
     <string name="feature_overview_service_timeout">フィルタリングサービスが時間内に応答しませんでした。</string>

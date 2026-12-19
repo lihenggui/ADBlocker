@@ -60,14 +60,6 @@
     <string name="feature_overview_service_stopped">未執行</string>
     <string name="feature_overview_updating">正在更新 root 模式…</string>
     <string name="feature_overview_restart_to_update">請重新啟動裝置以完成模組更新。</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="other">已暫停過濾 %1$d 小時。應用程式仍可連線，但流量不會經過過濾。</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="other">已暫停過濾 %1$d 分鐘。應用程式仍可連線，但流量不會經過過濾。</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">過濾已暫停，須手動繼續。應用程式仍可連線，但流量不會經過過濾。</string>
-    <string name="feature_overview_undo">復原</string>
     <string name="feature_overview_module_disabled">ADBlocker 模組已在 root 管理工具中停用或標記為待移除。請前往該工具變更設定。</string>
     <string name="feature_overview_module_disabled_in">ADBlocker 模組已在 %1$s 中停用或標記為待移除。請前往該工具變更設定。</string>
     <string name="feature_overview_service_timeout">過濾服務未能及時回應。</string>

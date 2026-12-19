@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.merge
 import li.mercury.adblocker.core.data.apps.InstalledAppsSource
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -36,12 +37,37 @@ class DataChanges private constructor(installed: Flow<Unit>?) {
 
     constructor() : this(null)
 
-    private val flow = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val allFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val appFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val pauseFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val allGeneration = AtomicLong(0L)
+    private val pauseGeneration = AtomicLong(0L)
 
-    val changes: Flow<Unit> = installed?.let { merge(flow, it) } ?: flow.asSharedFlow()
+    /** Every daemon or installed-app change, including global pause and resume. */
+    val changes: Flow<Unit> = installed?.let { merge(allFlow, it) } ?: allFlow.asSharedFlow()
+
+    /** Daemon or installed-app changes other than global pause and resume. */
+    val appChanges: Flow<Unit> = installed?.let { merge(appFlow, it) } ?: appFlow.asSharedFlow()
+
+    /** Global pause or resume changes only. */
+    val pauseChanges: Flow<Unit> = pauseFlow.asSharedFlow()
+
+    /** Monotonic count of [notifyChanged] notifications. */
+    val appVersion: Long get() = allGeneration.get()
+
+    /** Monotonic count of [notifyPauseChanged] notifications. */
+    val pauseVersion: Long get() = pauseGeneration.get()
 
     fun notifyChanged() {
-        flow.tryEmit(Unit)
+        allGeneration.incrementAndGet()
+        allFlow.tryEmit(Unit)
+        appFlow.tryEmit(Unit)
+    }
+
+    fun notifyPauseChanged() {
+        pauseGeneration.incrementAndGet()
+        allFlow.tryEmit(Unit)
+        pauseFlow.tryEmit(Unit)
     }
 
     /**
@@ -53,5 +79,12 @@ class DataChanges private constructor(installed: Flow<Unit>?) {
         change()
     } finally {
         notifyChanged()
+    }
+
+    /** Runs a global pause or resume [change], notifying pause observers in a `finally`. */
+    inline fun <T> changingPause(change: () -> T): T = try {
+        change()
+    } finally {
+        notifyPauseChanged()
     }
 }

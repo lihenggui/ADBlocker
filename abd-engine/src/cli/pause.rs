@@ -17,7 +17,7 @@ use std::io::{Read, Write};
 use anyhow::{Result, bail};
 
 use super::app::chosen;
-use super::{Ctx, app_identity, changed, unknown};
+use super::{Ctx, app_identity, pauses_changed, unknown};
 use crate::clock;
 use crate::malformed::Malformed;
 use crate::pause::{MAX_MINUTES, Pauses};
@@ -40,11 +40,11 @@ pub(super) fn run(
             Pauses::change(&paths.pauses(), now, |p| {
                 p.pause_all(n.map(|n| now + n * 60));
             })?;
-            changed(host)
+            pauses_changed(host)
         }
         ["resume"] => {
             Pauses::change(&paths.pauses(), clock::now(), Pauses::resume_all)?;
-            changed(host)
+            pauses_changed(host)
         }
         _ => unknown(args),
     }
@@ -58,12 +58,12 @@ pub(super) fn app(ctx: &Ctx<'_>, args: &[&str]) -> Result<()> {
             chosen(ctx, name)?;
             let now = clock::now();
             Pauses::change(&paths.pauses(), now, |p| p.pause_app(name, now + n * 60))?;
-            changed(host)
+            pauses_changed(host)
         }
         ["app", "resume", name] => {
             let name = app_identity(name)?;
             Pauses::change(&paths.pauses(), clock::now(), |p| p.resume_app(name))?;
-            changed(host)
+            pauses_changed(host)
         }
         _ => unknown(args),
     }

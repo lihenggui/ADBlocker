@@ -60,6 +60,10 @@ pub trait Host {
     /// Has the running engine read again what the commands change. Does
     /// nothing if none runs.
     fn reload(&self);
+    /// Has the running engine re-apply pause state. Defaults to a full reload.
+    fn reload_pauses(&self) {
+        self.reload();
+    }
     /// A VPN session owns the in-memory pins even without an active tunnel.
     fn manages_pins(&self) -> bool {
         self.running().is_some()
@@ -254,6 +258,11 @@ fn unknown(args: &[&str]) -> Result<()> {
 
 fn changed(host: &dyn Host) -> Result<()> {
     host.reload();
+    Ok(())
+}
+
+fn pauses_changed(host: &dyn Host) -> Result<()> {
+    host.reload_pauses();
     Ok(())
 }
 

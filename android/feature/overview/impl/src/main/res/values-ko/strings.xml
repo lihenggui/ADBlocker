@@ -60,14 +60,6 @@
     <string name="feature_overview_service_stopped">실행 중 아님</string>
     <string name="feature_overview_updating">root 모드 업데이트 중…</string>
     <string name="feature_overview_restart_to_update">모듈 업데이트를 완료하려면 기기를 다시 시작하세요.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="other">%1$d시간 일시중지했습니다. 앱이 필터링 없이 연결됩니다.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="other">%1$d분 일시중지했습니다. 앱이 필터링 없이 연결됩니다.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">재개할 때까지 일시중지했습니다. 앱이 필터링 없이 연결됩니다.</string>
-    <string name="feature_overview_undo">실행취소</string>
     <string name="feature_overview_module_disabled">root 관리자에서 ADBlocker 모듈이 꺼져 있거나 제거가 예약되어 있습니다. root 관리자에서 변경하세요.</string>
     <string name="feature_overview_module_disabled_in">%1$s에서 ADBlocker 모듈이 꺼져 있거나 제거가 예약되어 있습니다. 해당 관리자에서 변경하세요.</string>
     <string name="feature_overview_service_timeout">필터링 서비스가 제때 응답하지 않았습니다.</string>

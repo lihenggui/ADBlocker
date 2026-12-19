@@ -60,14 +60,6 @@
     <string name="feature_overview_service_stopped">Không chạy</string>
     <string name="feature_overview_updating">Đang cập nhật chế độ root…</string>
     <string name="feature_overview_restart_to_update">Khởi động lại thiết bị để hoàn tất cập nhật mô-đun.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="other">Đã tạm dừng trong %1$d giờ. Ứng dụng kết nối mà không được lọc.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="other">Đã tạm dừng trong %1$d phút. Ứng dụng kết nối mà không được lọc.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">Đã tạm dừng cho đến khi lọc tiếp. Ứng dụng kết nối mà không được lọc.</string>
-    <string name="feature_overview_undo">Hoàn tác</string>
     <string name="feature_overview_module_disabled">Mô-đun ADBlocker đã bị tắt hoặc được đánh dấu để gỡ bỏ trong trình quản lý root. Hãy thay đổi tại đó.</string>
     <string name="feature_overview_module_disabled_in">Mô-đun ADBlocker đã bị tắt hoặc được đánh dấu để gỡ bỏ trong %1$s. Hãy thay đổi tại đó.</string>
     <string name="feature_overview_service_timeout">Dịch vụ lọc không phản hồi kịp thời.</string>

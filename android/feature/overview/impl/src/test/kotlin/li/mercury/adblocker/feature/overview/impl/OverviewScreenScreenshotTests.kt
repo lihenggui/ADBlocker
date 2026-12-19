@@ -72,6 +72,7 @@ class OverviewScreenScreenshotTests {
         val status = DemoData.status.copy(paused = true, resumeAt = clock.now.plusSeconds(3_600))
         capturePhone("OverviewPaused") { Overview(ready().copy(status = status)) }
         composeTestRule.onNodeWithText("Resumes in 1 hour").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Apps connect without filtering").assertIsDisplayed()
     }
 
     @Test

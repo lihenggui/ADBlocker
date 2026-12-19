@@ -72,18 +72,6 @@
     <string name="feature_overview_service_stopped">Arrêté</string>
     <string name="feature_overview_updating">Mise à jour du mode root…</string>
     <string name="feature_overview_restart_to_update">Redémarrez l\'appareil pour terminer la mise à jour du module.</string>
-    <plurals name="feature_overview_paused_for_hours">
-        <item quantity="one">En pause pendant %1$d heure. Les applications se connectent sans filtrage.</item>
-        <item quantity="many">En pause pendant %1$d heures. Les applications se connectent sans filtrage.</item>
-        <item quantity="other">En pause pendant %1$d heures. Les applications se connectent sans filtrage.</item>
-    </plurals>
-    <plurals name="feature_overview_paused_for_minutes">
-        <item quantity="one">En pause pendant %1$d min. Les applications se connectent sans filtrage.</item>
-        <item quantity="many">En pause pendant %1$d min. Les applications se connectent sans filtrage.</item>
-        <item quantity="other">En pause pendant %1$d min. Les applications se connectent sans filtrage.</item>
-    </plurals>
-    <string name="feature_overview_paused_until_resumed">En pause jusqu\'à la reprise. Les applications se connectent sans filtrage.</string>
-    <string name="feature_overview_undo">Annuler</string>
     <string name="feature_overview_module_disabled">Le module ADBlocker est désactivé ou en attente de retrait dans le gestionnaire root. Modifiez ce réglage dans le gestionnaire.</string>
     <string name="feature_overview_module_disabled_in">Le module ADBlocker est désactivé ou en attente de retrait dans %1$s. Modifiez ce réglage dans ce gestionnaire.</string>
     <string name="feature_overview_service_timeout">Le service de filtrage n\'a pas répondu à temps.</string>

@@ -181,7 +181,7 @@ class AdvancedSettingsViewModel @AssistedInject constructor(
             enablingPrerequisites = ov.enablingPrerequisites,
         )
     }
-        .refreshWhileCollected(merge(changes.changes, reload, updater.state.drop(1).map {}), ::load)
+        .refreshWhileCollected(merge(changes.appChanges, reload, updater.state.drop(1).map {}), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AdvancedSettingsUiState())
 
     private suspend fun load() {

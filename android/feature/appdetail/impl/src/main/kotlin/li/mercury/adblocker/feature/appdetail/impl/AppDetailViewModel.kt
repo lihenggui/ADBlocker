@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -41,6 +42,8 @@ import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.HttpsRepository
+import li.mercury.adblocker.core.data.repository.PauseMutations
+import li.mercury.adblocker.core.data.repository.PendingAppPause
 import li.mercury.adblocker.core.data.repository.StatsRepository
 import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.toLoadFailure
@@ -74,25 +77,29 @@ data class AppDetailUiState(
 /** How long "pause this app" lasts. */
 internal const val APP_PAUSE_MINUTES = 60
 
+private data class LoadedDetail(val state: AppDetailUiState = AppDetailUiState(), val appVersion: Long = 0L)
+
 @HiltViewModel(assistedFactory = AppDetailViewModel.Factory::class)
 class AppDetailViewModel @AssistedInject constructor(
     @Assisted private val packageName: String,
     private val apps: AppsRepository,
+    private val pauseMutations: PauseMutations,
     private val stats: StatsRepository,
     private val activityFilter: ActivityFilter,
     private val userData: UserDataRepository,
     private val https: HttpsRepository,
     @Dispatcher(IO) private val io: CoroutineDispatcher,
-    changes: DataChanges,
+    private val changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
     val pendingMessages = messages.pending
 
     fun onMessageShown(id: Long) = messages.onMessageShown(id)
-    private val state = MutableStateFlow(AppDetailUiState())
+    private val loaded = MutableStateFlow(LoadedDetail())
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val uiState: StateFlow<AppDetailUiState> = state
-        .refreshWhileCollected(merge(changes.changes, reload), ::load)
+    val uiState: StateFlow<AppDetailUiState> = loaded
+        .refreshWhileCollected(merge(changes.appChanges, reload), ::load)
+        .combine(pauseMutations.appPauses, ::applyPendingPause)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppDetailUiState())
 
     fun refresh() {
@@ -100,6 +107,7 @@ class AppDetailViewModel @AssistedInject constructor(
     }
 
     private suspend fun load() {
+        val appVersion = changes.appVersion
         suspendRunCatching("app detail") {
             val entry = apps.app(packageName)
             val target = entry?.appKey ?: packageName
@@ -111,19 +119,24 @@ class AppDetailViewModel @AssistedInject constructor(
             }
             val capabilities = userData.userData.first().capabilities
             val installed = entry?.isFiltered == true && capabilities.needsUserCa && withContext(io) { https.certificateInstalled() }
-            state.update {
-                it.copy(
-                    loading = false,
-                    failure = null,
-                    entry = entry,
-                    counts = counts,
-                    pinned = pinned,
-                    method = capabilities.method,
-                    certificateInstalled = installed,
+            loaded.update { current ->
+                LoadedDetail(
+                    state = current.state.copy(
+                        loading = false,
+                        failure = null,
+                        entry = entry,
+                        counts = counts,
+                        pinned = pinned,
+                        method = capabilities.method,
+                        certificateInstalled = installed,
+                    ),
+                    appVersion = appVersion,
                 )
             }
         }.onFailure { e ->
-            state.update { it.copy(loading = false, failure = e.toLoadFailure()) }
+            loaded.update { current ->
+                LoadedDetail(current.state.copy(loading = false, failure = e.toLoadFailure()), appVersion)
+            }
         }
     }
 
@@ -133,33 +146,45 @@ class AppDetailViewModel @AssistedInject constructor(
     }
 
     fun setHttpsEnabled(enabled: Boolean) {
-        state.update { current ->
-            val entry = current.entry ?: return@update current
+        loaded.update { current ->
+            val entry = current.state.entry ?: return@update current
             val filter = entry.filter ?: return@update current
-            current.copy(entry = entry.copy(filter = filter.copy(httpsEnabled = enabled)))
+            current.copy(state = current.state.copy(entry = entry.copy(filter = filter.copy(httpsEnabled = enabled))))
         }
         act { apps.setAppHttps(target(), enabled) }
     }
 
     fun setCosmeticEnabled(enabled: Boolean) {
-        state.update { current ->
-            val entry = current.entry ?: return@update current
+        loaded.update { current ->
+            val entry = current.state.entry ?: return@update current
             val filter = entry.filter ?: return@update current
-            current.copy(entry = entry.copy(filter = filter.copy(cosmeticEnabled = enabled)))
+            current.copy(state = current.state.copy(entry = entry.copy(filter = filter.copy(cosmeticEnabled = enabled))))
         }
         act { apps.setAppCosmetic(target(), enabled) }
     }
 
-    fun pause() = act {
+    fun pause() {
         val target = target()
-        apps.pause(target, APP_PAUSE_MINUTES)
-        val text = if (state.value.entry?.app?.isSharedGroup == true) R.string.feature_appdetail_group_paused else R.string.feature_appdetail_paused
-        messages.show(UiMessage(text, actionLabel = R.string.feature_appdetail_undo) { act { apps.resume(target) } })
+        val text = if (loaded.value.state.entry?.app?.isSharedGroup == true) R.string.feature_appdetail_group_paused else R.string.feature_appdetail_paused
+        pauseMutations.pauseApp(
+            target = target,
+            minutes = APP_PAUSE_MINUTES,
+            onSuccess = {
+                messages.show(UiMessage(text, actionLabel = R.string.feature_appdetail_undo) { resumeTarget(target) })
+            },
+            onFailure = { messages.show(UiMessage(R.string.feature_appdetail_failed)) },
+        )
     }
 
-    fun resume() = act { apps.resume(target()) }
+    fun resume() = resumeTarget(target())
 
-    fun togglePinned() = state.update { it.copy(pinnedExpanded = !it.pinnedExpanded) }
+    private fun resumeTarget(target: String) {
+        pauseMutations.resumeApp(target) {
+            messages.show(UiMessage(R.string.feature_appdetail_failed))
+        }
+    }
+
+    fun togglePinned() = loaded.update { it.copy(state = it.state.copy(pinnedExpanded = !it.state.pinnedExpanded)) }
 
     fun forget(host: String?) = act {
         apps.forgetPinned(target(), host)
@@ -171,13 +196,23 @@ class AppDetailViewModel @AssistedInject constructor(
         activityFilter.packageName.value = target()
     }
 
-    private fun target(): String = state.value.entry?.appKey ?: packageName
+    private fun target(): String = loaded.value.state.entry?.appKey ?: packageName
 
     private fun act(block: suspend () -> Unit) {
         viewModelScope.launchCatching("app detail action", onFailure = {
             messages.show(UiMessage(R.string.feature_appdetail_failed))
         }) {
             block()
+        }
+    }
+
+    private companion object {
+        fun applyPendingPause(loaded: LoadedDetail, pending: Map<String, PendingAppPause>): AppDetailUiState {
+            val state = loaded.state
+            val entry = state.entry ?: return state
+            val filter = entry.filter?.takeIf { entry.isFiltered } ?: return state
+            val active = pending[entry.appKey]?.takeIf { it.appliesTo(loaded.appVersion) } ?: return state
+            return state.copy(entry = entry.copy(filter = filter.copy(pausedUntil = active.pausedUntil)))
         }
     }
 

@@ -95,7 +95,7 @@ class AppsViewModel @Inject constructor(
     private val state = MutableStateFlow(AppsUiState())
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val uiState: StateFlow<AppsUiState> = state
-        .refreshWhileCollected(merge(changes.changes, reload), ::load)
+        .refreshWhileCollected(merge(changes.appChanges, reload), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppsUiState())
 
     /** Whether the user picked a chip; until then the first load picks one. */

@@ -18,7 +18,9 @@ package li.mercury.adblocker.feature.overview.impl
 
 import android.content.Intent
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -41,6 +43,7 @@ import li.mercury.adblocker.core.data.repository.ModuleRepository
 import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.repository.OverviewRepository
 import li.mercury.adblocker.core.data.repository.OverviewSnapshot
+import li.mercury.adblocker.core.data.repository.PauseMutations
 import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.AppEntry
 import li.mercury.adblocker.core.model.AppInventory
@@ -62,7 +65,10 @@ import li.mercury.adblocker.core.testing.MainDispatcherRule
 import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
 import org.junit.Rule
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
+import javax.inject.Provider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -140,6 +146,37 @@ class OverviewViewModelTest {
         }
     }
 
+    private val fixedNow = Instant.parse("2026-11-19T15:00:00Z")
+    private val fixedClock = Clock.fixed(fixedNow, ZoneOffset.UTC)
+    private var paused = false
+    private var resumeAt: Instant? = null
+    private var snapshotGate: CompletableDeferred<Unit>? = null
+    private var pauseGate: CompletableDeferred<Unit>? = null
+    private var pauseFailure: Exception? = null
+    private val pauseWrites = mutableListOf<String>()
+
+    private val daemon = object : DaemonRepository by unexpected() {
+        override suspend fun pause(minutes: Int?) {
+            changes.changingPause {
+                pauseWrites += "pause:${minutes ?: "indefinite"}"
+                pauseGate?.await()
+                pauseFailure?.let { throw it }
+                paused = true
+                resumeAt = minutes?.let { fixedNow.plusSeconds(it * 60L + 5) }
+            }
+        }
+
+        override suspend fun resume() {
+            changes.changingPause {
+                pauseWrites += "resume"
+                pauseGate?.await()
+                pauseFailure?.let { throw it }
+                paused = false
+                resumeAt = null
+            }
+        }
+    }
+
     private val overview = object : OverviewRepository {
         private val status = DaemonStatus(
             running = true, pid = null, startedAt = null, version = null, apps = 0, rules = 1, hostRules = null,
@@ -148,8 +185,10 @@ class OverviewViewModelTest {
 
         override suspend fun snapshot(): OverviewSnapshot {
             snapshotsRead++
+            snapshotGate?.await()
             snapshotFailure?.let { throw it }
-            val current = (filteringApps?.let { status.copy(apps = 5, filteringApps = it) } ?: status).copy(filteringScope = scope)
+            val current = (filteringApps?.let { status.copy(apps = 5, filteringApps = it) } ?: status)
+                .copy(filteringScope = scope, paused = paused, resumeAt = resumeAt)
             return OverviewSnapshot(current, StatsSummary.Empty, subscriptions)
         }
     }
@@ -186,16 +225,23 @@ class OverviewViewModelTest {
     private val updater = ModuleUpdater(userData, module)
 
     private val viewModel by lazy {
-        OverviewViewModel(
-            daemon = unexpected<DaemonRepository>(),
-            apps = object : AppsRepository by unexpected() {
-                override suspend fun apps(): List<AppEntry> {
-                    appsRead++
-                    return appsAfter()
-                }
+        val appsRepo = object : AppsRepository by unexpected() {
+            override suspend fun apps(): List<AppEntry> {
+                appsRead++
+                return appsAfter()
+            }
 
-                override suspend fun inventory() = AppInventory(apps(), listWithheld = listWithheld)
-            },
+            override suspend fun inventory() = AppInventory(apps(), listWithheld = listWithheld)
+        }
+        OverviewViewModel(
+            pauseMutations = PauseMutations(
+                daemon = daemon,
+                apps = appsRepo,
+                changes = changes,
+                clock = Provider { fixedClock },
+                appScope = CoroutineScope(SupervisorJob() + main.testDispatcher),
+            ),
+            apps = appsRepo,
             overview = overview,
             module = module,
             updater = updater,
@@ -601,5 +647,185 @@ class OverviewViewModelTest {
         assertNull(state.listDownloads)
         assertFalse(state.listsUpdating)
         assertTrue(viewModel.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun givenFiltering_whenPaused_thenUiSwitchesImmediatelyWithoutSnackbarOrReloadingApps() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        shown()
+        assertEquals(1, snapshotsRead)
+        assertEquals(1, appsRead)
+
+        val gate = CompletableDeferred<Unit>()
+        pauseGate = gate
+        viewModel.pause(60)
+        runCurrent()
+
+        val optimistic = (viewModel.uiState.value as OverviewUiState.Ready).status
+        assertTrue(optimistic.paused)
+        assertEquals(fixedNow.plusSeconds(3_600), optimistic.resumeAt)
+        assertTrue(viewModel.pendingMessages.value.isEmpty())
+
+        gate.complete(Unit)
+        runCurrent()
+
+        val settled = (viewModel.uiState.value as OverviewUiState.Ready).status
+        assertTrue(settled.paused)
+        assertEquals(fixedNow.plusSeconds(3_605), settled.resumeAt)
+        assertEquals(2, snapshotsRead)
+        assertEquals(1, appsRead)
+        assertTrue(viewModel.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun givenPausedOptimistically_whenPauseFails_thenStateRollsBackAndShowsErrorSnackbar() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        shown()
+        val gate = CompletableDeferred<Unit>()
+        pauseGate = gate
+        pauseFailure = AbdException.TimedOut()
+
+        viewModel.pause(60)
+        runCurrent()
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+        assertTrue(viewModel.pendingMessages.value.isEmpty())
+
+        gate.complete(Unit)
+        runCurrent()
+
+        val rolledBack = (viewModel.uiState.value as OverviewUiState.Ready).status
+        assertFalse(rolledBack.paused)
+        assertNull(rolledBack.resumeAt)
+        assertEquals(R.string.feature_overview_service_timeout, viewModel.pendingMessages.value.single().message.text)
+        assertEquals(1, appsRead)
+    }
+
+    @Test
+    fun givenPauseInFlight_whenStaleOrDelayedSnapshotsRun_thenUiDoesNotFlicker() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        shown()
+        val writeGate = CompletableDeferred<Unit>()
+        pauseGate = writeGate
+
+        viewModel.pause(60)
+        runCurrent()
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+
+        // A periodic tick reads the old unpaused status while `abd pause` is still running.
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(2, snapshotsRead)
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+
+        // Hold the post-write snapshot to verify no flicker after the write returns.
+        val readGate = CompletableDeferred<Unit>()
+        snapshotGate = readGate
+        writeGate.complete(Unit)
+        runCurrent()
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+
+        readGate.complete(Unit)
+        runCurrent()
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+        assertEquals(fixedNow.plusSeconds(3_605), (viewModel.uiState.value as OverviewUiState.Ready).status.resumeAt)
+        assertEquals(1, appsRead)
+    }
+
+    @Test
+    fun givenPauseInFlight_whenResumedThenPausedAgain_thenLatestIntentWinsWithoutRedundantWrites() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        shown()
+        val gate = CompletableDeferred<Unit>()
+        pauseGate = gate
+
+        viewModel.pause(60)
+        runCurrent()
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+
+        viewModel.resume()
+        assertFalse((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+
+        viewModel.pause(15)
+        assertTrue((viewModel.uiState.value as OverviewUiState.Ready).status.paused)
+        assertEquals(fixedNow.plusSeconds(900), (viewModel.uiState.value as OverviewUiState.Ready).status.resumeAt)
+
+        pauseGate = null
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("pause:60", "pause:15"), pauseWrites)
+        val settled = (viewModel.uiState.value as OverviewUiState.Ready).status
+        assertTrue(settled.paused)
+        assertEquals(fixedNow.plusSeconds(905), settled.resumeAt)
+    }
+
+    @Test
+    fun givenAnAppChangeFollowedByAPauseChange_whenLoading_thenAppsAreStillReloaded() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        shown()
+        assertEquals(1, appsRead)
+        val gate = CompletableDeferred<Unit>()
+        appsAfter = {
+            gate.await()
+            emptyList()
+        }
+
+        changes.notifyChanged()
+        changes.notifyPauseChanged()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(3, appsRead)
+    }
+
+    @Test
+    fun givenSettledPauseWithZeroActiveApps_whenResumedOptimistically_thenPreviousFilteredCountIsShown() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        filteringApps = 3
+        assertEquals(3, shown().filteredApps)
+
+        filteringApps = 0
+        viewModel.pause(60)
+        runCurrent()
+        assertEquals(0, (viewModel.uiState.value as OverviewUiState.Ready).filteredApps)
+
+        val gate = CompletableDeferred<Unit>()
+        pauseGate = gate
+        filteringApps = 3
+        viewModel.resume()
+        runCurrent()
+
+        val optimistic = viewModel.uiState.value as OverviewUiState.Ready
+        assertFalse(optimistic.status.paused)
+        assertEquals(3, optimistic.filteredApps)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(3, (viewModel.uiState.value as OverviewUiState.Ready).filteredApps)
+    }
+
+    @Test
+    fun givenGloballyPausedWithAllAppsIndividuallyPaused_whenResumedOptimistically_thenZeroActiveAppsIsPreserved() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        paused = true
+        filteringApps = 0
+        val news = InstalledApp("com.example.news", "News", null, isSystem = false)
+        appsAfter = {
+            listOf(AppEntry(news, FilteredApp(news.packageName, FilterLevel.Hosts, pausedUntil = fixedNow.plusSeconds(1_800))))
+        }
+        assertEquals(0, shown().filteredApps)
+
+        val gate = CompletableDeferred<Unit>()
+        pauseGate = gate
+        viewModel.resume()
+        runCurrent()
+
+        val optimistic = viewModel.uiState.value as OverviewUiState.Ready
+        assertFalse(optimistic.status.paused)
+        assertEquals(0, optimistic.filteredApps)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(0, (viewModel.uiState.value as OverviewUiState.Ready).filteredApps)
     }
 }

@@ -17,6 +17,7 @@
 package li.mercury.adblocker.feature.overview.impl
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.screenshottesting.DemoClockRule
 import li.mercury.adblocker.core.screenshottesting.DemoData
+import li.mercury.adblocker.core.ui.LocalClock
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -33,6 +35,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
+import java.time.Clock
+import java.time.ZoneOffset
 import kotlin.test.assertEquals
 
 @RunWith(RobolectricTestRunner::class)
@@ -82,6 +86,25 @@ class StatusHeroSemanticsTest {
         assertEquals(1, announced.size)
         assertEquals(listOf("Paused"), announced.single().config[SemanticsProperties.ContentDescription])
         assertEquals(0, compose.onAllNodes(hasText("Filtering")).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun givenPaused_whenShown_thenExplainsAppsConnectWithoutFiltering() {
+        val actions = HeroActions({}, {}, {}, {}, {})
+        compose.setContent {
+            CompositionLocalProvider(LocalClock provides Clock.fixed(clock.now, ZoneOffset.UTC)) {
+                ADBlockerTheme {
+                    StatusHero(
+                        DemoData.status.copy(paused = true, resumeAt = clock.now.plusSeconds(3_600)),
+                        filteredApps = 3,
+                        actions = actions,
+                        vpn = null,
+                    )
+                }
+            }
+        }
+        compose.onNode(hasText("Resumes in 1 hour")).assertExists()
+        compose.onNode(hasText("Apps connect without filtering")).assertExists()
     }
 
     private companion object {
