@@ -339,6 +339,15 @@ fn as_server(server: SocketAddr, transparent: bool) -> io::Result<Socket> {
     Ok(s)
 }
 
+/// What an answer that got no socket says of those after it: a shortage
+/// passes, and anything else would fail them too.
+fn unsent(error: io::Error) -> Unsent {
+    match error.raw_os_error() {
+        Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM) => Unsent::Lost(error),
+        _ => Unsent::Never(error),
+    }
+}
+
 impl Host for System {
     fn context(&self) -> Option<&Arc<Ctx>> {
         Some(&self.ctx)
@@ -448,7 +457,7 @@ impl Host for System {
         let socket = match cached {
             Some(socket) => socket,
             None => {
-                let socket = Arc::new(as_server(server, true).map_err(Unsent::Never)?);
+                let socket = Arc::new(as_server(server, true).map_err(unsent)?);
                 self.replies.lock().unwrap().insert(server, socket)
             }
         };
@@ -485,6 +494,16 @@ mod tests {
         }
         assert!(!routes.is_local("198.51.100.53".parse().unwrap()).unwrap());
         assert!(routes.is_local(Ipv4Addr::LOCALHOST.into()).unwrap());
+    }
+
+    #[test]
+    fn a_shortage_loses_an_answer_without_ending_the_capture() {
+        for code in [libc::EMFILE, libc::ENFILE, libc::ENOBUFS, libc::ENOMEM] {
+            let error = io::Error::from_raw_os_error(code);
+            assert!(matches!(unsent(error), Unsent::Lost(_)), "{code}");
+        }
+        let error = io::Error::from_raw_os_error(libc::EPERM);
+        assert!(matches!(unsent(error), Unsent::Never(_)));
     }
 
     #[test]
