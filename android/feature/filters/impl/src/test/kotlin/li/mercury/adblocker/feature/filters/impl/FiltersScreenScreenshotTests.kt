@@ -24,10 +24,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -39,6 +41,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils
@@ -200,6 +203,17 @@ class FiltersScreenScreenshotTests {
             diagnostics = RuleEditorDiagnostics(text.text.toString(), issues.associateBy { it.line }),
         )
         capturePhone("RuleEditor") { RuleEditor(editor) }
+    }
+
+    /** A text this tall does not fit in the constraints of a layout. */
+    @Test
+    fun givenThousandsOfRules_whenEditedAtTheEnd_thenTheEndIsShown() {
+        val rules = (1..1_300).joinToString("\n") { "||ads$it.example^" }
+        val editor = RuleEditorUiState(loading = false, text = TextFieldState(rules), saved = rules)
+        showRuleEditor { CompositionLocalProvider(LocalDensity provides Density(10f)) { RuleEditor(editor) } }
+        composeTestRule.onNode(hasSetTextAction()).performTextInputSelection(TextRange(rules.length))
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("\n||last.example^")
+        composeTestRule.onNode(hasSetTextAction()).assertTextContains("||last.example^", substring = true)
     }
 
     @Test
