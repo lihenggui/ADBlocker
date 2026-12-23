@@ -22,7 +22,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,9 +30,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
-import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
@@ -71,7 +67,6 @@ class HttpsViewModel @Inject constructor(
     private val daemon: DaemonRepository,
     private val writer: DocumentWriter,
     private val savedState: SavedStateHandle,
-    @Dispatcher(IO) private val io: CoroutineDispatcher,
 ) : ViewModel() {
     // The system settings, where the certificate is installed, can cost the
     // process: the step, whether the certificate was saved and whether the
@@ -111,7 +106,7 @@ class HttpsViewModel @Inject constructor(
     }
 
     /** Reads the key store, off the main thread. */
-    private suspend fun installed() = withContext(io) { https.certificateInstalled() }
+    private suspend fun installed() = https.certificateInstalled()
 
     /** From what it costs to installing; the rest moves on as it is done. */
     fun next() {

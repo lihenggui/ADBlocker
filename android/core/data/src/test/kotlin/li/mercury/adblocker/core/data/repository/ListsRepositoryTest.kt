@@ -16,6 +16,7 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import android.content.ContextWrapper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
@@ -41,10 +44,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ListsRepositoryTest {
+    private fun TestScope.repository(
+        abd: AbdClient,
+        root: AbdClient = unexpected(),
+        userData: UserDataRepository = TestUserDataRepository(),
+    ) = AbdListsRepository(abd, root, DataChanges(), userData, ContextWrapper(null), StandardTestDispatcher(testScheduler), backgroundScope)
+
     @Test
     fun aRootUpdateCannotStartBeforeDeferredSubscriptionsAreSaved() = runTest {
         val settings = TestUserDataRepository(UserData(pendingDisabledLists = setOf("https://lists.example/disabled.txt")))
-        val lists = AbdListsRepository(unexpected<AbdClient>(), unexpected<AbdClient>(), DataChanges(), settings)
+        val lists = repository(unexpected<AbdClient>(), userData = settings)
         assertFailsWith<AbdException.CommandFailed> { lists.update().toList() }
         settings.setFilterMethod(FilterMethod.Vpn)
         assertFailsWith<AbdException.CommandFailed> { lists.updateRoot().toList() }
@@ -65,7 +74,7 @@ class ListsRepositoryTest {
         }
         // As the Filters page and the background update would, on the one
         // instance the app has.
-        val lists = AbdListsRepository(abd, abd, DataChanges(), TestUserDataRepository())
+        val lists = repository(abd, root = abd)
         val page = launch { lists.update().toList() }
         val background = launch { lists.updateRoot().toList() }
         testScheduler.advanceUntilIdle()
@@ -88,7 +97,7 @@ class ListsRepositoryTest {
                 emit(UpdateEvent.Finished(updated = 0, unchanged = 1, failed = 0))
             }
         }
-        val lists = AbdListsRepository(abd, unexpected(), DataChanges(), TestUserDataRepository())
+        val lists = repository(abd)
         repeat(2) { lists.updateList(saved.url).toList() }
         assertEquals(listOf(saved.url), calls)
     }
@@ -100,7 +109,7 @@ class ListsRepositoryTest {
         val abd = object : AbdClient by unexpected() {
             override suspend fun lists() = listOf(remote, local)
         }
-        val lists = AbdListsRepository(abd, unexpected(), DataChanges(), TestUserDataRepository())
+        val lists = repository(abd)
         for (list in listOf(remote, local)) {
             assertTrue(lists.updateList(list.url).toList().isEmpty())
         }
@@ -120,7 +129,7 @@ class ListsRepositoryTest {
                 saved = saved.copy(rules = 3)
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository())
+        val lists = repository(abd)
         val all = launch { lists.update().toList() }
         started.await()
         val single = launch { assertTrue(lists.updateList(saved.url).toList().isEmpty()) }
@@ -140,7 +149,7 @@ class ListsRepositoryTest {
                 throw AbdException.CommandFailed("unreachable")
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository())
+        val lists = repository(abd)
         assertFalse(lists.updating.value)
         val update = launch { assertFailsWith<AbdException.CommandFailed> { lists.update().toList() } }
         started.await()
@@ -155,7 +164,7 @@ class ListsRepositoryTest {
         val abd = object : AbdClient by unexpected() {
             override fun update(): Flow<UpdateEvent> = flow { awaitCancellation() }
         }
-        assertFailsWith<AbdException.TimedOut> { AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository()).update().toList() }
+        assertFailsWith<AbdException.TimedOut> { repository(abd).update().toList() }
     }
 
     @Test
@@ -167,7 +176,7 @@ class ListsRepositoryTest {
                 emit(UpdateEvent.Finished(updated = 0, unchanged = 1, failed = 0))
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository())
+        val lists = repository(abd)
         assertFailsWith<AbdException.TimedOut> { lists.update().toList() }
         assertEquals(listOf(UpdateEvent.Finished(updated = 0, unchanged = 1, failed = 0)), lists.update().toList())
     }
@@ -184,7 +193,7 @@ class ListsRepositoryTest {
                 emit(UpdateEvent.Finished(updated = 2, unchanged = 0, failed = 0))
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
         var failures = 0
         var successes = 0
         val handle = lists.startUpdate(onSucceeded = { successes++ }, onFailed = { failures++ })
@@ -217,7 +226,7 @@ class ListsRepositoryTest {
                 emit(UpdateEvent.Finished(updated = 0, unchanged = 0, failed = 1))
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
         var failures = 0
         var successes = 0
         lists.startUpdate(onSucceeded = { successes++ }, onFailed = { failures++ })
@@ -242,7 +251,7 @@ class ListsRepositoryTest {
                 }
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
         var failures = 0
         val handle = lists.startUpdate(onFailed = { failures++ })
         testScheduler.runCurrent()
@@ -260,7 +269,7 @@ class ListsRepositoryTest {
 
     @Test
     fun givenStartUpdateCancelledBeforeBodyRuns_whenCancelled_thenClearsReservationImmediately() = runTest {
-        val lists = AbdListsRepository(unexpected<AbdClient>(), unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(unexpected<AbdClient>())
         val handle = lists.startUpdate()
         assertTrue(lists.updating.value)
 
@@ -283,7 +292,7 @@ class ListsRepositoryTest {
                 emit(UpdateEvent.Finished(updated = run, unchanged = 0, failed = 0))
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
         val first = launch { lists.update().toList() }
         testScheduler.runCurrent()
         assertEquals(1, runs)
@@ -309,7 +318,7 @@ class ListsRepositoryTest {
                 throw AbdException.BadOutput("truncated stream")
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
         var successes = 0
         var failures = 0
         val handle = lists.startUpdate(onSucceeded = { successes++ }, onFailed = { failures++ })
@@ -330,7 +339,7 @@ class ListsRepositoryTest {
                 return "https://canonical.example/list.txt"
             }
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
 
         val effective = lists.replace("https://old.example/list.txt", "https://new.example/list.txt", enabled = false)
 
@@ -343,7 +352,7 @@ class ListsRepositoryTest {
         val abd = object : AbdClient by unexpected() {
             override suspend fun replaceList(oldUrl: String, newUrl: String, enabled: Boolean): String = throw AbdException.SubscriptionAlreadyExists()
         }
-        val lists = AbdListsRepository(abd, unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(abd)
 
         assertFailsWith<ListAlreadySubscribedException> {
             lists.replace("https://old.example/list.txt", "https://dup.example/list.txt", enabled = true)
@@ -352,7 +361,7 @@ class ListsRepositoryTest {
 
     @Test
     fun givenMultilineReplacementUrl_whenReplacingDisabledSubscription_thenRejectsWithoutWriting() = runTest {
-        val lists = AbdListsRepository(unexpected<AbdClient>(), unexpected<AbdClient>(), DataChanges(), TestUserDataRepository(), appScope = backgroundScope)
+        val lists = repository(unexpected<AbdClient>())
 
         assertFailsWith<AbdException.CommandRejected> {
             lists.replace("https://old.example/list.txt", "https://a.example/1.txt\nhttps://b.example/2.txt", enabled = false)

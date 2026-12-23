@@ -89,8 +89,8 @@ open class RootShell @Inject constructor(
         )
     }
 
-    /** Reads libsu's cached root grant without starting a shell. */
-    internal fun rootGrantKnown(): Boolean = Shell.isAppGrantedRoot() == true
+    /** Reads libsu's root grant without starting a shell; the first read looks for `su` on disk. */
+    internal suspend fun rootGrantKnown(): Boolean = withContext(ioDispatcher) { Shell.isAppGrantedRoot() == true }
 
     /** The payload goes directly to the child's stdin, including its exact final newline. */
     open suspend fun runWithInput(command: String, label: String, input: String): CommandResult = withContext(ioDispatcher) {

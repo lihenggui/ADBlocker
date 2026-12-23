@@ -33,7 +33,7 @@ interface FilterMethodRepository {
     suspend fun rootAvailable(): Boolean
 
     /** Whether this process already knows root was granted, without opening a shell. */
-    fun rootGrantKnown(): Boolean
+    suspend fun rootGrantKnown(): Boolean
 
     /**
      * Makes [method] the one in use and carries over the configuration.

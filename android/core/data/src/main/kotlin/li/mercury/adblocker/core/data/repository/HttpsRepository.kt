@@ -28,7 +28,7 @@ interface HttpsRepository {
     suspend fun exportWorkCertificate(): ByteArray = error("Work profile certificate export is unavailable")
 
     /** Whether the user store holds the certificate. */
-    fun certificateInstalled(): Boolean
+    suspend fun certificateInstalled(): Boolean
 
     /** Has the engine read the certificate's state and the chosen apps again. */
     suspend fun reload()

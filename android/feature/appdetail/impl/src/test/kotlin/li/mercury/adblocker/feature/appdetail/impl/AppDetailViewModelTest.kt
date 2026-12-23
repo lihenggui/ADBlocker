@@ -99,7 +99,7 @@ class AppDetailViewModelTest {
             }
         }
         val changes = DataChanges()
-        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -139,7 +139,7 @@ class AppDetailViewModelTest {
             }
         }
         val changes = DataChanges()
-        val viewModel = AppDetailViewModel(target, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(target, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), changes)
         viewModel.pause()
         runCurrent()
         assertEquals(listOf(target), pauses)
@@ -170,7 +170,7 @@ class AppDetailViewModelTest {
 
             override suspend fun pinned(packageName: String?) = emptyList<PinnedHost>()
         }
-        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), changes)
         val visible = backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals(1, reads)
@@ -234,7 +234,7 @@ class AppDetailViewModelTest {
             override suspend fun summary() = StatsSummary.Empty.copy(perApp = mapOf(target to counts))
         }
         val changes = DataChanges()
-        val viewModel = AppDetailViewModel(member, apps, pauseMutations(apps, changes), stats, filter, TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(member, apps, pauseMutations(apps, changes), stats, filter, TestUserDataRepository(), unexpected(), changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals(target, viewModel.uiState.value.entry?.appKey)
@@ -273,7 +273,7 @@ class AppDetailViewModelTest {
         val stats = object : StatsRepository {
             override suspend fun summary() = StatsSummary.Empty
         }
-        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertNull(viewModel.uiState.value.entry?.filter?.pausedUntil)
@@ -321,7 +321,7 @@ class AppDetailViewModelTest {
         val stats = object : StatsRepository {
             override suspend fun summary() = StatsSummary.Empty
         }
-        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), stats, ActivityFilter(), TestUserDataRepository(), unexpected(), changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals(1, reads)
@@ -355,7 +355,7 @@ class AppDetailViewModelTest {
             override suspend fun summary() = StatsSummary.Empty
         }
         val mutations = pauseMutations(apps, changes, backgroundScope)
-        val viewModel = AppDetailViewModel(app.packageName, apps, mutations, stats, ActivityFilter(), TestUserDataRepository(), unexpected(), main.testDispatcher, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, mutations, stats, ActivityFilter(), TestUserDataRepository(), unexpected(), changes)
         val collector = backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 

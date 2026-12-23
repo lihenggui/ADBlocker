@@ -21,9 +21,13 @@ import android.content.Intent
 import android.net.VpnService
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.VpnState
@@ -37,6 +41,7 @@ internal class ServiceVpnController internal constructor(
     private val context: Context,
     private val engine: VpnEngine,
     private val running: RunningVpn,
+    private val ioDispatcher: CoroutineDispatcher,
     private val recovery: VpnBatteryRecovery? = null,
     private val consent: () -> Intent?,
 ) : VpnController {
@@ -46,7 +51,8 @@ internal class ServiceVpnController internal constructor(
         engine: VpnEngine,
         running: RunningVpn,
         recovery: VpnBatteryRecovery,
-    ) : this(context, engine, running, recovery, { VpnService.prepare(context) })
+        @Dispatcher(IO) ioDispatcher: CoroutineDispatcher,
+    ) : this(context, engine, running, ioDispatcher, recovery, { VpnService.prepare(context) })
 
     override val status: StateFlow<VpnStatus> = running.status.asStateFlow()
 
@@ -84,7 +90,9 @@ internal class ServiceVpnController internal constructor(
         }
     }
 
-    override fun shouldOfferBatteryExemption() = recovery?.shouldShow(status.value.state, consent() == null) == true
+    override suspend fun shouldOfferBatteryExemption() = withContext(ioDispatcher) {
+        recovery?.shouldShow(status.value.state, consent() == null) == true
+    }
 
     override fun requestBatteryExemptionIntent() = recovery?.requestIntent()
 

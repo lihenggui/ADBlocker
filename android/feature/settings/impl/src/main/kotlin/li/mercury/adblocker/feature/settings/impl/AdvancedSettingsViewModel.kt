@@ -23,7 +23,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,9 +34,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
-import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
-import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.flow.refreshWhileCollected
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.AbdException
@@ -109,7 +105,6 @@ class AdvancedSettingsViewModel @AssistedInject constructor(
     private val updater: ModuleUpdater,
     private val https: HttpsRepository,
     private val mutations: AdvancedSettingsMutations,
-    @Dispatcher(IO) private val io: CoroutineDispatcher,
     changes: DataChanges,
 ) : ViewModel() {
     @AssistedFactory
@@ -231,7 +226,7 @@ class AdvancedSettingsViewModel @AssistedInject constructor(
 
     private suspend fun loadPrerequisites(usesVpn: Boolean) {
         val status = readSection { daemon.status() }
-        val certInstalled = if (usesVpn) withContext(io) { https.certificateInstalled() } else true
+        val certInstalled = if (usesVpn) https.certificateInstalled() else true
         loaded.update { it.copy(status = status, certificateInstalled = certInstalled) }
     }
 

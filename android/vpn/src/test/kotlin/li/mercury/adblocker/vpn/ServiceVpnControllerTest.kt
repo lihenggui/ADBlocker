@@ -18,6 +18,7 @@ package li.mercury.adblocker.vpn
 
 import android.content.ContextWrapper
 import android.content.Intent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.engine.PersonalAppIdentity
@@ -45,7 +46,7 @@ class ServiceVpnControllerTest {
 
     private val running = RunningVpn()
 
-    private fun controller(available: Boolean = true, consent: Intent? = null) = ServiceVpnController(ContextWrapper(null), Engine(available), running) { consent }
+    private fun controller(available: Boolean = true, consent: Intent? = null) = ServiceVpnController(ContextWrapper(null), Engine(available), running, Dispatchers.Unconfined) { consent }
 
     @Test
     fun withoutTheEngineTheVpnCannotStart() = runTest {

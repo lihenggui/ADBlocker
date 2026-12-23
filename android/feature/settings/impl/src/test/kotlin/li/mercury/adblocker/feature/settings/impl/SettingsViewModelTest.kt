@@ -265,7 +265,7 @@ class SettingsViewModelTest {
             },
             methods = methods,
             https = object : HttpsRepository by unexpected() {
-                override fun certificateInstalled() = true
+                override suspend fun certificateInstalled() = true
 
                 override suspend fun reload() {
                     done += "reload"
@@ -284,7 +284,6 @@ class SettingsViewModelTest {
                 userData = userData,
                 appScope = CoroutineScope(SupervisorJob() + main.testDispatcher),
             ),
-            io = main.testDispatcher,
             changes = changes,
         )
     }

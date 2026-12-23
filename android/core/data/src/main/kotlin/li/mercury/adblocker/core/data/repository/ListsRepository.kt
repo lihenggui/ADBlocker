@@ -25,8 +25,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -145,9 +143,9 @@ internal class AbdListsRepository(
     private val root: AbdClient,
     private val changes: DataChanges,
     private val userData: UserDataRepository,
-    private val context: Context? = null,
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    private val context: Context,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val appScope: CoroutineScope,
 ) : ListsRepository {
     @Inject
     constructor(
@@ -238,10 +236,9 @@ internal class AbdListsRepository(
     override suspend fun add(url: String) = changes.changing { abd.addList(url) }
 
     override suspend fun importLocal(uri: Uri): String {
-        val ctx = context ?: throw IOException("context unavailable")
         val (name, body) = withContext(ioDispatcher) {
-            val display = queryDisplayName(ctx, uri) ?: "local-list"
-            val input = ctx.contentResolver.openInputStream(uri) ?: throw IOException("cannot read the file")
+            val display = queryDisplayName(context, uri) ?: "local-list"
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("cannot read the file")
             val text = input.use { readLimited(it, MAX_RULES_BYTES) }.decodeToString()
             display to text
         }

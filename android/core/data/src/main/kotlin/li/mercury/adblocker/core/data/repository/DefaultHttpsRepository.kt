@@ -17,6 +17,10 @@
 package li.mercury.adblocker.core.data.repository
 
 import android.util.Base64
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.transport.AbdTransport
 import li.mercury.adblocker.core.data.transport.RootTransport
@@ -28,9 +32,14 @@ internal class DefaultHttpsRepository(
     private val transports: TransportSource,
     private val rememberCertificate: (ByteArray) -> Unit,
     private val isCertificateInstalled: () -> Boolean,
+    private val ioDispatcher: CoroutineDispatcher,
 ) : HttpsRepository {
     @Inject
-    constructor(transports: TransportSource, userCa: UserCa) : this(transports, userCa::remember, userCa::installed)
+    constructor(
+        transports: TransportSource,
+        userCa: UserCa,
+        @Dispatcher(IO) ioDispatcher: CoroutineDispatcher,
+    ) : this(transports, userCa::remember, userCa::installed, ioDispatcher)
 
     override suspend fun exportCertificate(): ByteArray = certificate(transports.current()).also(rememberCertificate)
 
@@ -47,7 +56,7 @@ internal class DefaultHttpsRepository(
         return Base64.decode(body.filterNot { it.isWhitespace() }, Base64.DEFAULT)
     }
 
-    override fun certificateInstalled(): Boolean = isCertificateInstalled()
+    override suspend fun certificateInstalled(): Boolean = withContext(ioDispatcher) { isCertificateInstalled() }
 
     override suspend fun reload() {
         transports.current().run(listOf("reload"), "reload")
