@@ -78,9 +78,9 @@ URLs, package names, and certificate file names as written.
 | Update (verb) | Download a fresh list or install a newer version of root mode. | 更新 | 更新 | Обновить | Actualizar | Atualizar | Perbarui | Cập nhật | Güncelle | 更新 | 업데이트 | Aktualisieren | Mettre à jour |
 | Log / record | Operational logs or the action of recording network requests. | 日志 / 记录 | 記錄 | Журнал / записывать | Registro / registrar | Registro / gravar | Log / rekam | Nhật ký / Ghi | Günlük / kaydet | ログ / 記録 | 로그 / 기록 | Protokoll / aufzeichnen | Journal / Enregistrer |
 
-## README
+## README and guide
 
-[README.zh-CN.md](../README.zh-CN.md) is the Simplified Chinese translation
-of [README.md](../README.md). A change to README.md changes it in the same
-commit, with the terms of the glossary above. Where the two differ,
-README.md applies.
+[README.md](../README.md) and [guide.md](guide.md) are translated into Simplified
+Chinese and Russian, and [SECURITY.md](../SECURITY.md) into Russian. A change to
+the English text changes the translations in the same commit, with the terms of
+the glossary above. Where they differ, the English text applies.

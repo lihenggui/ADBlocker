@@ -5,8 +5,8 @@ ad-blocking lists, including inside HTTPS. With root, a root module (a Rust
 daemon and the module scripts) does the filtering;
 without root, the same engine runs in the app's process behind a VPN
 (`abd-vpn`). An Android app, whose APK is also the flashable module, is how
-either is used. User documentation is in README.md, the design in
-docs/how-it-works.md, what it means for the security of a device in
+either is used. User documentation is in README.md and docs/guide.md, the
+design in docs/how-it-works.md, what it means for the security of a device in
 SECURITY.md, and building, checks and releasing in CONTRIBUTING.md.
 
 ## Layout
@@ -258,9 +258,13 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
 
 Describe current behavior in README.md, SECURITY.md and docs/. Keep
 security limits in SECURITY.md and use release notes for changes.
-README.zh-CN.md and README.ru.md translate README.md, and SECURITY.ru.md
-translates SECURITY.md: change them in the same commit. Where they differ,
-the English text applies.
+README.md is for people who have never seen the app: what it does, how to
+install it and what to do when something goes wrong. Features and settings go
+in docs/guide.md, and the design and rule syntax in docs/how-it-works.md.
+README.md, docs/guide.md and SECURITY.md have translations (`.zh-CN.md` and
+`.ru.md`, SECURITY.md only in Russian): change them in the same commit. Where
+they differ, the English text applies. Call settings and screens by the names
+in the app's `strings.xml` for that language.
 
 ## Pull requests
 
