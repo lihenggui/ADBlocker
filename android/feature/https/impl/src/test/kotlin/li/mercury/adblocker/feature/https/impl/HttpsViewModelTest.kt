@@ -76,7 +76,7 @@ class HttpsViewModelTest {
 
         override suspend fun exportWorkCertificate(): ByteArray = error("personal setup cannot export for work")
 
-        override fun certificateInstalled() = installed.also { certificateReads++ }
+        override suspend fun certificateInstalled() = installed.also { certificateReads++ }
 
         override suspend fun reload() {
             done += "reload"
@@ -114,7 +114,7 @@ class HttpsViewModelTest {
 
     private val savedState = SavedStateHandle()
 
-    private fun newViewModel(handle: SavedStateHandle = savedState) = HttpsViewModel(https, apps, daemon, { _, bytes -> written += bytes }, handle, main.testDispatcher)
+    private fun newViewModel(handle: SavedStateHandle = savedState) = HttpsViewModel(https, apps, daemon, { _, bytes -> written += bytes }, handle)
 
     private val viewModel by lazy { newViewModel() }
 
@@ -151,7 +151,7 @@ class HttpsViewModelTest {
 
     @Test
     fun givenCertificateExportFails_whenTheOutcomeIsCollectedAgain_thenItWaitsForAcknowledgement() = runTest {
-        val viewModel = HttpsViewModel(https, apps, daemon, { _, _ -> throw IOException("no stream") }, SavedStateHandle(), main.testDispatcher)
+        val viewModel = HttpsViewModel(https, apps, daemon, { _, _ -> throw IOException("no stream") }, SavedStateHandle())
         viewModel.save(Uri.parse("content://downloads/ADBlocker.crt"))
         runCurrent()
 

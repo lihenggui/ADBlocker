@@ -170,10 +170,9 @@ class AdvancedSettingsViewModelTest {
         module = module,
         updater = ModuleUpdater(userData, module),
         https = object : HttpsRepository by unexpected() {
-            override fun certificateInstalled() = true
+            override suspend fun certificateInstalled() = true
         },
         mutations = mutations,
-        io = main.testDispatcher,
         changes = changes,
     )
 

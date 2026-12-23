@@ -16,7 +16,9 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.root.CommandResult
@@ -29,6 +31,7 @@ import li.mercury.adblocker.core.testing.unexpected
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -45,6 +48,15 @@ class DefaultHttpsRepositoryTest {
     private val commands = mutableListOf<List<String>>()
     private var response = pem
     private var installed = false
+    private val io = object : CoroutineDispatcher() {
+        var running = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            running = true
+            block.run()
+            running = false
+        }
+    }
     private val vpn = object : AbdTransport by unexpected() {
         override suspend fun run(args: List<String>, label: String, input: String?): String {
             commands += args
@@ -66,7 +78,11 @@ class DefaultHttpsRepositoryTest {
             override suspend fun current() = active
         },
         { remembered += it },
-        { installed },
+        {
+            assertTrue(io.running, "the certificate store was read on the caller's dispatcher")
+            installed
+        },
+        io,
     )
 
     @Test

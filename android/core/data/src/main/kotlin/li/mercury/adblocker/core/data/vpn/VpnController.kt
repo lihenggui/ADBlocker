@@ -37,7 +37,7 @@ interface VpnController {
 
     suspend fun stop()
 
-    fun shouldOfferBatteryExemption(): Boolean = false
+    suspend fun shouldOfferBatteryExemption(): Boolean = false
 
     fun requestBatteryExemptionIntent(): Intent? = null
 

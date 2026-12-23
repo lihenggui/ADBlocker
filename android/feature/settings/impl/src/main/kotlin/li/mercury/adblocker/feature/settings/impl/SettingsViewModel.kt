@@ -20,7 +20,6 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,9 +32,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
-import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.flow.refreshWhileCollected
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
@@ -139,7 +135,6 @@ class SettingsViewModel @Inject constructor(
     private val vpn: VpnController,
     private val scheduler: ListUpdateScheduler,
     private val mutations: AdvancedSettingsMutations,
-    @Dispatcher(IO) private val io: CoroutineDispatcher,
     changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
@@ -229,7 +224,7 @@ class SettingsViewModel @Inject constructor(
         val status = readSection { daemon.status() }
         val pinned = readSection { apps.pinned() }
         val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
-        val installed = withContext(io) { https.certificateInstalled() }
+        val installed = https.certificateInstalled()
         val notifications = platform.notificationsAllowed()
         // An installation left by a cancelled switch is removed from here.
         val installation = if (userData.userData.first().rootSwitchPending || service.value.rootAvailable == true) readInstallation() else null

@@ -22,7 +22,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,9 +31,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withContext
-import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
-import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.flow.refreshWhileCollected
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
@@ -88,7 +84,6 @@ class AppDetailViewModel @AssistedInject constructor(
     private val activityFilter: ActivityFilter,
     private val userData: UserDataRepository,
     private val https: HttpsRepository,
-    @Dispatcher(IO) private val io: CoroutineDispatcher,
     private val changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
@@ -118,7 +113,7 @@ class AppDetailViewModel @AssistedInject constructor(
                 ReadState.Available(emptyList())
             }
             val capabilities = userData.userData.first().capabilities
-            val installed = entry?.isFiltered == true && capabilities.needsUserCa && withContext(io) { https.certificateInstalled() }
+            val installed = entry?.isFiltered == true && capabilities.needsUserCa && https.certificateInstalled()
             loaded.update { current ->
                 LoadedDetail(
                     state = current.state.copy(

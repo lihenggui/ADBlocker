@@ -132,7 +132,7 @@ class OverviewViewModelTest {
     }
 
     private val methods = object : FilterMethodRepository by unexpected() {
-        override fun rootGrantKnown() = root
+        override suspend fun rootGrantKnown() = root
 
         override suspend fun rootAvailable(): Boolean {
             rootAsked++
@@ -249,10 +249,9 @@ class OverviewViewModelTest {
             vpn = vpn,
             methods = methods,
             https = object : HttpsRepository by unexpected() {
-                override fun certificateInstalled() = false
+                override suspend fun certificateInstalled() = false
             },
             lists = lists,
-            io = main.testDispatcher,
             defaultDispatcher = main.testDispatcher,
             changes = changes,
         )
