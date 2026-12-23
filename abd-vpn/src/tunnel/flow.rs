@@ -21,6 +21,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use ring::rand::{SecureRandom as _, SystemRandom};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::tcp::{ReadHalf, WriteHalf};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
@@ -39,8 +40,8 @@ const PAIR_TIME: Duration = Duration::from_secs(5);
 enum ToSocket {
     /// What the app sent.
     Data(Bytes),
-    /// The app has sent all it will.
-    End,
+    /// The last of what the app sent: it has ended its side.
+    End(Vec<u8>),
 }
 
 /// What the task of a connection tells the stack's task.
@@ -156,8 +157,19 @@ async fn accept_pairs(listener: TcpListener, pairs: Arc<Pairs>) {
     }
 }
 
+/// Why a connection stopped before both of its halves had ended.
+enum Broken {
+    /// The app reset it.
+    App,
+    /// Its socket failed.
+    Socket,
+    /// The stack's task is gone.
+    Stack,
+}
+
 /// Passes one connection between its socket and the stack's task, until
-/// both sides have ended it or either has broken it.
+/// both sides have ended it or either has broken it. Neither direction
+/// waits for the other: a server may answer before it reads.
 async fn carry(
     opened: Opened,
     handler: Handler,
@@ -165,68 +177,78 @@ async fn carry(
     to_stack: mpsc::Sender<FromSocket>,
     room: Arc<Notify>,
     pairs: Arc<Pairs>,
-    mut taken: watch::Receiver<()>,
+    taken: watch::Receiver<()>,
 ) {
     let id = opened.id;
-    let Ok(Ok((ours, theirs))) = tokio::time::timeout(PAIR_TIME, pairs.connect()).await else {
+    let Ok(Ok((mut ours, theirs))) = tokio::time::timeout(PAIR_TIME, pairs.connect()).await else {
         let _ = to_stack.send(FromSocket::Reset(id)).await;
         return;
     };
     handler(theirs, opened.app, opened.server);
-    let (mut read, mut write) = ours.into_split();
+    let (read, write) = ours.split();
+    let ended = tokio::try_join!(
+        upload(&mut from_stack, write, &room),
+        download(id, read, &to_stack, taken),
+    );
+    match ended {
+        Ok(_) | Err(Broken::Stack) => {}
+        // If this fails the stack is gone, and the app's connection with it.
+        Err(Broken::Socket) => {
+            let _ = to_stack.send(FromSocket::Reset(id)).await;
+        }
+        // The socket is to be reset too. If this fails it is only closed.
+        Err(Broken::App) => {
+            let _ = socket2::SockRef::from(&ours).set_linger(Some(Duration::ZERO));
+        }
+    }
+}
+
+/// Passes on what the app sends, until it has sent all it will.
+async fn upload(
+    from_stack: &mut mpsc::Receiver<ToSocket>,
+    mut socket: WriteHalf<'_>,
+    room: &Notify,
+) -> Result<(), Broken> {
+    while let Some(said) = from_stack.recv().await {
+        match said {
+            ToSocket::Data(bytes) => {
+                let wrote = socket.write_all(&bytes).await;
+                // There is room for another piece.
+                room.notify_one();
+                wrote.map_err(|_| Broken::Socket)?;
+            }
+            ToSocket::End(rest) => {
+                let wrote = socket.write_all(&rest).await;
+                wrote.map_err(|_| Broken::Socket)?;
+                // If this fails the server has closed the socket already.
+                let _ = socket.shutdown().await;
+                return Ok(());
+            }
+        }
+    }
+    Err(Broken::App)
+}
+
+/// Passes on what is for the app, until there is no more or the app is gone.
+async fn download(
+    id: Id,
+    mut socket: ReadHalf<'_>,
+    to_stack: &mpsc::Sender<FromSocket>,
+    mut taken: watch::Receiver<()>,
+) -> Result<(), Broken> {
     let mut buf = vec![0u8; PIECE];
-    // Which halves are still open: what the app sends, and what is for it.
-    let (mut app_sends, mut for_app) = (true, true);
-    while app_sends || for_app {
-        tokio::select! {
-            said = from_stack.recv(), if app_sends => match said {
-                Some(ToSocket::Data(bytes)) => {
-                    let wrote = write.write_all(&bytes).await;
-                    // There is room for another piece.
-                    room.notify_one();
-                    if wrote.is_err() {
-                        let _ = to_stack.send(FromSocket::Reset(id)).await;
-                        return;
-                    }
-                }
-                Some(ToSocket::End) => {
-                    let _ = write.shutdown().await;
-                    app_sends = false;
-                }
-                // The app reset the connection: so is the socket, by
-                // being closed with what it was sent unread.
-                None => {
-                    let whole = read.reunite(write).ok();
-                    if let Some(whole) = whole {
-                        let _ = socket2::SockRef::from(&whole).set_linger(Some(Duration::ZERO));
-                    }
-                    return;
-                }
-            },
-            got = read.read(&mut buf), if for_app => match got {
-                Ok(0) => {
-                    for_app = false;
-                    if to_stack.send(FromSocket::End(id)).await.is_err() {
-                        return;
-                    }
-                }
-                Ok(n) => {
-                    let piece = Bytes::copy_from_slice(&buf[..n]);
-                    if to_stack.send(FromSocket::Data(id, piece)).await.is_err() {
-                        return;
-                    }
-                    // No more is read until the stack has this: the app
-                    // may be slower than the server.
-                    if taken.changed().await.is_err() {
-                        // The app is gone, and what was for it with it.
-                        for_app = false;
-                    }
-                }
-                Err(_) => {
-                    let _ = to_stack.send(FromSocket::Reset(id)).await;
-                    return;
-                }
-            },
+    loop {
+        let n = socket.read(&mut buf).await.map_err(|_| Broken::Socket)?;
+        let said = if n == 0 {
+            FromSocket::End(id)
+        } else {
+            FromSocket::Data(id, Bytes::copy_from_slice(&buf[..n]))
+        };
+        to_stack.send(said).await.map_err(|_| Broken::Stack)?;
+        // No more is read until the stack has this: the app may be slower
+        // than the server.
+        if n == 0 || taken.changed().await.is_err() {
+            return Ok(());
         }
     }
 }
@@ -257,23 +279,25 @@ impl Flow {
             *moved = true;
         }
         // What the app sent, as far as the socket has room.
-        while !self.app_ended && self.to_socket.capacity() > 0 {
-            let message = match stack.read(id, piece) {
-                Read::Data(n) => {
-                    *moved = true;
-                    ToSocket::Data(Bytes::copy_from_slice(&piece[..n]))
-                }
-                Read::Wait => break,
-                Read::End => {
-                    // Not said of a connection the app reset: its
-                    // task is told that by the channel closing.
-                    self.app_ended = true;
-                    if !stack.has(id) && !self.finished {
+        while !self.app_ended {
+            let message = if let Some(rest) = stack.rest(id) {
+                self.app_ended = true;
+                ToSocket::End(rest)
+            } else if self.full() {
+                break;
+            } else {
+                match stack.read(id, piece) {
+                    Read::Data(n) => ToSocket::Data(Bytes::copy_from_slice(&piece[..n])),
+                    Read::Wait => break,
+                    // The app reset the connection. Its task is told that
+                    // by the channel closing.
+                    Read::End => {
+                        self.app_ended = true;
                         break;
                     }
-                    ToSocket::End
                 }
             };
+            *moved = true;
             // Only this flow sends, so the room checked above is still
             // available unless the receiver closed while we read.
             if self.to_socket.try_send(message).is_err() {
@@ -284,6 +308,12 @@ impl Flow {
         // still passing on what the app sent last has its own end
         // of the channel.
         stack.has(id)
+    }
+
+    /// Whether the socket has no room for more data. The last place is kept
+    /// for the app's end, which cannot wait in the stack.
+    fn full(&self) -> bool {
+        self.to_socket.capacity() <= 1
     }
 
     fn receiver_closed(id: Id, stack: &mut Stack, moved: &mut bool) -> bool {
@@ -379,7 +409,7 @@ impl Flows {
                 if !flow.pump(id, stack, &mut self.piece, &mut moved) {
                     self.active.remove(&id);
                     self.stalled.remove(&id);
-                } else if !flow.app_ended && flow.to_socket.capacity() == 0 {
+                } else if !flow.app_ended && flow.full() {
                     self.stalled.insert(id);
                 } else {
                     self.stalled.remove(&id);
@@ -390,7 +420,7 @@ impl Flows {
     }
 
     fn open(&mut self, opened: Opened) {
-        let (to_socket, from_stack) = mpsc::channel(WAITING);
+        let (to_socket, from_stack) = mpsc::channel(WAITING + 1);
         let (ready, taken) = watch::channel(());
         self.active.insert(
             opened.id,
@@ -423,8 +453,10 @@ impl Flows {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fake::{MTU, app_and_channels};
+    use crate::fake::{App, Channels, MTU, app_and_channels};
     use crate::tunnel::Tun;
+    use smoltcp::iface::SocketHandle;
+    use smoltcp::socket::tcp;
     use smoltcp::wire::{Ipv4Packet, TcpPacket};
 
     #[tokio::test]
@@ -480,7 +512,32 @@ mod tests {
         assert!(pairs.waiting.lock().unwrap().is_empty());
     }
 
-    async fn established() -> (Stack, Id) {
+    /// Lets packets pass between an app and the stack until `done` says so.
+    async fn exchange(
+        app: &mut App,
+        tun: &mut Channels,
+        stack: &mut Stack,
+        done: impl FnMut(&mut App) -> bool,
+    ) {
+        let mut packet = [0; MTU];
+        let serve = async {
+            loop {
+                stack.poll();
+                while let Some(reply) = stack.transmit() {
+                    tun.send(&reply).unwrap();
+                    stack.recycle(reply);
+                }
+                let n = tun.recv(&mut packet).await.unwrap();
+                stack.receive(&packet[..n]);
+            }
+        };
+        tokio::select! {
+            () = app.until(done) => {}
+            () = serve => {}
+        }
+    }
+
+    async fn established() -> (App, SocketHandle, Channels, Stack, Id) {
         let (mut app, mut tun) = app_and_channels();
         let handle = app.connect("93.184.216.34:443");
         let mut stack = Stack::new(MTU);
@@ -505,12 +562,12 @@ mod tests {
         .await
         .unwrap();
 
-        (stack, id)
+        (app, handle, tun, stack, id)
     }
 
     #[tokio::test]
     async fn socket_data_is_queued_before_egress_but_a_full_stack_still_stalls_the_reader() {
-        let (mut stack, id) = established().await;
+        let (_, _, _, mut stack, id) = established().await;
         let (mut flows, _) = Flows::new(Arc::new(|_, _, _| unreachable!()))
             .await
             .unwrap();
@@ -550,8 +607,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_last_an_app_sent_outlives_a_connection_both_sides_ended() {
+        const SENT: usize = 3 * PIECE;
+        let (mut app, handle, mut tun, mut stack, id) = established().await;
+        let (mut flows, _) = Flows::new(Arc::new(|_, _, _| unreachable!()))
+            .await
+            .unwrap();
+        // There is room for the app's end only.
+        let (to_socket, mut receiver) = mpsc::channel(1);
+        let (taken, _) = watch::channel(());
+        flows.active.insert(
+            id,
+            Flow {
+                to_socket,
+                pending: None,
+                taken,
+                ending: false,
+                finished: false,
+                app_ended: false,
+            },
+        );
+        app.socket(handle).send_slice(&[1; SENT]).unwrap();
+        app.socket(handle).close();
+        let acked = |app: &mut App| app.socket(handle).state() == tcp::State::FinWait2;
+        exchange(&mut app, &mut tun, &mut stack, acked).await;
+
+        flows.on_socket(&mut stack, FromSocket::End(id));
+        flows.pump(&mut stack);
+        // Once more after the app has seen our end, for its answer to arrive.
+        let mut passes = 0;
+        let ended = |app: &mut App| {
+            passes += usize::from(app.socket(handle).state() == tcp::State::TimeWait);
+            passes == 2
+        };
+        exchange(&mut app, &mut tun, &mut stack, ended).await;
+        assert!(!stack.has(id));
+
+        assert!(matches!(receiver.try_recv(), Ok(ToSocket::End(rest)) if rest == [1; SENT]));
+    }
+
+    #[tokio::test]
     async fn a_closed_full_flow_receiver_resets_the_connection() {
-        let (mut stack, id) = established().await;
+        let (_, _, _, mut stack, id) = established().await;
         let (mut flows, _) = Flows::new(Arc::new(|_, _, _| unreachable!()))
             .await
             .unwrap();
