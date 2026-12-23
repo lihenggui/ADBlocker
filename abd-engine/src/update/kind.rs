@@ -55,7 +55,8 @@ impl ListKind {
             return self.sources(file, bundled);
         }
         let Some(mut configured) = sources::text_of(file)? else {
-            files::replace(file, bundled.as_bytes())?;
+            // Left empty by a power cut, it would read as the choice of none.
+            files::replace_durable(file, bundled.as_bytes())?;
             return Ok(bundled.to_owned());
         };
         // Exclusions added to the catalog must also reach installations that
@@ -80,7 +81,7 @@ impl ListKind {
                 configured.len() <= sources::MAX_FILE,
                 "HTTPS exclusion sources exceed their size limit"
             );
-            files::replace(file, configured.as_bytes())?;
+            files::replace_durable(file, configured.as_bytes())?;
         }
         Ok(configured)
     }

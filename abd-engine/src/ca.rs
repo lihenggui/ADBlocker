@@ -23,6 +23,7 @@
 //! signed by `system`), so one chain ends in either root.
 
 use std::collections::{HashMap, VecDeque};
+use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -35,6 +36,8 @@ use rcgen::{
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::sign::{CertifiedKey, SigningKey};
+
+use crate::files;
 
 pub struct Authority {
     issuer: Issuer<'static, KeyPair>,
@@ -60,19 +63,80 @@ const LEAF_DAYS: i64 = 180;
 
 /// Writes the key of the authority, which whoever holds can pass for any
 /// server to this device: readable by root only whatever the umask, and
-/// never over a file that is there.
+/// never half written.
 fn write_key(file: &Path, pem: &str) -> Result<()> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(file)
-        .with_context(|| format!("create {}", file.display()))?;
-    f.write_all(pem.as_bytes())?;
-    f.sync_all()?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true).mode(0o600);
+    let pending = file.with_extension("key.new");
+    files::replace_synced(file, &pending, &options, |f| f.write_all(pem.as_bytes()))
+        .with_context(|| format!("write {}", file.display()))?;
+    files::sync_parent(file)?;
     Ok(())
+}
+
+/// The key in `file`, or nothing where none was made. An empty file is one
+/// whose writing was cut off: no authority was ever opened with it. Any
+/// other that is no key is an error, as the user may have installed the
+/// certificate that goes with it.
+fn saved_key(file: &Path) -> Result<Option<KeyPair>> {
+    match std::fs::read_to_string(file) {
+        Ok(pem) if pem.is_empty() => Ok(None),
+        Ok(pem) => Ok(Some(KeyPair::from_pem(&pem).context("user.key")?)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e).context("user.key"),
+    }
+}
+
+/// Whether `file` holds a certificate. One written shortly before a power
+/// cut can be empty or gone.
+fn holds_certificate(file: &Path) -> Result<bool> {
+    match std::fs::read(file) {
+        Ok(pem) => Ok(CertificateDer::from_pem_slice(&pem)
+            .is_ok_and(|der| x509_parser::parse_x509_certificate(&der).is_ok())),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("read {}", file.display())),
+    }
+}
+
+/// Makes what is missing of the authority in `dir`, each file on disk
+/// before the next is begun, so that what is there always belongs together
+/// wherever this is cut off. Returns its key.
+fn complete(dir: &Path) -> Result<KeyPair> {
+    let f = |n: &str| dir.join(n);
+    let user_key = if let Some(key) = saved_key(&f("user.key"))? {
+        key
+    } else {
+        // Certificates without their key are of no use.
+        for name in ["user.pem", "cross.pem"] {
+            files::remove_if_present(&f(name))?;
+        }
+        files::sync_parent(&f("user.key"))?;
+        let key = KeyPair::generate()?;
+        write_key(&f("user.key"), &key.serialize_pem())?;
+        key
+    };
+    // Issued again under the same name and key, a root is still the one the
+    // user may have installed.
+    if !holds_certificate(&f("user.pem"))? {
+        let user = ca_params("ADBlocker user CA").self_signed(&user_key)?;
+        files::replace_durable(&f("user.pem"), user.pem().as_bytes())?;
+    }
+    if !holds_certificate(&f("system.pem"))? || !holds_certificate(&f("cross.pem"))? {
+        // The system key signs one certificate and is thrown away, so the
+        // two are made together. `cross` is gone until its root is there.
+        files::remove_if_present(&f("cross.pem"))?;
+        files::sync_parent(&f("cross.pem"))?;
+        let system_key = KeyPair::generate()?;
+        let system_params = ca_params("ADBlocker system CA");
+        let system = system_params.self_signed(&system_key)?;
+        let cross = ca_params("ADBlocker user CA")
+            .signed_by(&user_key, &Issuer::from_params(&system_params, &system_key))?;
+        files::replace_durable(&f("system.pem"), system.pem().as_bytes())?;
+        files::replace_durable(&f("cross.pem"), cross.pem().as_bytes())?;
+    }
+    Ok(user_key)
 }
 
 fn ca_params(cn: &str) -> CertificateParams {
@@ -89,7 +153,7 @@ fn ca_params(cn: &str) -> CertificateParams {
 }
 
 impl Authority {
-    /// Loads the authority from `dir`, creating it on first use.
+    /// Loads the authority from `dir`, creating what is not there.
     pub fn open(dir: &Path) -> Result<Self> {
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
         std::fs::DirBuilder::new()
@@ -102,24 +166,8 @@ impl Authority {
         // with the certificates of another. Held until this returns.
         let lock = std::fs::File::open(dir)?;
         lock.lock()?;
+        let issuer_key = complete(dir)?;
         let f = |n: &str| dir.join(n);
-        if !f("user.key").exists() {
-            let system_key = KeyPair::generate()?;
-            let user_key = KeyPair::generate()?;
-            let system_params = ca_params("ADBlocker system CA");
-            let system = system_params.self_signed(&system_key)?;
-            let user = ca_params("ADBlocker user CA").self_signed(&user_key)?;
-            let cross = ca_params("ADBlocker user CA")
-                .signed_by(&user_key, &Issuer::from_params(&system_params, &system_key))?;
-            std::fs::write(f("system.pem"), system.pem())?;
-            std::fs::write(f("user.pem"), user.pem())?;
-            std::fs::write(f("cross.pem"), cross.pem())?;
-            // The system key signed its one certificate and is thrown away.
-            // The other is written last, and what the rest is read by: an
-            // authority is either whole or made anew.
-            write_key(&f("user.key"), &user_key.serialize_pem())?;
-        }
-        let issuer_key = KeyPair::from_pem(&std::fs::read_to_string(f("user.key"))?)?;
         // Only the name and key of the issuer go into a leaf.
         let issuer =
             Issuer::from_ca_cert_pem(&std::fs::read_to_string(f("user.pem"))?, issuer_key)?;
@@ -295,6 +343,78 @@ mod tests {
         // What the second signs is accepted under the roots of the first.
         let chain = again.leaf("a.example").unwrap();
         assert!(accepted_with(dir.path(), "system.pem", "a.example", &chain));
+    }
+
+    /// What is left of a file that was not written to the end.
+    #[derive(Clone, Copy, Debug)]
+    enum Lost {
+        Contents,
+        Part,
+        File,
+    }
+
+    fn lose(file: &Path, lost: Lost) {
+        match lost {
+            Lost::Contents => std::fs::write(file, "").unwrap(),
+            Lost::Part => {
+                let part = "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n";
+                std::fs::write(file, part).unwrap();
+            }
+            Lost::File => std::fs::remove_file(file).unwrap(),
+        }
+    }
+
+    #[test]
+    fn certificates_a_power_cut_lost_are_issued_again_under_the_same_key() {
+        let all: &[&str] = &["system.pem", "user.pem", "cross.pem"];
+        for files in [all, &["system.pem"], &["user.pem"], &["cross.pem"]] {
+            for lost in [Lost::Contents, Lost::Part, Lost::File] {
+                let dir = tempfile::tempdir().unwrap();
+                let file = |name: &str| dir.path().join(name);
+                Authority::open(dir.path()).unwrap();
+                let key = std::fs::read(file("user.key")).unwrap();
+                // The root as the user may have installed it.
+                std::fs::copy(file("user.pem"), file("installed.pem")).unwrap();
+                for name in files {
+                    lose(&file(name), lost);
+                }
+
+                let again = Authority::open(dir.path()).unwrap();
+                assert_eq!(std::fs::read(file("user.key")).unwrap(), key);
+                let chain = again.leaf("a.example").unwrap();
+                for root in ["system.pem", "user.pem", "installed.pem"] {
+                    assert!(
+                        accepted_with(dir.path(), root, "a.example", &chain),
+                        "{root} after losing {files:?} ({lost:?})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_empty_key_is_made_anew_with_its_certificates() {
+        let dir = tempfile::tempdir().unwrap();
+        Authority::open(dir.path()).unwrap();
+        let old = std::fs::read(dir.path().join("user.pem")).unwrap();
+        lose(&dir.path().join("user.key"), Lost::Contents);
+
+        let again = Authority::open(dir.path()).unwrap();
+        assert_ne!(std::fs::read(dir.path().join("user.pem")).unwrap(), old);
+        let chain = again.leaf("a.example").unwrap();
+        for root in ["system.pem", "user.pem"] {
+            assert!(accepted_with(dir.path(), root, "a.example", &chain));
+        }
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_read_is_reported_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        Authority::open(dir.path()).unwrap();
+        let key = dir.path().join("user.key");
+        std::fs::write(&key, "not a key").unwrap();
+        assert!(Authority::open(dir.path()).is_err());
+        assert_eq!(std::fs::read(&key).unwrap(), b"not a key");
     }
 
     #[test]
