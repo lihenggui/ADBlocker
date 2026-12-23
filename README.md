@@ -125,7 +125,7 @@ the new `.apk.zip` directly in your root manager.
   start a recording.
 - **Filters**: Manage subscribed lists (remote URLs or imported local files),
   edit custom rules (**My rules**), test how active rules treat a URL in a
-  chosen app (**Test URL**), and manage trusted sites and user HTTPS
+  chosen app (**Test a URL**), and manage trusted sites and user HTTPS
   exclusions.
 - **Activity**: Start a live recording, or enable the rolling in-memory
   activity buffer (off by default, cleared immediately when turned off or
@@ -242,12 +242,12 @@ globally in **Settings** (or with `abd cosmetic off`) or per app.
   prefixes, or `/regex/`), IP/port rules with `$network`, and nested `!#if` /
   `!#else` / `!#endif` conditionals.
 - **Stealth mode (opt-in)**: Five independent HTTP privacy switches in
-  **Settings › Privacy & extensions**, all off by default: hide third-party
+  **Settings › Privacy & scripts**, all off by default: hide third-party
   `Referer`, strip common tracking query parameters, strip `X-Client-Data`,
-  send `Sec-GPC: 1`, and block third-party cookies. All five follow `$stealth`
-  exceptions.
+  send `Sec-GPC: 1` and `DNT: 1`, and block third-party cookies. All five
+  follow `$stealth` exceptions.
 - **Local userscripts**: Import local `.user.js` scripts in **Settings ›
-  Privacy & extensions** and toggle or remove them individually. Matching
+  Privacy & scripts** and toggle or remove them individually. Matching
   scripts run in page context on decrypted HTML documents with support for
   `none`, `unsafeWindow`, `GM_addStyle`, and `GM_info` (no privileged
   cross-origin `GM_*` bridge). They follow `$extension`, `$document`, and
@@ -333,7 +333,7 @@ traffic encrypted.
   is also filtered in place when HTTPS inspection decrypts the app's DoH
   connection. Queries sent through Android's strict Private DNS (when a
   provider hostname is configured) or uninspected encrypted DNS bypass DNS
-  filtering. Enabling **Block Private DNS fallback (TCP 853)** lets Android's
+  filtering. Enabling **Block direct Private DNS (TCP port 853)** lets Android's
   automatic Private DNS fall back to filtered DNS, while strict Private DNS
   fails to resolve instead of falling back. Android may also answer from its
   shared resolver cache if another app recently looked up the same domain. With

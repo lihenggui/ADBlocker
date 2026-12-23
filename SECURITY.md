@@ -24,7 +24,7 @@ Queries to its virtual resolver use host rules.
 ## Reporting a vulnerability
 
 Use **Report a vulnerability** on the repository's **Security** tab to
-submit a private report. Include the ADBlocker version from `module.prop`,
+submit a private report. Include the ADBlocker version shown in Settings,
 the device model, the Android version, and the steps to reproduce the issue.
 
 ## What using it changes
@@ -246,8 +246,8 @@ A list can hide legitimate content, change the DOM, or alter page behavior.
 
 Stealth mode is off by default. Its five opt-in switches (hide third-party
 `Referer`, strip common tracking query parameters, strip `X-Client-Data`,
-send `Sec-GPC: 1`, and block third-party cookies) modify decrypted HTTP
-requests and responses. They follow `$stealth` exceptions against both
+send `Sec-GPC: 1` and `DNT: 1`, and block third-party cookies) modify
+decrypted HTTP requests and responses. They follow `$stealth` exceptions against both
 original and rewritten URLs, and may break cross-site logins or sites that
 depend on third-party cookies or referrers.
 
