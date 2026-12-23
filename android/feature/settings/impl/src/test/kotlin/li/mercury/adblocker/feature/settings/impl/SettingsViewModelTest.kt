@@ -68,6 +68,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import li.mercury.adblocker.core.ui.R as UiR
 
 // Under Robolectric for the document URI used to export logs.
 @RunWith(RobolectricTestRunner::class)
@@ -650,13 +651,13 @@ class SettingsViewModelTest {
         showSettings()
         vpnSwitch = FilterMethodSwitch.VpnTransferIncomplete()
         viewModel.switchToVpn()
-        assertEquals(li.mercury.adblocker.core.ui.R.string.core_ui_vpn_transfer_incomplete, takeMessageText())
+        assertEquals(UiR.string.core_ui_vpn_transfer_incomplete, takeMessageText())
 
         vpnSwitch = FilterMethodSwitch.VpnTransferIncomplete(setOf(VpnTransferPart.Apps, VpnTransferPart.Rules))
         viewModel.switchToVpn()
         val message = viewModel.pendingMessages.value.single().message
-        assertEquals(li.mercury.adblocker.core.ui.R.string.core_ui_vpn_transfer_apps, message.text)
-        assertEquals(listOf(li.mercury.adblocker.core.ui.R.string.core_ui_vpn_transfer_rules), message.additionalText)
+        assertEquals(UiR.string.core_ui_vpn_transfer_apps, message.text)
+        assertEquals(listOf(UiR.string.core_ui_vpn_transfer_rules), message.additionalText)
     }
 
     @Test
@@ -771,7 +772,7 @@ class SettingsViewModelTest {
         viewModel.switchToRoot()
         assertEquals(FilterMethod.Vpn, userData.userData.value.method)
         assertTrue(userData.userData.value.rootSwitchPending)
-        assertEquals(li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_start_text, takeMessageText())
+        assertEquals(UiR.string.core_ui_failure_root_start_text, takeMessageText())
     }
 
     @Test
@@ -782,7 +783,7 @@ class SettingsViewModelTest {
         showSettings()
         viewModel.updateRootMode()
         assertEquals(ModuleUpdate.Failed(LoadFailure.RootStartFailed), viewModel.uiState.value.update)
-        assertEquals(li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_start_text, takeMessageText())
+        assertEquals(UiR.string.core_ui_failure_root_start_text, takeMessageText())
     }
 
     @Test
@@ -810,7 +811,7 @@ class SettingsViewModelTest {
         showSettings()
         startResult = Result.failure(AbdException.RootStartFailed())
         viewModel.restartService()
-        assertEquals(li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_start_text, takeMessageText())
+        assertEquals(UiR.string.core_ui_failure_root_start_text, takeMessageText())
     }
 
     @Test

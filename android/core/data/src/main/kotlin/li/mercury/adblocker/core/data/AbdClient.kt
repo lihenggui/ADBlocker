@@ -67,6 +67,7 @@ import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DailyStats
 import li.mercury.adblocker.core.model.DnsConfig
+import li.mercury.adblocker.core.model.DnsMode
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilteredApp
 import li.mercury.adblocker.core.model.FilteringScope
@@ -452,7 +453,7 @@ internal class DefaultAbdClient @Inject constructor(
             add("set")
             add("--mode")
             add(config.mode.name.lowercase())
-            if (config.mode != li.mercury.adblocker.core.model.DnsMode.System) {
+            if (config.mode != DnsMode.System) {
                 add("--server")
                 add(config.server.orEmpty())
                 add("--bootstrap")

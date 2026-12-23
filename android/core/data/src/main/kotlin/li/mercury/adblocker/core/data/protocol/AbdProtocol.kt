@@ -54,6 +54,8 @@ import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.PinnedHost
+import li.mercury.adblocker.core.model.ProxyConfig
+import li.mercury.adblocker.core.model.ProxyMode
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleIssue
@@ -62,12 +64,14 @@ import li.mercury.adblocker.core.model.RuleIssueKind
 import li.mercury.adblocker.core.model.RuleIssueReason
 import li.mercury.adblocker.core.model.RuleSource
 import li.mercury.adblocker.core.model.RulesCheck
+import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.TemporaryChange
 import li.mercury.adblocker.core.model.TemporaryEntry
 import li.mercury.adblocker.core.model.TemporaryIssue
 import li.mercury.adblocker.core.model.TemporaryMode
 import li.mercury.adblocker.core.model.TemporaryState
 import li.mercury.adblocker.core.model.UpdateEvent
+import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.model.WatchEvent
 import java.time.Instant
@@ -646,9 +650,9 @@ private class StealthConfigDto(
     @SerialName("block_third_party_cookies") val blockThirdPartyCookies: Boolean = false,
 )
 
-fun parseStealthConfig(text: String): li.mercury.adblocker.core.model.StealthConfig = reading("stealth config") {
+fun parseStealthConfig(text: String): StealthConfig = reading("stealth config") {
     val dto = json.decodeFromString<StealthConfigDto>(text)
-    li.mercury.adblocker.core.model.StealthConfig(
+    StealthConfig(
         hideReferer = dto.hideReferer,
         stripTrackingParams = dto.stripTrackingParams,
         stripClientData = dto.stripClientData,
@@ -669,7 +673,7 @@ private class UserscriptDto(
     val bytes: Int = 0,
 )
 
-private fun UserscriptDto.toSummary() = li.mercury.adblocker.core.model.UserscriptSummary(
+private fun UserscriptDto.toSummary() = UserscriptSummary(
     id = id,
     name = name,
     version = version,
@@ -680,11 +684,11 @@ private fun UserscriptDto.toSummary() = li.mercury.adblocker.core.model.Userscri
     bytes = bytes,
 )
 
-fun parseUserscripts(text: String): List<li.mercury.adblocker.core.model.UserscriptSummary> = reading("userscripts") {
+fun parseUserscripts(text: String): List<UserscriptSummary> = reading("userscripts") {
     json.decodeFromString<List<UserscriptDto>>(text).map(UserscriptDto::toSummary)
 }
 
-fun parseUserscript(text: String): li.mercury.adblocker.core.model.UserscriptSummary = reading("userscript") {
+fun parseUserscript(text: String): UserscriptSummary = reading("userscript") {
     json.decodeFromString<UserscriptDto>(text).toSummary()
 }
 
@@ -699,13 +703,13 @@ private class ProxyConfigDto(
     @SerialName("udp_direct_fallback") val udpDirectFallback: Boolean = false,
 )
 
-fun parseProxyConfig(text: String): li.mercury.adblocker.core.model.ProxyConfig = reading("proxy config") {
+fun parseProxyConfig(text: String): ProxyConfig = reading("proxy config") {
     val dto = json.decodeFromString<ProxyConfigDto>(text)
-    li.mercury.adblocker.core.model.ProxyConfig(
+    ProxyConfig(
         mode = when (dto.mode) {
-            "socks5" -> li.mercury.adblocker.core.model.ProxyMode.Socks5
-            "http" -> li.mercury.adblocker.core.model.ProxyMode.Http
-            else -> li.mercury.adblocker.core.model.ProxyMode.Off
+            "socks5" -> ProxyMode.Socks5
+            "http" -> ProxyMode.Http
+            else -> ProxyMode.Off
         },
         host = dto.host,
         port = dto.port,

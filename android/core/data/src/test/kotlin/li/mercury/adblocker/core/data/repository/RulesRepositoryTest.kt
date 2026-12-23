@@ -33,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
+import java.io.InputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -177,7 +178,7 @@ class RulesRepositoryTest {
     @Test
     fun aFileOverTheLimitIsRefusedWithoutBeingReadWhole() {
         var read = 0
-        val endless = object : java.io.InputStream() {
+        val endless = object : InputStream() {
             override fun read(): Int = 'a'.code.also { read++ }
         }
         assertFailsWith<RulesTooLargeException> { readLimited(endless, max = 1_000) }

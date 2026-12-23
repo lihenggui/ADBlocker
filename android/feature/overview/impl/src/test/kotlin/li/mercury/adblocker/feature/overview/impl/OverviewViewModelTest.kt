@@ -74,6 +74,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import li.mercury.adblocker.core.ui.R as UiR
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OverviewViewModelTest {
@@ -457,7 +458,7 @@ class OverviewViewModelTest {
         viewModel.startService()
         runCurrent()
         assertEquals(
-            li.mercury.adblocker.core.ui.R.string.core_ui_failure_root_start_text,
+            UiR.string.core_ui_failure_root_start_text,
             viewModel.pendingMessages.value.single().message.text,
         )
     }

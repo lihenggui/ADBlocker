@@ -104,7 +104,7 @@ fun relativeTime(time: Instant, now: Instant, locale: Locale = Locale.getDefault
         days < 1 -> formatter.format((elapsed / SECONDS_PER_HOUR).toDouble(), direction, RelativeUnit.HOURS)
         days == 1L -> formatter.format(direction, AbsoluteUnit.DAY)
         days < DAYS_PER_WEEK * 2 -> formatter.format(days.toDouble(), direction, RelativeUnit.DAYS)
-        else -> DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(java.util.Date.from(time))
+        else -> DateFormat.getDateInstance(DateFormat.MEDIUM, locale).format(Date.from(time))
     }
     return if (locale.language == "zh") spacedHan(text) else text
 }

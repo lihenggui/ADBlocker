@@ -161,8 +161,9 @@ class AdvancedSettingsViewModel @AssistedInject constructor(
 
             else -> scripts
         }
-        val effectiveDns = if (draft != null && data.dnsConfig !is ReadState.Available && dnsBaseline != null) {
-            ReadState.Available(dnsBaseline!!)
+        val baseline = dnsBaseline
+        val effectiveDns = if (draft != null && data.dnsConfig !is ReadState.Available && baseline != null) {
+            ReadState.Available(baseline)
         } else {
             data.dnsConfig
         }
