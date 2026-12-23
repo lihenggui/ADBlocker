@@ -18,7 +18,7 @@ use hyper::header::{HeaderValue, ORIGIN, RANGE, REFERER, UPGRADE};
 use hyper::{HeaderMap, Method, Request};
 
 use super::{Shared, trace};
-use crate::filter::{AppFilters, Page, Redirect};
+use crate::filter::{AppFilters, Filters, Page, Redirect};
 use crate::live::Observation;
 use crate::protocol_types::{LocalAction, Stage};
 use crate::rewrite::RewritePlan;
@@ -332,6 +332,14 @@ impl<'a> MatchedRequest<'a> {
             .evaluate(self.filters, &self.url, kind, include_transforms)
     }
 
+    /// Whether an exception for the request, as the app made it or as it was
+    /// rewritten, turns tracking protection off.
+    pub(super) fn stealth_disabled(&self, filters: &Filters) -> bool {
+        let disabled =
+            |url: &str| filters.stealth_disabled(url, self.metadata.page, self.metadata.method);
+        disabled(&self.url) || (self.url != self.original_url && disabled(self.original_url))
+    }
+
     pub(super) fn temporarily_allowed(&self, kind: RequestKind) -> bool {
         let effect = self.shared.ctx.services.policy.temporary.effect(
             &self.shared.package,
@@ -413,7 +421,6 @@ pub(super) fn permits_body_rewrite<B>(req: &Request<B>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::Filters;
 
     #[test]
     fn a_request_is_of_the_kind_the_browser_says_or_its_name_suggests() {

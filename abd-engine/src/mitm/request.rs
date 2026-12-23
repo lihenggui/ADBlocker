@@ -217,15 +217,8 @@ fn apply_stealth<'a>(
     mut rewrite: RewritePlan,
 ) -> RequestPlan<'a> {
     let config = request.shared.ctx.stealth_config();
-    let stealth_disabled =
-        filters.stealth_disabled(&request.url, request.metadata.page, request.metadata.method)
-            || (request.url != request.original_url
-                && filters.stealth_disabled(
-                    request.original_url,
-                    request.metadata.page,
-                    request.metadata.method,
-                ));
-    if request.metadata.permits_actions && config.is_enabled() && !stealth_disabled {
+    if request.metadata.permits_actions && config.is_enabled() && !request.stealth_disabled(filters)
+    {
         if config.strip_tracking_params
             && matches!(*req.method(), hyper::Method::GET | hyper::Method::HEAD)
             && let Some(stripped) = stealth::strip_tracking_params(&request.url)
