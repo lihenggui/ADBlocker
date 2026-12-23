@@ -20,6 +20,7 @@
 # The installer must not unpack the whole archive: it carries a daemon for
 # each architecture, and only this device's is wanted. The archive is also
 # the app's APK (scripts/build.sh), whose files are of no use to the module.
+# shellcheck disable=SC2034
 SKIPUNZIP=1
 
 APP_PACKAGE=li.mercury.adblocker

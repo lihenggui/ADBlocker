@@ -156,7 +156,7 @@ called() {
 # The supervisor is done once the daemon it started has ended: nothing of a
 # start is then left running, and the next step sees all of its calls.
 await_start() {
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
         if grep -q 'daemon exited normally' "$data/abd.log" 2>/dev/null &&
             [ ! -e "$data/supervisor.pid" ]; then
             return 0
@@ -352,7 +352,7 @@ EOF
     reinstall-incomplete)
         # As after a power loss in the middle of a removal by other hands.
         installed_by_app
-        rm -r "$direct/bin" "$direct/uninstall.sh" "$direct/module.prop"
+        rm -r "${direct:?}/bin" "$direct/uninstall.sh" "$direct/module.prop"
         direct_sh install "$fixture/module.zip" || fail "the installation failed"
         starts direct
         stopped_first
@@ -369,7 +369,7 @@ EOF
     boot-app-gone-incomplete)
         installed_by_app
         mkdir -p "$data/ca" "$data/store"
-        rm -r "$direct/bin" "$direct/uninstall.sh"
+        rm -r "${direct:?}/bin" "$direct/uninstall.sh"
         printf '%s\n' 'com.android.shell 2000 0 /data/user/0/com.android.shell' >"$packages"
         sh "$launcher" || fail "the launcher failed"
         test ! -e "$data" || fail "the key or the data outlived the app"

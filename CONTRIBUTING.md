@@ -30,9 +30,12 @@ open a pull request:
 cargo fmt --all --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+cargo check --locked --manifest-path fuzz/Cargo.toml --bins --target-dir target
 cargo deny check
 sh scripts/check-engine-jni.sh
 for s in module/*.sh scripts/*.sh scripts/check/*.sh scripts/check/http3/*.sh; do bash -n "$s"; done
+shellcheck -S warning -s sh -x module/*.sh
+shellcheck -S warning -a -x scripts/*.sh scripts/check/http3/*.sh
 sh scripts/check-module-uninstall.sh
 sh scripts/check-module-boot.sh
 sh scripts/check-module-direct.sh
