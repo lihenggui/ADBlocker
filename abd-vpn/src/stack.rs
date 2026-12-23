@@ -24,11 +24,11 @@
 //! the bytes of a connection read and written, by whoever drives it
 //! (`tunnel/`). That is also what lets it be tested with no device.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
+use smoltcp::iface::{Config, Interface, PollResult, SocketHandle, SocketSet};
 use smoltcp::phy::{self, DeviceCapabilities, Medium};
 use smoltcp::socket::tcp;
 use smoltcp::time::Instant;
@@ -138,7 +138,8 @@ impl phy::Device for Queues {
     }
 
     fn transmit(&mut self, _: Instant) -> Option<Tx<'_>> {
-        Some(Tx(&mut self.to_apps))
+        // Refused, a packet stays with its socket; taken, it would be lost.
+        (self.to_apps.ready.len() < MAX_QUEUE).then_some(Tx(&mut self.to_apps))
     }
 
     fn capabilities(&self) -> DeviceCapabilities {
@@ -150,7 +151,7 @@ impl phy::Device for Queues {
 }
 
 /// A connection of an app, by a number that is never given twice.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(u64);
 
 /// A connection an app has made: from where, and to which server.
@@ -173,10 +174,37 @@ pub enum Read {
 }
 
 struct Flow {
+    /// The connection's socket alone: a set is gone through whole for each
+    /// packet, and for each pass over its timers.
+    sockets: SocketSet<'static>,
     handle: SocketHandle,
     ends: Ends,
     /// Whether it has been told of as opened.
     told: bool,
+    /// When the socket next has something to do, as `Stack::timers` has it.
+    due: Option<Instant>,
+}
+
+impl Flow {
+    fn socket(&self) -> &tcp::Socket<'static> {
+        self.sockets.get(self.handle)
+    }
+
+    fn tell_opened(&mut self, id: Id, opened: &mut VecDeque<Opened>) {
+        if !self.told
+            && !matches!(
+                self.socket().state(),
+                tcp::State::Closed | tcp::State::SynReceived
+            )
+        {
+            self.told = true;
+            opened.push_back(Opened {
+                id,
+                app: self.ends.0,
+                server: self.ends.1,
+            });
+        }
+    }
 }
 
 pub struct Stack {
@@ -184,16 +212,17 @@ pub struct Stack {
     started: TokioInstant,
     iface: Interface,
     queues: Queues,
-    sockets: SocketSet<'static>,
     flows: HashMap<Id, Flow>,
     by_ends: HashMap<Ends, Id>,
+    /// When each connection that waits for a time is due, soonest first.
+    timers: BTreeSet<(Instant, Id)>,
     /// The beginnings taken and not yet seen by `poll`, which are to be
     /// answered: no more than the packets waiting, and none after it.
     beginning: HashSet<Ends>,
     opened: VecDeque<Opened>,
-    /// At most MAX_FLOWS live IDs, plus removals until the next pump.
+    /// The connections to look at in the next pass. At most MAX_FLOWS live
+    /// IDs, plus removals until the next pump.
     changed: HashSet<Id>,
-    all: bool,
     next: u64,
 }
 
@@ -248,13 +277,12 @@ impl Stack {
             started: TokioInstant::now(),
             iface,
             queues,
-            sockets: SocketSet::new(Vec::new()),
             flows: HashMap::new(),
             by_ends: HashMap::new(),
+            timers: BTreeSet::new(),
             beginning: HashSet::new(),
             opened: VecDeque::new(),
             changed: HashSet::new(),
-            all: false,
             next: 0,
         }
     }
@@ -277,10 +305,8 @@ impl Stack {
     /// Makes somebody to answer the beginning of the connection `ends`, in
     /// the place of its server.
     ///
-    /// It listens for a beginning to that server from any port, so it is
-    /// made only as its own beginning is the next packet seen, and never
-    /// left listening after it (`poll`): of two that listened at once for
-    /// the same server, either could take the other's app for its own.
+    /// It is made only as its own beginning is the next packet seen, and
+    /// never left listening after it (`poll`).
     fn listen(&mut self, ends: Ends) {
         let buffer = || tcp::SocketBuffer::new(vec![0; BUFFER]);
         let mut socket = tcp::Socket::new(buffer(), buffer());
@@ -297,14 +323,17 @@ impl Stack {
         if socket.listen(server).is_ok() {
             let id = Id(self.next);
             self.next += 1;
-            let handle = self.sockets.add(socket);
+            let mut sockets = SocketSet::new(Vec::with_capacity(1));
+            let handle = sockets.add(socket);
             self.by_ends.insert(ends, id);
             self.flows.insert(
                 id,
                 Flow {
+                    sockets,
                     handle,
                     ends,
                     told: false,
+                    due: None,
                 },
             );
         }
@@ -336,9 +365,14 @@ impl Stack {
         self.queues.to_apps.recycle(packet);
     }
 
-    /// Process the packets and writes waiting in this pass.
+    fn now(&self) -> Instant {
+        Instant::from_micros(self.started.elapsed().as_micros() as i64)
+    }
+
+    /// Processes the packets, the writes and the timers that are due. Only
+    /// the connections these are of are looked at, however many are held.
     pub fn poll(&mut self) {
-        let now = Instant::from_micros(self.started.elapsed().as_micros() as i64);
+        let now = self.now();
         while let Some(packet) = self.queues.from_apps.ready.front() {
             let tcp = tcp_ends(packet);
             if let Some((ends, true)) = tcp
@@ -348,47 +382,55 @@ impl Stack {
             {
                 self.listen(ends);
             }
-            let ends = tcp.map(|(ends, _)| ends);
-            let id = ends.and_then(|ends| self.by_ends.get(&ends).copied());
+            let id = tcp.and_then(|(ends, _)| self.by_ends.get(&ends).copied());
+            let Some(id) = id else {
+                // Of no connection: answered with a reset, if at all.
+                let mut nobody = SocketSet::new(Vec::new());
+                self.iface
+                    .poll_ingress_single(now, &mut self.queues, &mut nobody);
+                continue;
+            };
+            let flow = self.flows.get_mut(&id).expect("flow in endpoint index");
             self.iface
-                .poll_ingress_single(now, &mut self.queues, &mut self.sockets);
-            if let Some(id) = id {
-                // Still listening, its beginning was not taken; listening
-                // again, the app reset it before it opened. Either way it
-                // would take the next beginning to this server, from any
-                // port, which may be the next packet, and tell of it with
-                // this one's app.
-                if self.state(id) == tcp::State::Listen {
-                    self.forget(id);
-                    continue;
-                }
-                self.changed.insert(id);
-                // Deliver an opening even if a following packet in
-                // this batch closes the same connection.
-                let flow = self.flows.get_mut(&id).expect("flow in endpoint index");
-                Self::opened_if_ready(id, flow, &self.sockets, &mut self.opened);
-            } else if ends.is_none() {
-                self.all = true;
+                .poll_ingress_single(now, &mut self.queues, &mut flow.sockets);
+            // Still listening, its beginning was not taken; listening
+            // again, the app reset it before it opened. A listener has no
+            // timeout and would hold its place for ever.
+            if flow.socket().state() == tcp::State::Listen {
+                self.forget(id);
+                continue;
             }
+            self.changed.insert(id);
+            // Deliver an opening even if a following packet in
+            // this batch closes the same connection.
+            flow.tell_opened(id, &mut self.opened);
         }
         // Every packet waiting has been seen, each beginning among them.
         self.beginning.clear();
-        self.iface.poll(now, &mut self.queues, &mut self.sockets);
-        if std::mem::take(&mut self.all) {
-            self.changed.extend(self.flows.keys().copied());
-        }
+        let due = self.timers.iter().take_while(|&&(at, _)| at <= now);
+        self.changed.extend(due.map(|&(_, id)| id));
         let mut gone = Vec::new();
         for &id in &self.changed {
             let Some(flow) = self.flows.get_mut(&id) else {
                 continue;
             };
-            let socket = self.sockets.get::<tcp::Socket>(flow.handle);
-            // None is left listening by the packets above; were one, it
-            // would have no timeout and hold its place for ever.
-            if matches!(socket.state(), tcp::State::Closed | tcp::State::Listen) {
+            while self
+                .iface
+                .poll_egress(now, &mut self.queues, &mut flow.sockets)
+                == PollResult::SocketStateChanged
+            {}
+            let due = self.iface.poll_at(now, &flow.sockets);
+            // With something due, it still has its reset to send.
+            if due.is_none() && flow.socket().state() == tcp::State::Closed {
                 gone.push(id);
-            } else {
-                Self::opened_if_ready(id, flow, &self.sockets, &mut self.opened);
+                continue;
+            }
+            if due != flow.due {
+                if let Some(at) = flow.due {
+                    self.timers.remove(&(at, id));
+                }
+                self.timers.extend(due.map(|at| (at, id)));
+                flow.due = due;
             }
         }
         for id in gone {
@@ -396,37 +438,11 @@ impl Stack {
         }
     }
 
-    /// Only the final pass before sleeping needs to scan all socket timers.
-    pub fn poll_delay(&mut self) -> Option<Duration> {
-        let now = Instant::from_micros(self.started.elapsed().as_micros() as i64);
-        self.iface
-            .poll_delay(now, &self.sockets)
-            .map(Duration::from)
-    }
-
-    fn opened_if_ready(
-        id: Id,
-        flow: &mut Flow,
-        sockets: &SocketSet<'_>,
-        opened: &mut VecDeque<Opened>,
-    ) {
-        if !flow.told
-            && !matches!(
-                sockets.get::<tcp::Socket>(flow.handle).state(),
-                tcp::State::Closed | tcp::State::Listen | tcp::State::SynReceived
-            )
-        {
-            flow.told = true;
-            opened.push_back(Opened {
-                id,
-                app: flow.ends.0,
-                server: flow.ends.1,
-            });
-        }
-    }
-
-    pub fn refresh_all(&mut self) {
-        self.all = true;
+    /// How long until a timer is due, if any is set.
+    pub fn poll_delay(&self) -> Option<Duration> {
+        let &(at, _) = self.timers.first()?;
+        let now = self.now();
+        Some((at.max(now) - now).into())
     }
 
     pub fn take_changes(&mut self, changes: &mut HashSet<Id>) {
@@ -442,7 +458,9 @@ impl Stack {
     fn forget(&mut self, id: Id) {
         if let Some(flow) = self.flows.remove(&id) {
             self.by_ends.remove(&flow.ends);
-            self.sockets.remove(flow.handle);
+            if let Some(at) = flow.due {
+                self.timers.remove(&(at, id));
+            }
         }
     }
 
@@ -451,15 +469,9 @@ impl Stack {
         self.opened.pop_front()
     }
 
-    fn state(&self, id: Id) -> tcp::State {
-        self.sockets
-            .get::<tcp::Socket>(self.flows[&id].handle)
-            .state()
-    }
-
     fn socket(&mut self, id: Id) -> Option<&mut tcp::Socket<'static>> {
-        let handle = self.flows.get(&id)?.handle;
-        Some(self.sockets.get_mut::<tcp::Socket>(handle))
+        let flow = self.flows.get_mut(&id)?;
+        Some(flow.sockets.get_mut(flow.handle))
     }
 
     /// Reads what the app sent on a connection.
@@ -469,7 +481,10 @@ impl Stack {
         };
         if socket.can_recv() {
             match socket.recv_slice(into) {
-                Ok(n) if n > 0 => Read::Data(n),
+                Ok(n) if n > 0 => {
+                    self.changed.insert(id);
+                    Read::Data(n)
+                }
                 Ok(_) => Read::Wait,
                 Err(_) => Read::End,
             }
@@ -497,15 +512,21 @@ impl Stack {
         // This fails only with nothing to read.
         let n = socket.recv_slice(&mut rest).unwrap_or(0);
         rest.truncate(n);
+        self.changed.insert(id);
         Some(rest)
     }
 
     /// Writes to the app as much of `bytes` as there is room for, and says
     /// how much that was. None is written to a connection that is no more.
     pub fn write(&mut self, id: Id, bytes: &[u8]) -> usize {
-        self.socket(id)
+        let wrote = self
+            .socket(id)
             .and_then(|socket| socket.send_slice(bytes).ok())
-            .unwrap_or(0)
+            .unwrap_or(0);
+        if wrote > 0 {
+            self.changed.insert(id);
+        }
+        wrote
     }
 
     /// Whether the app can still be written to.
@@ -682,9 +703,31 @@ mod tests {
         assert!(stack.transmit().is_some());
         assert!(stack.has(id));
         tokio::time::advance(Duration::from_secs(241)).await;
-        stack.refresh_all();
         stack.poll();
         assert!(!stack.has(id));
+    }
+
+    #[test]
+    fn a_reset_waits_for_room_among_the_packets_out() {
+        let (mut app, mut stack) = (App::new(), Stack::new(MTU));
+        app.connect("93.184.216.34:443");
+        settle(&mut app, &mut stack);
+        let id = stack.opened().unwrap().id;
+        while stack.queues.to_apps.copy(&[]) {}
+
+        stack.reset(id);
+        stack.poll();
+        assert!(stack.has(id));
+        assert_eq!(stack.poll_delay(), Some(Duration::ZERO));
+        while let Some(packet) = stack.transmit() {
+            assert!(packet.is_empty());
+        }
+
+        stack.poll();
+        assert!(!stack.has(id));
+        let reset = stack.transmit().unwrap();
+        let ip = Ipv4Packet::new_checked(reset.as_slice()).unwrap();
+        assert!(TcpPacket::new_checked(ip.payload()).unwrap().rst());
     }
 
     #[test]
@@ -767,6 +810,7 @@ mod tests {
         assert_eq!(&buf[..n], b"bye");
         assert!(!app.socket(handle).may_recv());
         assert!(stack.is_empty());
+        assert_eq!(stack.poll_delay(), None);
         assert_eq!(stack.read(id, &mut buf), Read::End);
         assert_eq!(stack.write(id, b"late"), 0);
     }
@@ -853,7 +897,6 @@ mod tests {
         stack.receive(&segment(40001, TcpControl::Rst, 101, None));
         stack.poll();
         tokio::time::advance(Duration::from_secs(3600)).await;
-        stack.refresh_all();
         stack.poll();
         assert!(stack.is_empty());
         assert_eq!(stack.opened(), None);
@@ -913,23 +956,27 @@ mod tests {
         assert!(stack.is_empty());
         stack.poll();
         assert_eq!(stack.len(), ports.len());
-        for (n, port) in ports.into_iter().enumerate() {
-            let packet = stack.transmit().unwrap();
+        let mut left = ports.to_vec();
+        while let Some(packet) = stack.transmit() {
             let ip = Ipv4Packet::new_checked(packet.as_slice()).unwrap();
             let tcp = TcpPacket::new_checked(ip.payload()).unwrap();
-            // Each is answered at its own port, for what it sent.
-            assert_eq!(tcp.dst_port(), port);
-            assert_eq!(tcp.ack_number().0 as u32, 100 * n as u32 + 1);
+            // Each is answered once at its own port, for what it sent.
+            let port = tcp.dst_port();
+            left.remove(left.iter().position(|&p| p == port).unwrap());
+            let sent = 100 * ports.iter().position(|&p| p == port).unwrap() as u32;
+            assert_eq!(tcp.ack_number().0 as u32, sent + 1);
             let theirs = tcp.seq_number().0 as u32;
-            let ack = segment(port, TcpControl::None, 100 * n as u32 + 1, Some(theirs + 1));
+            let ack = segment(port, TcpControl::None, sent + 1, Some(theirs + 1));
             stack.receive(&ack);
         }
+        assert!(left.is_empty());
         stack.poll();
         let mut told = Vec::new();
         while let Some(opened) = stack.opened() {
             told.push(opened.app.port());
         }
-        assert_eq!(told, ports);
+        told.sort_unstable();
+        assert_eq!(told, [40001, 40002, 40003]);
     }
 
     #[test]
@@ -951,7 +998,6 @@ mod tests {
         stack.poll();
         let theirs = syn_ack(&mut stack);
         stack.receive(&syn);
-        stack.refresh_all();
         stack.poll();
         assert_eq!(stack.len(), 1);
         stack.receive(&segment(40001, TcpControl::None, 101, Some(theirs + 1)));
