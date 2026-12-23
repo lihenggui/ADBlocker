@@ -2,6 +2,41 @@
 
 English | [Русский](SECURITY.ru.md)
 
+ADBlocker has to look at the network traffic of your apps to filter it. This
+page says what it can see, how it protects that access and what the risks are.
+
+## In short
+
+- Filtering happens on your device, and ADBlocker sends no telemetry. By default
+  its logs do not name the sites you visit. It does remember, on the device
+  only, which sites an app refused its certificate for.
+- With **URL filtering** on, which is the default, it decrypts the HTTPS
+  traffic of the apps you filter where they accept its certificate, and
+  encrypts it again to the site. With it off, HTTPS stays encrypted, and
+  ADBlocker sees only which server an app contacts. Plain HTTP is not encrypted,
+  so it can be read either way.
+- Many banks and payment services are on a list of sites that stay encrypted.
+  The list is not complete. For an app or a site that matters to you, turn off
+  HTTPS filtering for the app or add the site to the HTTPS exclusions.
+- The key of its certificate is created on your device and is not in any
+  backup. Somebody who got hold of it could pose as any site to the apps that
+  trust the certificate.
+- For decrypted connections, ADBlocker checks the site's certificate in place
+  of the app. It leaves out some checks that browsers make, such as whether the
+  certificate was revoked.
+- In VPN mode, any app in the same profile that accepts user certificates can
+  trust the certificate you install, also an app you do not filter. Remove it in
+  Android's settings when you stop using ADBlocker.
+- Filter lists can change the pages they apply to. Add only lists you trust.
+
+## Reporting a vulnerability
+
+Use **Report a vulnerability** on the repository's **Security** tab to
+submit a private report. Include the ADBlocker version shown in Settings,
+the device model, the Android version, and the steps to reproduce the issue.
+
+## What it can read
+
 With **URL filtering** off, ADBlocker can check the remote address and
 visible host name of an HTTPS connection. The request path and contents
 stay encrypted. With **URL filtering** on, ADBlocker decrypts eligible
@@ -20,12 +55,6 @@ without inspection. The VPN applies these rules to TCP and UDP. Root mode
 applies them to captured TCP on ports 80 and 443. The VPN checks an app's
 own DNS destination against address rules before applying host rules.
 Queries to its virtual resolver use host rules.
-
-## Reporting a vulnerability
-
-Use **Report a vulnerability** on the repository's **Security** tab to
-submit a private report. Include the ADBlocker version shown in Settings,
-the device model, the Android version, and the steps to reproduce the issue.
 
 ## What using it changes
 
