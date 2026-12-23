@@ -17,6 +17,7 @@
 
 use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
+use abd_engine::tls::crypto_provider;
 use anyhow::{Context, Result, ensure};
 use bytes::{Buf, Bytes};
 use quinn::{
@@ -37,7 +38,8 @@ fn cert(path: &Path) -> Result<CertificateDer<'static>> {
 }
 
 fn server(addr: SocketAddr, chain: Vec<CertificateDer<'static>>, key: &Path) -> Result<Endpoint> {
-    let mut tls = rustls::ServerConfig::builder()
+    let mut tls = rustls::ServerConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(chain, PrivatePkcs8KeyDer::from(std::fs::read(key)?).into())?;
     tls.alpn_protocols = vec![b"h3".to_vec()];
@@ -90,7 +92,8 @@ async fn connect(
     host: &str,
     roots: rustls::RootCertStore,
 ) -> Result<(Endpoint, quinn::Connection)> {
-    let mut tls = rustls::ClientConfig::builder()
+    let mut tls = rustls::ClientConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];
@@ -313,7 +316,8 @@ async fn check_refusal(addr: SocketAddr) -> Result<()> {
 
 async fn cosmetic_origin(addr: SocketAddr, crt: &Path, key: &Path) -> Result<()> {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let tls = rustls::ServerConfig::builder()
+    let tls = rustls::ServerConfig::builder_with_provider(crypto_provider())
+        .with_safe_default_protocol_versions()?
         .with_no_client_auth()
         .with_single_cert(
             vec![cert(crt)?],
