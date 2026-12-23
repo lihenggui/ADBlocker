@@ -573,7 +573,7 @@ element hiding for individual apps.
 Stealth mode (`stealth`, all switches off by default) has five independent
 HTTP transforms for decrypted requests and responses: hiding third-party
 `Referer`, stripping common tracking query parameters, stripping
-`X-Client-Data`, sending `Sec-GPC: 1`, and blocking third-party
+`X-Client-Data`, sending `Sec-GPC: 1` and `DNT: 1`, and blocking third-party
 `Cookie`/`Set-Cookie` headers. Each transform follows `$stealth` exceptions
 checked against both the original and transformed URLs. See
 [SECURITY.md](../SECURITY.md#hiding-page-elements) for the CSP and trust

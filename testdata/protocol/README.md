@@ -4,7 +4,7 @@ The app reads the daemon's state only through `abd` commands run as root,
 each printing JSON. Every file here is one command's output for a known
 state, and the tests of both sides read it:
 
-- The daemon tests in `abd-engine/src/protocol.rs` and `abd/src/apps.rs`
+- The daemon tests in `abd-engine/src/protocol.rs` and `abd-engine/src/apps.rs`
   build each output from the state the file describes and compare it as JSON.
 - `AbdProtocolTest.kt` (`:core:data`) parses each file and checks the
   meaning the app takes from it.
