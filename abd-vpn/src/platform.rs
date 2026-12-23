@@ -39,13 +39,14 @@ pub trait Platform: Send + Sync {
     fn owner(&self, protocol: i32, app: SocketAddr, server: SocketAddr) -> Option<u32>;
     /// The UID of a package, if it is installed.
     fn uid_of(&self, package: &str) -> Option<u32>;
-    /// Confirmed personal UIDs and their current stable selection identities.
+    /// Confirmed personal UIDs and their current stable selection identities,
+    /// or `None` when Android did not list the installed apps.
     fn personal_app_identities(
         &self,
         _exclusions: &BTreeSet<&str>,
         _user_only: bool,
-    ) -> BTreeMap<u32, String> {
-        BTreeMap::new()
+    ) -> Option<BTreeMap<u32, String>> {
+        Some(BTreeMap::new())
     }
     /// Whether the user has the authority among the certificates the
     /// device trusts.

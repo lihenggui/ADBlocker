@@ -27,7 +27,7 @@ use std::io::Write as _;
 use std::sync::Arc;
 
 use abd_engine::{ca, live, protocol, runtime};
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 
 use crate::paths::{Module as _, Paths};
 use crate::{android, handoff, lifecycle, system_roots};
@@ -148,14 +148,14 @@ impl abd_engine::cli::Host for Daemon<'_> {
             .map(|state| state.profile_tls)
             .unwrap_or_default()
     }
-    fn personal_app_identities(&self, exclusions: &BTreeSet<&str>, user_only: bool) -> Vec<String> {
-        // An empty list is all the engine's commands can be given here; say
-        // that it is not what Android answered.
-        android::personal_app_identities(exclusions, user_only)
-            .inspect_err(|error| eprintln!("apps: could not list personal apps: {error:#}"))
-            .unwrap_or_default()
-            .into_values()
-            .collect()
+    fn personal_app_identities(
+        &self,
+        exclusions: &BTreeSet<&str>,
+        user_only: bool,
+    ) -> Result<Vec<String>> {
+        let personal = android::personal_app_identities(exclusions, user_only)
+            .context("could not list personal apps")?;
+        Ok(personal.into_values().collect())
     }
     fn report_app_eligibility(&self, listed: &mut [protocol::App]) {
         android::report_app_eligibility(listed);

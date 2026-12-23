@@ -132,12 +132,13 @@ impl Host for InApp<'_> {
         &self,
         exclusions: &std::collections::BTreeSet<&str>,
         user_only: bool,
-    ) -> Vec<String> {
-        self.0
+    ) -> Result<Vec<String>> {
+        let personal = self
+            .0
             .engine
             .personal_app_identities(exclusions, user_only)
-            .into_values()
-            .collect()
+            .context("could not list personal apps")?;
+        Ok(personal.into_values().collect())
     }
     fn filter_restorable_apps(&self, apps: &[&str]) -> Result<Vec<String>> {
         Ok(apps

@@ -357,6 +357,7 @@ fn publish(
         pauses,
         wanted,
         apps,
+        unavailable,
         ..
     } = selection;
     // Prepare the trust mounts even for paused personal apps so HTTPS
@@ -381,18 +382,9 @@ fn publish(
     mounts.set_apps(Arc::new(mount_apps));
     // Not waited for: each process is entered by a process of its own.
     spawn_release(mounts);
-    // A paused app, or an app whose profile is unavailable, is still chosen.
-    let still_filtered = wanted.as_deref().map(|wanted| {
-        abd_engine::apps::in_scope(
-            wanted,
-            settings.scope,
-            |saved| saved.into_iter().collect::<BTreeSet<_>>(),
-            |kept, _| {
-                // Excluded or removed personal apps leave no pin history.
-                kept.extend(apps.values().map(String::as_str));
-            },
-        )
-    });
+    let still_filtered = wanted
+        .as_deref()
+        .and_then(|wanted| still_filtered(wanted, settings.scope, apps, *unavailable));
     let active_count = ctx.publish_selection(
         *settings,
         still_filtered.as_ref(),
@@ -400,6 +392,29 @@ fn publish(
         mitm::SelectionUpdate::Root(std::mem::take(&mut selection.profile_tls)),
     );
     (active_count, count - active_count)
+}
+
+/// The apps whose pins are kept: a paused app, or an app whose profile is
+/// unavailable, is still chosen. `None` when an automatic scope could not be
+/// read in full, since an app missing from it may still be filtered.
+pub(super) fn still_filtered<'a>(
+    wanted: &'a str,
+    scope: Scope,
+    apps: &'a BTreeMap<u32, String>,
+    unavailable: bool,
+) -> Option<BTreeSet<&'a str>> {
+    if unavailable && scope.is_automatic() {
+        return None;
+    }
+    Some(abd_engine::apps::in_scope(
+        wanted,
+        scope,
+        |saved| saved.into_iter().collect::<BTreeSet<_>>(),
+        |kept, _| {
+            // Excluded or removed personal apps leave no pin history.
+            kept.extend(apps.values().map(String::as_str));
+        },
+    ))
 }
 
 /// Compare complete profile/package identities before removing paused

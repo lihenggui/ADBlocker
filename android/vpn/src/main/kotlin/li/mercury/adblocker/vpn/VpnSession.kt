@@ -155,6 +155,8 @@ internal class VpnSession(
     @Volatile
     private var pauseEnd: Job? = null
 
+    private var appsRetry: Job? = null
+
     // Conflated: however many changes come at once, one refresh follows.
     private val refreshes = Channel<Unit>(Channel.CONFLATED)
     private val networkChanges = Channel<Unit>(Channel.CONFLATED)
@@ -274,7 +276,12 @@ internal class VpnSession(
             return false
         }
         if (config.scope.isAutomatic) {
-            val inventory = personalAppInventory()
+            val inventory = suspendRunCatching { personalAppInventory() }.getOrElse {
+                Timber.w("vpn: installed apps: %s", it.javaClass.simpleName)
+                personalAppsStale.set(true)
+                reloadIfAsked()
+                return withoutApps(starting).also { runs -> if (runs) readAppsLater() }
+            }
             val selected = inventory
                 .filter { !config.scope.userAppsOnly || it.isUserApp }
                 .filterNot { it.isExcluded(config.excluded) }
@@ -288,17 +295,30 @@ internal class VpnSession(
         reloadIfAsked()
         val chosen = suspendRunCatching { vpnApps.apps() }.getOrElse {
             Timber.w("vpn: chosen apps: %s", it.javaClass.simpleName)
-            // One that cannot start ends; one that runs goes on as it is.
-            if (starting) {
-                end(VpnState.Failed)
-                return false
-            }
-            show()
-            publish(running.status.value.state)
-            return true
+            return withoutApps(starting)
         }
         val wanted = allowedApps(chosen, ownPackage, host::uidOf)
         return refreshRoutes(wanted, wanted.size)
+    }
+
+    /** The engine reads the apps again by itself, but only the session can route them. */
+    private fun readAppsLater() {
+        appsRetry?.cancel()
+        appsRetry = scope.launch {
+            delay(APPS_RETRY_MS)
+            refreshes.trySend(Unit)
+        }
+    }
+
+    /** The apps to route could not be read: a VPN that cannot start ends, and one that runs goes on as it is. */
+    private suspend fun withoutApps(starting: Boolean): Boolean {
+        if (starting) {
+            end(VpnState.Failed)
+            return false
+        }
+        show()
+        publish(running.status.value.state)
+        return true
     }
 
     /**
@@ -442,6 +462,8 @@ internal class VpnSession(
         host.filteringEnded(interrupted)
         pauseEnd?.cancel()
         pauseEnd = null
+        appsRetry?.cancel()
+        appsRetry = null
         stopStack()
         routed = null
         personalApps = null
@@ -464,6 +486,8 @@ internal class VpnSession(
 
         /** After the end of a pause, so that the engine has ended it when it is read again. */
         const val PAUSE_END_MARGIN_MS = 1_000L
+
+        const val APPS_RETRY_MS = 5_000L
     }
 }
 

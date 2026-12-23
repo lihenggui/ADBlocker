@@ -111,7 +111,7 @@ fn listed_apps(ctx: &Ctx<'_>) -> Result<Vec<protocol::App>> {
     let Ctx { paths, host, .. } = *ctx;
     let settings = ctx.settings()?;
     let text = files::read_text(&paths.apps(), apps::MAX_FILE)?;
-    let selected = scoped_apps(&text, settings.scope, host);
+    let selected = scoped_apps(&text, settings.scope, host)?;
     let names: Vec<_> = selected.iter().map(String::as_str).collect();
     let mut apps = protocol::app_levels(
         paths,
@@ -120,20 +120,26 @@ fn listed_apps(ctx: &Ctx<'_>) -> Result<Vec<protocol::App>> {
         host.undecryptable(),
         &host.trusted_profiles(),
         clock::now(),
-    );
+    )?;
     host.report_app_eligibility(&mut apps);
     Ok(apps)
 }
 
-fn scoped_apps(text: &str, scope: settings::Scope, host: &dyn Host) -> Vec<String> {
-    apps::in_scope(
+fn scoped_apps(text: &str, scope: settings::Scope, host: &dyn Host) -> Result<Vec<String>> {
+    let (selected, inventory) = apps::in_scope(
         text,
         scope,
-        |saved| saved.into_iter().map(str::to_owned).collect::<Vec<_>>(),
-        |selected, exclusions| {
-            selected.extend(host.personal_app_identities(exclusions, scope.user_apps_only()));
+        |saved| {
+            let saved: Vec<_> = saved.into_iter().map(str::to_owned).collect();
+            (saved, Ok(()))
         },
-    )
+        |(selected, inventory), exclusions| {
+            *inventory = host
+                .personal_app_identities(exclusions, scope.user_apps_only())
+                .map(|personal| selected.extend(personal));
+        },
+    );
+    inventory.map(|()| selected)
 }
 
 /// Fails unless `package` is one of the filtered apps.
@@ -144,16 +150,15 @@ pub(super) fn chosen(ctx: &Ctx<'_>, package: &str) -> Result<()> {
     let selected = apps::in_scope(
         &text,
         scope,
-        |saved| saved.contains(&package),
+        |saved| Ok(saved.contains(&package)),
         |selected, exclusions| {
             if apps::Identity::parse(package).is_some_and(|id| id.profile_serial.is_none()) {
                 *selected = host
                     .personal_app_identities(exclusions, scope.user_apps_only())
-                    .iter()
-                    .any(|name| name == package);
+                    .map(|personal| personal.iter().any(|name| name == package));
             }
         },
-    );
+    )?;
     if !selected {
         bail!("not a filtered app: {package}");
     }

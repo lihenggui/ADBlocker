@@ -113,29 +113,29 @@ impl Platform for Android {
         &self,
         exclusions: &BTreeSet<&str>,
         user_only: bool,
-    ) -> BTreeMap<u32, String> {
-        let text = self
-            .ask(|env, callbacks| {
-                let excluded =
-                    env.new_string(exclusions.iter().copied().collect::<Vec<_>>().join("\n"))?;
-                let reply = env
-                    .call_method(
-                        callbacks,
-                        jni_str!("personalAppIdentities"),
-                        jni_sig!("(Ljava/lang/String;Z)Ljava/lang/String;"),
-                        &[JValue::Object(excluded.as_ref()), JValue::Bool(user_only)],
-                    )?
-                    .l()?;
-                JString::cast_local(env, reply)?.try_to_string(env)
-            })
-            .unwrap_or_default();
-        text.lines()
+    ) -> Option<BTreeMap<u32, String>> {
+        let text = self.ask(|env, callbacks| {
+            let excluded =
+                env.new_string(exclusions.iter().copied().collect::<Vec<_>>().join("\n"))?;
+            let reply = env
+                .call_method(
+                    callbacks,
+                    jni_str!("personalAppIdentities"),
+                    jni_sig!("(Ljava/lang/String;Z)Ljava/lang/String;"),
+                    &[JValue::Object(excluded.as_ref()), JValue::Bool(user_only)],
+                )?
+                .l()?;
+            JString::cast_local(env, reply)?.try_to_string(env)
+        })?;
+        let identities = text
+            .lines()
             .take(10_000)
             .filter_map(|line| {
                 let (uid, name) = line.split_once(' ')?;
                 Some((uid.parse().ok()?, name.to_owned()))
             })
-            .collect()
+            .collect();
+        Some(identities)
     }
 
     fn ca_installed(&self) -> bool {
@@ -505,10 +505,9 @@ mod tests {
 
         assert_eq!(platform.owner(libc::IPPROTO_TCP, local, remote), None);
         assert_eq!(platform.uid_of("com.example.news"), None);
-        assert!(
-            platform
-                .personal_app_identities(&BTreeSet::new(), false)
-                .is_empty()
+        assert_eq!(
+            platform.personal_app_identities(&BTreeSet::new(), false),
+            None
         );
         assert!(!platform.ca_installed());
         assert!(!platform.protect(-1));

@@ -272,7 +272,7 @@ impl Engine {
         &self,
         exclusions: &BTreeSet<&str>,
         user_only: bool,
-    ) -> BTreeMap<u32, String> {
+    ) -> Option<BTreeMap<u32, String>> {
         self.platform.personal_app_identities(exclusions, user_only)
     }
 
@@ -306,16 +306,22 @@ impl Engine {
             }
         };
         *self.proxy_cfg.write().unwrap() = Arc::new(proxy);
+        // Without the installed apps, an automatic scope is as unreadable
+        // as a selection: nothing is filtered, what is known of the apps is
+        // kept, and it is read again soon.
+        let personal = text
+            .as_deref()
+            .filter(|_| settings.scope.is_automatic())
+            .map(|text| {
+                self.personal_app_identities(&apps::excluded(text), settings.scope.user_apps_only())
+            });
+        let text = text.filter(|_| personal != Some(None));
         let named = text.as_deref().map(apps::named).unwrap_or_default();
-        let personal;
         // Paused apps stay routed, but the filtered map excludes them.
-        let selected: Vec<_> = if let Some(text) = &text
-            && settings.scope.is_automatic()
-        {
-            personal = self
-                .personal_app_identities(&apps::excluded(text), settings.scope.user_apps_only());
+        let selected: Vec<_> = if let Some(personal) = &personal {
             personal
                 .iter()
+                .flatten()
                 .map(|(&uid, name)| (uid, name.as_str()))
                 .collect()
         } else {
