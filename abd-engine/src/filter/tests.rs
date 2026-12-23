@@ -69,7 +69,7 @@ fn assert_guard_verdicts(
 ) {
     let app = filters.for_app(package);
     let request = app.check_with_page(
-        &format!("https://{host}{path}"),
+        &rule_url(&format!("https://{host}{path}")).unwrap(),
         Page::NONE,
         "script",
         "GET",
@@ -231,8 +231,13 @@ fn bracketed_ipv6_blocks_apply_only_to_requests() {
             assert!(!app.blocks_domain("[2001:db8::1]"));
             assert!(!app.blocks_unread("[2001:db8::1]"));
             assert_eq!(
-                app.check_with_page("https://[2001:db8::1]/pass", Page::NONE, "script", "GET")
-                    .blocked,
+                app.check_with_page(
+                    &rule_url("https://[2001:db8::1]/pass").unwrap(),
+                    Page::NONE,
+                    "script",
+                    "GET"
+                )
+                .blocked,
                 blocked,
                 "{rule}"
             );
@@ -269,7 +274,7 @@ fn ipv6_exceptions_still_allow_matching_requests() {
         let filters = filters(&format!("||[2001:db8::1]^\n{exception}\n"));
         for (app, allowed) in [("com.reader", true), ("com.other", allows_other_app)] {
             let check = filters.for_app(app).check_with_page(
-                "https://[2001:db8::1]/pass",
+                &rule_url("https://[2001:db8::1]/pass").unwrap(),
                 Page::NONE,
                 "script",
                 "GET",
@@ -288,7 +293,12 @@ fn an_ipv6_destination_keeps_other_destinations_in_the_exception() {
     assert!(reader.blocks_host("ads.example"));
     assert!(reader.blocks_unread("ads.example"));
     assert!(filters.for_app("com.other").blocks_host("ads.net"));
-    let check = reader.check_with_page("https://ads.net/pass", Page::NONE, "script", "GET");
+    let check = reader.check_with_page(
+        &rule_url("https://ads.net/pass").unwrap(),
+        Page::NONE,
+        "script",
+        "GET",
+    );
     assert!(!check.blocked);
 }
 
@@ -310,7 +320,12 @@ fn an_unanchored_ipv6_literal_keeps_the_destinations_of_the_exception() {
             ));
             let reader = filters.for_app("com.reader");
             assert!(!reader.blocks_host("ads.example"), "{pattern}{scope}");
-            let check = reader.check_with_page(url, Page::NONE, "xmlhttprequest", "GET");
+            let check = reader.check_with_page(
+                &rule_url(url).unwrap(),
+                Page::NONE,
+                "xmlhttprequest",
+                "GET",
+            );
             assert!(!check.blocked, "{pattern}{scope}");
         }
     }
@@ -490,7 +505,7 @@ fn denyallow_rules_filter_requests_without_refusing_hosts() {
         ("com.other", "z.com", None),
     ] {
         let check = f.for_app(app).check_with_page(
-            &format!("https://{target}/assets/ad.js"),
+            &rule_url(&format!("https://{target}/assets/ad.js")).unwrap(),
             Page::NONE,
             "script",
             "GET",
@@ -1040,13 +1055,13 @@ mod lists {
         assert!(
             !scoped
                 .for_app("com.reader")
-                .check_with_page(url, Page::NONE, "image", "GET")
+                .check_with_page(&rule_url(url).unwrap(), Page::NONE, "image", "GET")
                 .blocked
         );
         assert!(
             scoped
                 .for_app("com.other")
-                .check_with_page(url, Page::NONE, "image", "GET")
+                .check_with_page(&rule_url(url).unwrap(), Page::NONE, "image", "GET")
                 .blocked
         );
     }

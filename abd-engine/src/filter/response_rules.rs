@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
+use adblock::url_parser::RequestUrl;
 use adblock::utils::Hash;
 use serde::{Deserialize, Serialize};
 
@@ -457,14 +458,14 @@ impl super::AppFilters<'_> {
         kind: &str,
         method: &str,
     ) -> Vec<Arc<ResponseAction>> {
-        self.response_matches(url, page, method)
+        self.response_matches(&super::rule_url(url).unwrap(), page, method)
             .map_or_else(Vec::new, |matched| matched.actions(kind, true))
     }
 
     /// Resolve page exceptions before looking up the URL in the request context.
     pub(crate) fn response_matches(
         &self,
-        url: &str,
+        url: &RequestUrl,
         page: Page<'_>,
         method: &str,
     ) -> Option<ResponseMatches<'_>> {
@@ -473,7 +474,7 @@ impl super::AppFilters<'_> {
         if exceptions.document {
             return None;
         }
-        let request = RequestRules::request_with_page(url, page, "document", method)?;
+        let request = RequestRules::request_with_page(url, page, "document", method);
         let tokens = rules.engine.get_csp_directives(&request)?;
         let strict_third_party = match page {
             Page::Named(source) => !source

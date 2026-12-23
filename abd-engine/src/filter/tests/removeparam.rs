@@ -39,12 +39,18 @@ fn matching_parameter_removals_from_web_and_app_rules_survive_cache_reload() {
             ),
         ] {
             let filters = filters.for_app(package);
-            let check = filters.check_with_page(url, Page::Itself, "document", "GET");
+            let check =
+                filters.check_with_page(&rule_url(url).unwrap(), Page::Itself, "document", "GET");
             assert!(!check.blocked);
             assert_eq!(check.rewritten_url.as_deref(), Some(expected));
             assert_eq!(
                 filters
-                    .parameters_for_replacement(url, Page::Itself, "document", "GET")
+                    .parameters_for_replacement(
+                        &rule_url(url).unwrap(),
+                        Page::Itself,
+                        "document",
+                        "GET"
+                    )
                     .as_deref(),
                 Some(expected),
             );

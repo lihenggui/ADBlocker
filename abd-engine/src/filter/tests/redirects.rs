@@ -212,24 +212,36 @@ fn redirect_rules_merge_app_and_page_conditions_and_priorities() {
         ("com.reader.news", "image/gif", GIF.as_slice()),
         ("com.other", "application/javascript", SCRIPT),
     ] {
-        let v = f
-            .for_app(app)
-            .check_with_page(TARGET, Page::Named(&page), "script", "GET");
+        let v = f.for_app(app).check_with_page(
+            &rule_url(TARGET).unwrap(),
+            Page::Named(&page),
+            "script",
+            "GET",
+        );
         assert_redirect(v, mime, body);
     }
-    let no_page = f
-        .for_app("com.reader.news")
-        .check_with_page(TARGET, Page::NONE, "script", "GET");
+    let no_page = f.for_app("com.reader.news").check_with_page(
+        &rule_url(TARGET).unwrap(),
+        Page::NONE,
+        "script",
+        "GET",
+    );
     assert!(!no_page.blocked);
     assert!(no_page.redirect.is_none());
-    let disabled =
-        f.for_app("com.disabled")
-            .check_with_page(TARGET, Page::Named(&page), "script", "GET");
+    let disabled = f.for_app("com.disabled").check_with_page(
+        &rule_url(TARGET).unwrap(),
+        Page::Named(&page),
+        "script",
+        "GET",
+    );
     assert!(disabled.blocked && disabled.redirect.is_none());
     for app in ["com.reader.news", "com.other"] {
-        let check =
-            f.for_app(app)
-                .check_with_page("https://ads.example/own", Page::NONE, "script", "GET");
+        let check = f.for_app(app).check_with_page(
+            &rule_url("https://ads.example/own").unwrap(),
+            Page::NONE,
+            "script",
+            "GET",
+        );
         if app == "com.reader.news" {
             assert_redirect(check, "application/javascript", SCRIPT);
         } else {
@@ -274,9 +286,12 @@ fn a_redirect_resource_survives_a_cache_round_trip() {
             SCRIPT,
         );
         assert_redirect(
-            filters
-                .for_app("com.reader")
-                .check_with_page(TARGET, Page::NONE, "script", "GET"),
+            filters.for_app("com.reader").check_with_page(
+                &rule_url(TARGET).unwrap(),
+                Page::NONE,
+                "script",
+                "GET",
+            ),
             "image/gif",
             &GIF,
         );

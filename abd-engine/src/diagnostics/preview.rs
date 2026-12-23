@@ -18,7 +18,7 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::filter::{Filters, Page, parse_http_page};
+use crate::filter::{Filters, Page, parse_http_page, rule_url};
 use crate::protocol_types::RuleTrial;
 use crate::rulecheck::{self, SourcePermissions};
 use crate::{apps, host, live};
@@ -80,8 +80,11 @@ pub(crate) fn matches(trial: &RuleTrial) -> Result<bool> {
     } else {
         source.as_ref().map_or(Page::NONE, Page::Named)
     };
+    let Some(address) = rule_url(url) else {
+        return Ok(false);
+    };
     let check = app.check_with_page(
-        url,
+        &address,
         page,
         trial.kind.as_deref().unwrap_or("other"),
         trial.method.as_deref().unwrap_or("GET"),
