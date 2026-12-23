@@ -12,6 +12,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::cell::Cell;
+
 use crate::{filter, sources};
 
 use super::*;
@@ -20,6 +22,24 @@ fn ask(paths: &Paths, args: &[&str], input: &str) -> Result<String> {
     let mut out = Vec::new();
     run(paths, &Nobody, args, &mut input.as_bytes(), &mut out)?;
     Ok(String::from_utf8(out).unwrap())
+}
+
+/// Counts the reloads it is asked for.
+#[derive(Default)]
+struct Owner(Cell<usize>);
+impl Host for Owner {
+    fn running(&self) -> Option<i32> {
+        None
+    }
+    fn reload(&self) {
+        self.0.set(self.0.get() + 1);
+    }
+    fn version(&self) -> Option<String> {
+        None
+    }
+    fn boot_guard(&self) -> Option<u64> {
+        None
+    }
 }
 
 #[test]
@@ -252,24 +272,44 @@ fn an_append_over_the_combined_size_limit_preserves_the_existing_rules() {
 }
 
 #[test]
-fn removing_exact_rules_preserves_other_bytes_and_reloads_only_after_a_change() {
-    #[derive(Default)]
-    struct Owner(std::cell::Cell<usize>);
-    impl Host for Owner {
-        fn running(&self) -> Option<i32> {
-            None
-        }
-        fn reload(&self) {
-            self.0.set(self.0.get() + 1);
-        }
-        fn version(&self) -> Option<String> {
-            None
-        }
-        fn boot_guard(&self) -> Option<u64> {
-            None
-        }
+fn a_file_that_cannot_be_read_is_not_reported_as_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    for (file, args) in [
+        (paths.sources(), &["lists", "--json"][..]),
+        (paths.allow(), &["allow", "list", "--json"]),
+    ] {
+        ask(&paths, args, "").unwrap();
+        std::fs::write(&file, b"\xff").unwrap();
+        ask(&paths, args, "").unwrap_err();
     }
+    // The overview still shows the status.
+    let overview = ["overview", "--json", "1", "2", "3", "4", "5", "6", "7", "8"];
+    ask(&paths, &overview, "").unwrap();
+}
 
+#[test]
+fn an_app_is_deselected_in_the_engine_even_if_its_pause_cannot_be_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    std::fs::write(paths.apps(), "com.a\n").unwrap();
+    std::fs::write(paths.pauses(), b"\xff").unwrap();
+    let host = Owner::default();
+    for (reloads, action) in [(1, "remove"), (2, "exclude")] {
+        run(
+            &paths,
+            &host,
+            &["app", action, "com.a"],
+            &mut &b""[..],
+            &mut Vec::new(),
+        )
+        .unwrap_err();
+        assert_eq!(host.0.get(), reloads);
+    }
+}
+
+#[test]
+fn removing_exact_rules_preserves_other_bytes_and_reloads_only_after_a_change() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());
     let host = Owner::default();

@@ -24,7 +24,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::files;
@@ -216,10 +216,7 @@ pub fn configure(paths: &Paths, selection: &str) -> Result<()> {
     let dir = paths.lists();
     let local_moves = apply_local_moves(paths, &dir, &choices)?;
     if let Err(err) = files::replace(&path, next.as_bytes()) {
-        for (from, to) in local_moves.into_iter().rev() {
-            let _ = std::fs::rename(to, from);
-        }
-        return Err(err.into());
+        return Err(move_back(local_moves, err.into()));
     }
     prune_unsubscribed(&next, &dir, Some(&paths.list_info()), &lock)?;
     Ok(())
@@ -236,12 +233,22 @@ fn apply_local_moves(
     let mut moves = Vec::new();
     let result = apply_local_moves_inner(paths, dir, choices, &mut moves);
     if let Err(err) = result {
-        for (from, to) in moves.into_iter().rev() {
-            let _ = std::fs::rename(to, from);
-        }
-        return Err(err);
+        return Err(move_back(moves, err));
     }
     Ok(moves)
+}
+
+/// Undoes every move it can, the last first, and says in `error` if one
+/// could not be.
+fn move_back(moves: Vec<(PathBuf, PathBuf)>, error: anyhow::Error) -> anyhow::Error {
+    let mut result = Ok(());
+    for (from, to) in moves.into_iter().rev() {
+        result = result.and(std::fs::rename(to, from));
+    }
+    match result {
+        Ok(()) => error,
+        Err(kept) => error.context(format!("lists not put back: {kept}")),
+    }
 }
 
 fn apply_local_moves_inner(
@@ -428,14 +435,7 @@ pub(crate) fn withdraw(paths: &Paths, url: &str, selection: &str, keep_cached: b
         files::replace(&paths.sources(), selection.as_bytes())
     })();
     if let Err(error) = result {
-        let mut recovery = Ok(());
-        for (active, disabled) in parked {
-            if let Err(restore) = std::fs::rename(disabled, active) {
-                recovery = Err(restore);
-            }
-        }
-        recovery.context("restoring lists after a failed subscription change")?;
-        return Err(error.into());
+        return Err(move_back(parked, error.into()));
     }
     if keep_cached {
         let mut available = MAX_DISABLED_BYTES.saturating_sub(occupied);

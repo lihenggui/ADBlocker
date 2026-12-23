@@ -428,7 +428,7 @@ mod tests {
             crate::sources_local::import_local(&paths, "My Custom List!", "||more.local^\n")
                 .unwrap();
         assert_eq!(second, "local://My-Custom-List-2");
-        let lists = crate::protocol::lists(&paths, None);
+        let lists = crate::protocol::lists(&paths, None).unwrap();
         let imported = lists.iter().find(|l| l.url == url).unwrap();
         assert!(imported.enabled);
         assert_eq!(imported.title.as_deref(), Some("My Local List"));

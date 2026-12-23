@@ -643,7 +643,10 @@ async fn a_large_subscription_survives_revalidation_reactivation_and_cache_reloa
     );
     for change in [sources::Change::Disable, sources::Change::Enable] {
         sources::edit(&rig.paths, &rig.url, change).unwrap();
-        assert_eq!(crate::protocol::lists(&rig.paths, None)[0].rules, Some(1));
+        assert_eq!(
+            crate::protocol::lists(&rig.paths, None).unwrap()[0].rules,
+            Some(1)
+        );
     }
     let dir = rig.paths.lists();
     let files = crate::filter::ListFiles::read(&[&dir]).unwrap();

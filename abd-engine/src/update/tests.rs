@@ -102,7 +102,7 @@ async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
         let filters = load();
         assert_eq!(filters.generation, before);
         assert!(filters.blocks_host("old.example"));
-        let lists = crate::protocol::lists(&paths, None);
+        let lists = crate::protocol::lists(&paths, None).unwrap();
         let list = &lists[0];
         assert_eq!(list.url, current);
         assert_eq!(list.error.as_deref(), Some(error));
@@ -127,7 +127,7 @@ async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
     assert_ne!(filters.generation, before);
     assert!(!filters.blocks_host("old.example"));
     assert!(filters.blocks_host("new.example"));
-    let lists = crate::protocol::lists(&paths, None);
+    let lists = crate::protocol::lists(&paths, None).unwrap();
     assert_eq!(lists[0].rules, Some(1));
     assert!(lists[0].error.is_none() && !lists[0].using_previous_address);
 }

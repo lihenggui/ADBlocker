@@ -52,9 +52,10 @@ pub(super) fn run(
         ["app", action @ ("exclude" | "include"), name] => {
             apps::set_excluded(&paths.apps(), name, *action == "exclude")?;
             if *action == "exclude" {
-                Pauses::change(&paths.pauses(), clock::now(), |p| p.resume_app(name))?;
+                deselected(ctx, name)
+            } else {
+                changed(host)
             }
-            changed(host)
         }
         ["app", "configure"] => {
             let selection = files::read_limited(input, apps::MAX_FILE)?;
@@ -74,8 +75,7 @@ pub(super) fn run(
         }
         ["app", "remove", name] => {
             apps::edit(&paths.apps(), name, Change::Remove)?;
-            Pauses::change(&paths.pauses(), clock::now(), |p| p.resume_app(name))?;
-            changed(host)
+            deselected(ctx, name)
         }
         ["app", "https", name, state @ ("on" | "off")] => {
             crate::app_policy::AppPolicies::set(
@@ -97,6 +97,14 @@ pub(super) fn run(
         }
         _ => unknown(args),
     }
+}
+
+/// Ends the pause of an app that is no longer filtered. The selection is
+/// saved, so the engine reads it again even if the pause cannot be ended.
+fn deselected(ctx: &Ctx<'_>, name: &str) -> Result<()> {
+    let resumed = Pauses::change(&ctx.paths.pauses(), clock::now(), |p| p.resume_app(name));
+    changed(ctx.host)?;
+    Ok(resumed?)
 }
 
 fn listed_apps(ctx: &Ctx<'_>) -> Result<Vec<protocol::App>> {

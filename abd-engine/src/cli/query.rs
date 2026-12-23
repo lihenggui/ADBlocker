@@ -40,7 +40,9 @@ pub(super) fn run(
         ["overview", "--json", boundaries @ ..] => {
             let boundaries = stats_boundaries(boundaries)?;
             let now = clock::now();
-            let lists = protocol::lists(paths, host.running());
+            // The status is worth showing without the subscriptions, whose
+            // own command reports that they cannot be read.
+            let lists = protocol::lists(paths, host.running()).unwrap_or_default();
             let updated = lists.iter().filter_map(|list| list.updated).max();
             print_json(
                 out,

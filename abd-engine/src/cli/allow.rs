@@ -33,12 +33,12 @@ pub(super) fn run(
             changed(host)
         }
         ["allow", "list"] => {
-            for host in protocol::allow(paths) {
+            for host in protocol::allow(paths)? {
                 writeln!(out, "{host}")?;
             }
             Ok(())
         }
-        ["allow", "list", "--json"] => print_json(out, &protocol::allow(paths)),
+        ["allow", "list", "--json"] => print_json(out, &protocol::allow(paths)?),
         _ => unknown(args),
     }
 }
