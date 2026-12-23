@@ -24,12 +24,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -102,6 +105,37 @@ fun ColumnScope.StepPage(
         if (art != null) {
             Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), contentAlignment = Alignment.Center) { art() }
         }
+        StepHeading(title, text, centered)
+        content()
+        Spacer(Modifier.height(16.dp))
+    }
+    StepActions(action)
+}
+
+/** As [StepPage], for a step about a list of any length. */
+@Composable
+fun ColumnScope.LazyStepPage(
+    title: String,
+    text: String?,
+    action: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: LazyListScope.() -> Unit,
+) {
+    LazyColumn(modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        item(key = "heading") { StepHeading(title, text, centered = false) }
+        content()
+    }
+    StepActions(action)
+}
+
+@Composable
+private fun StepActions(action: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) { action() }
+}
+
+@Composable
+private fun StepHeading(title: String, text: String?, centered: Boolean) {
+    Column {
         StepTitle(title, centered)
         // What the step says changes with it (setup finishing or failing): the words fade through.
         FadeThrough(text, { it }, Modifier.fillMaxWidth(), label = "text") { shown ->
@@ -115,10 +149,7 @@ fun ColumnScope.StepPage(
                 )
             }
         }
-        content()
-        Spacer(Modifier.height(16.dp))
     }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) { action() }
 }
 
 /** A step's title; a change of it (setup finishing) is swapped: the old fades, the new rises into place. */

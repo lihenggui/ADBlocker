@@ -46,7 +46,8 @@ class StatsRepositoryTest {
                 return answer(args)
             }
         }
-        return AbdStatsRepository(transport.fixedAbdClient(), Provider { clock() }, StandardTestDispatcher(testScheduler))
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        return AbdStatsRepository(transport.fixedAbdClient(dispatcher), Provider { clock() }, dispatcher)
     }
 
     @Test

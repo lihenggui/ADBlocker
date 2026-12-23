@@ -296,12 +296,14 @@ internal class FilterMethodRepositoryFixture {
             }
         },
         writes = writes,
+        defaultDispatcher = Dispatchers.Unconfined,
     )
 
     fun routedClient(root: FakeAbd, engine: FakeAbd) = DefaultAbdClient(
         object : TransportSource {
             override suspend fun current() = if (userData.userData.value.method == FilterMethod.Root) root else engine
         },
+        Dispatchers.Unconfined,
         writes,
     )
 

@@ -24,6 +24,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
@@ -39,15 +40,22 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils
 import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import li.mercury.adblocker.core.data.FilterCatalog
+import li.mercury.adblocker.core.data.repository.DataChanges
+import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
+import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleIssue
 import li.mercury.adblocker.core.model.RuleIssueCode
@@ -61,6 +69,7 @@ import li.mercury.adblocker.core.screenshottesting.DemoClockRule
 import li.mercury.adblocker.core.screenshottesting.DemoData
 import li.mercury.adblocker.core.screenshottesting.captureForDevice
 import li.mercury.adblocker.core.screenshottesting.captureMultiDevice
+import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
 import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import org.hamcrest.Matchers
@@ -74,6 +83,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -98,7 +108,7 @@ class FiltersScreenScreenshotTests {
         get() = FiltersUiState(
             loading = false,
             lists = DemoData.lists,
-            userRules = userRules,
+            userRules = UserRules.of(userRules),
             rulesCheck = RulesCheck(rules = 5, issues = issues),
             trusted = DemoData.trusted,
         )
@@ -191,19 +201,18 @@ class FiltersScreenScreenshotTests {
             saved = userRules,
             diagnostics = RuleEditorDiagnostics(text.text.toString(), issues.associateBy { it.line }),
         )
-        capturePhone("RuleEditor") {
-            RuleEditorScreen(
-                state = editor,
-                urlCheck = null,
-                onUndo = {},
-                onRedo = {},
-                onSave = {},
-                onCheckUrl = { _, _, _, _ -> },
-                onClearUrlCheck = {},
-                onBack = {},
-                onRetry = {},
-            )
-        }
+        capturePhone("RuleEditor") { RuleEditor(editor) }
+    }
+
+    /** A text this tall does not fit in the constraints of a layout. */
+    @Test
+    fun givenThousandsOfRules_whenEditedAtTheEnd_thenTheRuleIsAdded() {
+        val rules = (1..1_300).joinToString("\n") { "||ads$it.example^" }
+        val editor = RuleEditorUiState(loading = false, text = TextFieldState(rules), saved = rules)
+        showScreen { CompositionLocalProvider(LocalDensity provides Density(10f)) { RuleEditor(editor) } }
+        composeTestRule.onNode(hasSetTextAction()).performTextInputSelection(TextRange(rules.length))
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("\n||last.example^")
+        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("$rules\n||last.example^")
     }
 
     @Test
@@ -309,11 +318,36 @@ class FiltersScreenScreenshotTests {
         }
     }
 
-    private fun showRuleEditor(viewModel: RuleEditorViewModel) {
+    @Test
+    fun givenRules_whenSearchedFor_thenTheMatchesShowUntilTheSearchCloses() {
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = emptyList<FilterList>()
+        }
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun userRules() = "||news.example^\n||shop.example^"
+            override suspend fun check(text: String) = RulesCheck(2, emptyList())
+            override suspend fun trustedSites() = emptyList<String>()
+        }
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), Dispatchers.Main)
+        showScreen { FiltersScreen(onOpenEditor = {}, onOpenSettings = {}, viewModel = viewModel) }
+        composeTestRule.onNodeWithContentDescription("Search lists and rules").performClick()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("shop")
+        composeTestRule.onNodeWithText("||shop.example^").assertIsDisplayed()
+        composeTestRule.onNodeWithText("||news.example^").assertDoesNotExist()
+
+        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        composeTestRule.waitForIdle()
+        assertNull(viewModel.searchResults.value)
+    }
+
+    private fun showRuleEditor(viewModel: RuleEditorViewModel) = showScreen { RuleEditorScreen(onBack = {}, viewModel = viewModel) }
+
+    private fun showScreen(screen: @Composable () -> Unit) {
         composeTestRule.setContent {
             ADBlockerTheme(useDynamicColor = false) {
                 CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
-                    RuleEditorScreen(onBack = {}, viewModel = viewModel)
+                    screen()
                 }
             }
         }
@@ -348,6 +382,21 @@ class FiltersScreenScreenshotTests {
                 onDismiss = {},
             )
         }
+    }
+
+    @Composable
+    private fun RuleEditor(state: RuleEditorUiState) {
+        RuleEditorScreen(
+            state = state,
+            urlCheck = null,
+            onUndo = {},
+            onRedo = {},
+            onSave = {},
+            onCheckUrl = { _, _, _, _ -> },
+            onClearUrlCheck = {},
+            onBack = {},
+            onRetry = {},
+        )
     }
 
     @Composable

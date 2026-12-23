@@ -31,8 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,22 +41,21 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
-import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.Capabilities
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.ui.AppIcon
 import li.mercury.adblocker.core.ui.AppListWithheld
-import li.mercury.adblocker.core.ui.ContentKind
-import li.mercury.adblocker.core.ui.FadeThrough
 import li.mercury.adblocker.core.ui.FilteringScopeChoice
+import li.mercury.adblocker.core.ui.LazyStepPage
 import li.mercury.adblocker.core.ui.Placeholder
-import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedToggleItem
 import li.mercury.adblocker.core.ui.StepAction
-import li.mercury.adblocker.core.ui.StepPage
+import li.mercury.adblocker.core.ui.animatedRow
 import li.mercury.adblocker.core.ui.appLabelArgument
 import li.mercury.adblocker.core.ui.message
 import li.mercury.adblocker.core.ui.profileAppLabel
+import li.mercury.adblocker.core.ui.segmentedItems
 import li.mercury.adblocker.feature.onboarding.impl.OnboardingUiState
 import li.mercury.adblocker.feature.onboarding.impl.R
 import li.mercury.adblocker.core.ui.R as UiR
@@ -73,12 +72,13 @@ internal fun ColumnScope.Apps(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val automatic = state.filteringScope.isAutomatic
-    val choices = if (automatic) state.apps.filter { it.profileSerial != null } else state.apps
+    val choices = remember(state.apps, automatic) { if (automatic) state.apps.filter { it.profileSerial != null } else state.apps }
     val canSearchGroups = choices.any { it.isSharedGroup }
-    StepPage(
+    val shown = remember(choices, canSearchGroups, query) { if (canSearchGroups) choices.matching(query.trim()) else choices }
+    val motion = MaterialTheme.motionScheme
+    LazyStepPage(
         title = stringResource(R.string.feature_onboarding_apps_title),
         text = if (automatic) null else stringResource(R.string.feature_onboarding_apps_text),
-        art = null,
         action = {
             if (state.personalEligibilityUnavailable) {
                 StepAction(stringResource(R.string.feature_onboarding_try_again), onRetry, enabled = !state.appsLoading)
@@ -89,56 +89,76 @@ internal fun ColumnScope.Apps(
             }
         },
     ) {
-        FilteringScopeChoice(state.filteringScope, onFilteringScope)
+        item(key = "scope") { FilteringScopeChoice(state.filteringScope, onFilteringScope) }
         // Automatic personal scopes need no choice of personal apps, so they go on without the list.
-        val kind = when {
-            state.appsLoading -> ContentKind.Loading
-            !automatic && state.appListWithheld -> ContentKind.Failure
-            !automatic && choices.isEmpty() -> ContentKind.Empty
-            else -> ContentKind.Content
-        }
-        FadeThrough(kind, { it }, Modifier.fillMaxWidth(), label = "apps") { shown ->
-            when (shown) {
-                ContentKind.Loading -> Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        when {
+            state.appsLoading -> item(key = "loading") {
+                Box(Modifier.animatedRow(this, motion).fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            }
 
-                ContentKind.Failure -> AppListWithheld(onAllowAppList, onRetry, Modifier.padding(top = 8.dp))
+            !automatic && state.appListWithheld -> item(key = "withheld") {
+                AppListWithheld(onAllowAppList, onRetry, Modifier.animatedRow(this, motion).padding(top = 8.dp))
+            }
 
-                // A list that could not be read is not an empty one.
-                ContentKind.Empty -> if (state.personalEligibilityUnavailable) {
-                    EligibilityUnavailable()
-                } else {
-                    Placeholder(
-                        icon = AdbIcons.Apps,
-                        title = stringResource(R.string.feature_onboarding_apps_none),
-                        text = stringResource(R.string.feature_onboarding_apps_none_text),
-                        modifier = Modifier.padding(top = 8.dp),
-                        prominent = true,
-                    )
+            !automatic && choices.isEmpty() -> item(key = "none") {
+                NoApps(state.personalEligibilityUnavailable, Modifier.animatedRow(this, motion))
+            }
+
+            else -> {
+                // The VPN routes only the apps the system lists: say so where it withholds them.
+                if (state.appListWithheld && Capabilities(state.method).usesVpn) {
+                    item(key = "all-withheld") { AllAppsWithheld(onAllowAppList, Modifier.animatedRow(this, motion)) }
                 }
-
-                else -> Column {
-                    // The VPN routes only the apps the system lists: say so where it withholds them.
-                    if (automatic && state.appListWithheld && state.method == FilterMethod.Vpn) AllAppsWithheld(onAllowAppList)
-                    if (canSearchGroups) {
+                if (canSearchGroups) {
+                    item(key = "search") {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            modifier = Modifier.animatedRow(this, motion).fillMaxWidth().padding(horizontal = 8.dp),
                             singleLine = true,
                             label = { Text(stringResource(R.string.feature_onboarding_search_apps)) },
                         )
                     }
-                    if (state.personalEligibilityUnavailable) EligibilityUnavailable()
-                    AppChoiceList(choices, state.picks, canSearchGroups, query, onToggle)
+                }
+                if (state.personalEligibilityUnavailable) {
+                    item(key = "eligibility") { EligibilityUnavailable(Modifier.animatedRow(this, motion)) }
+                }
+                segmentedItems(shown, key = { "app-${it.appKey}" }) { index, count, app ->
+                    AppChoice(app, index, count, picked = app.appKey in state.picks, onToggle)
                 }
             }
         }
     }
 }
 
+private fun List<InstalledApp>.matching(search: String): List<InstalledApp> = if (search.isEmpty()) {
+    this
+} else {
+    filter { app ->
+        app.label.contains(search, ignoreCase = true) || app.packageName.contains(search, ignoreCase = true) ||
+            app.sharedMembers.any { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }
+    }
+}
+
+/** A list that could not be read is not an empty one. */
 @Composable
-private fun AllAppsWithheld(onAllow: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+private fun NoApps(unavailable: Boolean, modifier: Modifier = Modifier) {
+    if (unavailable) {
+        EligibilityUnavailable(modifier)
+    } else {
+        Placeholder(
+            icon = AdbIcons.Apps,
+            title = stringResource(R.string.feature_onboarding_apps_none),
+            text = stringResource(R.string.feature_onboarding_apps_none_text),
+            modifier = modifier.padding(top = 8.dp),
+            prominent = true,
+        )
+    }
+}
+
+@Composable
+private fun AllAppsWithheld(onAllow: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Text(
             stringResource(R.string.feature_onboarding_all_apps_withheld),
             style = MaterialTheme.typography.bodyMedium,
@@ -149,64 +169,42 @@ private fun AllAppsWithheld(onAllow: () -> Unit) {
 }
 
 @Composable
-private fun EligibilityUnavailable() {
+private fun EligibilityUnavailable(modifier: Modifier = Modifier) {
     Text(
         stringResource(UiR.string.core_ui_personal_eligibility_unavailable),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 8.dp),
+        modifier = modifier.padding(horizontal = 8.dp),
     )
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AppChoiceList(
-    choices: List<InstalledApp>,
-    picks: Set<String>,
-    canSearchGroups: Boolean,
-    query: String,
-    onToggle: (String) -> Unit,
-) {
-    val search = query.trim()
-    val shown = if (!canSearchGroups || search.isEmpty()) {
-        choices
-    } else {
-        choices.filter { app ->
-            app.label.contains(search, ignoreCase = true) || app.packageName.contains(search, ignoreCase = true) ||
-                app.sharedMembers.any { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }
-        }
-    }
-    SegmentedGroup(shown.size) { index ->
-        val app = shown[index]
-        key(app.appKey) {
-            val picked = app.appKey in picks
-            val enabled = app.canEnableFiltering
-            val unavailable = app.unavailableReason
-            val label = profileAppLabel(app.label, app.packageName, app.profileSerial != null, app.isSharedGroup)
-            // The choice is made now and applied when installing.
-            SegmentedToggleItem(
-                index = index,
-                count = shown.size,
-                headline = label,
-                checked = picked,
-                onCheckedChange = { onToggle(app.appKey) },
-                supporting = if (unavailable == null && app.sharedMembers.isEmpty()) {
-                    null
-                } else {
-                    {
-                        Column {
-                            unavailable?.let { Text(stringResource(it.message())) }
-                            if (app.sharedMembers.isNotEmpty()) {
-                                Text(stringResource(UiR.string.core_ui_shared_app_members, app.sharedMembers.joinToString { appLabelArgument(it.label, it.packageName) }))
-                            }
-                        }
+private fun AppChoice(app: InstalledApp, index: Int, count: Int, picked: Boolean, onToggle: (String) -> Unit) {
+    val enabled = app.canEnableFiltering
+    val unavailable = app.unavailableReason
+    val label = profileAppLabel(app.label, app.packageName, app.profileSerial != null, app.isSharedGroup)
+    // The choice is made now and applied when installing.
+    SegmentedToggleItem(
+        index = index,
+        count = count,
+        headline = label,
+        checked = picked,
+        onCheckedChange = { onToggle(app.appKey) },
+        supporting = if (unavailable == null && app.sharedMembers.isEmpty()) {
+            null
+        } else {
+            {
+                Column {
+                    unavailable?.let { Text(stringResource(it.message())) }
+                    if (app.sharedMembers.isNotEmpty()) {
+                        Text(stringResource(UiR.string.core_ui_shared_app_members, app.sharedMembers.joinToString { appLabelArgument(it.label, it.packageName) }))
                     }
-                },
-                leading = { AppIcon(app, label) },
-                showsSelection = true,
-                enabled = enabled,
-                trailing = { Checkbox(checked = picked, onCheckedChange = null, enabled = enabled) },
-            )
-        }
-    }
+                }
+            }
+        },
+        leading = { AppIcon(app, label) },
+        showsSelection = true,
+        enabled = enabled,
+        trailing = { Checkbox(checked = picked, onCheckedChange = null, enabled = enabled) },
+    )
 }

@@ -64,13 +64,11 @@ internal fun RulesTab(
     onTestUrl: () -> Unit,
 ) {
     val margin = pageMargin(LocalCompactWindow.current)
-    val lines = state.userRules.lines().filter { it.isNotBlank() }
-    val count = lines.count { !it.startsWith('!') }
     val issues = state.rulesCheck?.issues.orEmpty()
     val motion = MaterialTheme.motionScheme
     LazyColumn(contentPadding = PaddingValues(start = margin, end = margin, top = 12.dp, bottom = 24.dp), modifier = Modifier.fillMaxSize()) {
         item(key = "rules") {
-            RulesPreviewCard(lines, count, issues, state.rulesCheckUnavailable, actions.openEditor, Modifier.animatedRow(this, motion))
+            RulesPreviewCard(state.userRules, issues, state.rulesCheckUnavailable, actions.openEditor, Modifier.animatedRow(this, motion))
         }
         item(key = "tools-header") { SectionHeader(stringResource(R.string.feature_filters_tools), Modifier.animatedRow(this, motion)) }
         item(key = "tools") {
@@ -106,8 +104,7 @@ internal fun RulesTab(
 
 @Composable
 private fun RulesPreviewCard(
-    lines: List<String>,
-    count: Int,
+    rules: UserRules,
     issues: List<RuleIssue>,
     checkUnavailable: Boolean,
     onOpenEditor: () -> Unit,
@@ -122,13 +119,13 @@ private fun RulesPreviewCard(
                         when {
                             checkUnavailable -> stringResource(
                                 R.string.feature_filters_rules_count_with_status,
-                                pluralStringResource(R.plurals.feature_filters_rules_count, count, count),
+                                pluralStringResource(R.plurals.feature_filters_rules_count, rules.count, rules.count),
                                 stringResource(R.string.feature_filters_rule_check_unavailable),
                             )
 
-                            issues.isNotEmpty() -> pluralStringResource(R.plurals.feature_filters_rules_count_skipped, count, count, issues.size)
+                            issues.isNotEmpty() -> pluralStringResource(R.plurals.feature_filters_rules_count_skipped, rules.count, rules.count, issues.size)
 
-                            else -> pluralStringResource(R.plurals.feature_filters_rules_count, count, count)
+                            else -> pluralStringResource(R.plurals.feature_filters_rules_count, rules.count, rules.count)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -150,9 +147,9 @@ private fun RulesPreviewCard(
                 )
             }
             // A block of code, on the page's surface, once there are rules.
-            Reveal(lines.isNotEmpty()) {
+            Reveal(rules.lines.isNotEmpty()) {
                 Text(
-                    highlightRules(lines.take(PREVIEW_LINES).joinToString("\n"), ruleColors()),
+                    highlightRules(rules.lines.take(PREVIEW_LINES).joinToString("\n"), ruleColors()),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 22.sp),
                     maxLines = PREVIEW_LINES,
                     softWrap = false,

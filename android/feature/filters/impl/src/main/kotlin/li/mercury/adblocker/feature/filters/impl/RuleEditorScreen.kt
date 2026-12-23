@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -63,15 +62,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -259,27 +255,17 @@ private fun Editor(state: RuleEditorUiState) {
         lineHeight = 22.sp,
         color = MaterialTheme.colorScheme.onSurface,
     )
-    val lineCount = state.text.text.count { it == '\n' } + 1
-    val lineHeight = 22.sp
-    val issueTint = MaterialTheme.colorScheme.tertiary.copy(alpha = ISSUE_TINT_ALPHA)
     val diagnostics = state.currentDiagnostics
-    val issues = diagnostics?.issues.orEmpty()
-    Column(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = MaxContentWidth).verticalScroll(rememberScrollState()).padding(horizontal = margin)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp))
-                .padding(vertical = 12.dp),
+    val scroll = rememberScrollState()
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Column(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = MaxContentWidth).verticalScroll(scroll).padding(horizontal = margin)) {
+        NumberedLines(
+            text = { layout },
+            scroll = scroll,
+            issues = diagnostics?.issues?.keys.orEmpty(),
+            style = textStyle.copy(fontSize = 12.sp),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)),
         ) {
-            Column(Modifier.width(44.dp).padding(end = 8.dp)) {
-                for (line in 1..lineCount) {
-                    val issue = issues[line]
-                    Row(Modifier.height(with(LocalDensity.current) { 22.sp.toDp() }).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                        if (issue != null) Icon(AdbIcons.Warning, contentDescription = null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.tertiary)
-                        Text(line.toString(), style = textStyle.copy(color = MaterialTheme.colorScheme.outline, fontSize = 12.sp), textAlign = TextAlign.End)
-                    }
-                }
-            }
             BasicTextField(
                 state = state.text,
                 textStyle = textStyle.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left),
@@ -292,15 +278,9 @@ private fun Editor(state: RuleEditorUiState) {
                     }
                 },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+                onTextLayout = { layout = it() },
                 modifier = Modifier
-                    .weight(1f)
-                    // A line that will not be applied is tinted across the editor, behind its text.
-                    .drawBehind {
-                        val line = lineHeight.toPx()
-                        for (number in issues.keys) {
-                            drawRoundRect(issueTint, topLeft = Offset(0f, (number - 1) * line), size = Size(size.width, line), cornerRadius = CornerRadius(4.dp.toPx()))
-                        }
-                    }
+                    .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .padding(end = 12.dp),
             )
@@ -358,9 +338,6 @@ private fun Diagnostics(diagnostics: RuleEditorDiagnostics) {
         }
     }
 }
-
-/** How strongly a line that will not be applied is tinted. */
-private const val ISSUE_TINT_ALPHA = 0.12f
 
 /** The syntax the editor reads, in short: what each kind of rule looks like. */
 @Composable

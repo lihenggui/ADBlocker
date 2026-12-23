@@ -20,6 +20,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,10 +29,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.flow.refreshWhileCollected
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
@@ -75,7 +80,7 @@ data class FiltersUiState(
     val lists: List<FilterList> = emptyList(),
     /** While an update runs: the state of each list, by address. */
     val updating: Map<String, ListUpdateState>? = null,
-    val userRules: String = "",
+    val userRules: UserRules = UserRules(),
     val rulesCheck: RulesCheck? = null,
     val rulesCheckUnavailable: Boolean = false,
     val trusted: List<String> = emptyList(),
@@ -107,6 +112,7 @@ class FiltersViewModel @Inject constructor(
     private val rules: RulesRepository,
     userData: UserDataRepository,
     changes: DataChanges,
+    @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val messages = MessageQueue()
     val pendingMessages = messages.pending
@@ -124,6 +130,13 @@ class FiltersViewModel @Inject constructor(
     }
         .refreshWhileCollected(merge(changes.appChanges, reload), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FiltersUiState())
+
+    private val searchQuery = MutableStateFlow("")
+
+    /** What the search finds, or null while it asks for nothing. The rules it goes through can be 16 MiB. */
+    val searchResults: StateFlow<FiltersSearchResults?> = combine(searchQuery, state) { query, filters -> filters.search(query) }
+        .flowOn(defaultDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private var update: Job? = null
     private val changingLists = mutableMapOf<String, Boolean>()
     private val listWriteJobs = mutableMapOf<String, Job>()
@@ -143,8 +156,9 @@ class FiltersViewModel @Inject constructor(
         suspendRunCatching("filters") {
             val revision = listRevision
             readLists(revision)
-            val userRules = rules.userRules()
-            val check = suspendRunCatching { rules.check(userRules) }
+            val text = rules.userRules()
+            val userRules = withContext(defaultDispatcher) { UserRules.of(text) }
+            val check = suspendRunCatching { rules.check(text) }
             val trusted = rules.trustedSites()
             val httpsExclusions = readSection { rules.httpsExclusions() }
             val bundledSummary = readSection { rules.bundledHttpsExclusions() }
@@ -197,6 +211,10 @@ class FiltersViewModel @Inject constructor(
             if (choice != null && choice != list.enabled) list.copy(enabled = choice, loaded = null) else list
         }
         return merged + changes.values
+    }
+
+    fun search(query: String) {
+        searchQuery.value = query.trim()
     }
 
     fun selectTab(tab: FiltersTab) = state.update { it.copy(tab = tab) }

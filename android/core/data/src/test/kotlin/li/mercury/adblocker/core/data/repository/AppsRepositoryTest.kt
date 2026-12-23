@@ -69,6 +69,7 @@ class AppsRepositoryTest {
         changes = changes,
         root = RootTransport(RootShell(Dispatchers.Unconfined)),
         platform = platform,
+        defaultDispatcher = Dispatchers.Unconfined,
     )
 
     /** A daemon whose `app add` writes down what it was asked, and fails if [fails]. */

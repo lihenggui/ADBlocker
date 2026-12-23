@@ -121,13 +121,13 @@ internal class AbdOverviewRepository(
     override suspend fun snapshot(): OverviewSnapshot = withContext(defaultDispatcher) {
         val method = userData.userData.first().method
         // Use the fixed transport for `method` so the cached label always matches the backend queried.
-        readAndCache(transportOf(method).fixedAbdClient(), method, notifyExternal = true).first
+        readAndCache(transportOf(method).fixedAbdClient(defaultDispatcher), method, notifyExternal = true).first
     }
 
     override suspend fun snapshotForMethod(expected: FilterMethod): CachedOverview? = withContext(defaultDispatcher) {
         val settings = userData.userData.first()
         if (!settings.onboardingDone || settings.method != expected) return@withContext null
-        readAndCache(transportOf(expected).fixedAbdClient(), expected, notifyExternal = false).second
+        readAndCache(transportOf(expected).fixedAbdClient(defaultDispatcher), expected, notifyExternal = false).second
     }
 
     override fun recordAuthorizedStatus(method: FilterMethod, status: DaemonStatus) {

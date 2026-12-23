@@ -16,6 +16,7 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.fixedAbdClient
@@ -46,7 +47,7 @@ class AbdVpnAppRepositoryTest {
             return cases.resolve(fixture).readText()
         }
     }
-    private val repository = AbdVpnAppRepository(transport.fixedAbdClient())
+    private val repository = AbdVpnAppRepository(transport.fixedAbdClient(Dispatchers.Unconfined))
 
     @Test
     fun givenSavedChoicesAndEffectiveStateDiffer_whenRead_thenSelectionAppsAndStatusKeepTheirOwnValues() = runTest {
