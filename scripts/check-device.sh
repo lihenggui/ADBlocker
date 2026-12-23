@@ -323,8 +323,8 @@ fetch_when_mounted() {
     echo "${result:-no answer}"
 }
 
-# Whether a failed lookup is the daemon's or the network's: the routes in
-# place, and what root, which is never filtered, is answered.
+# Prints the routes in place when a lookup failed, and whether root, which is
+# never filtered, resolves a host.
 explain_lookup() {
     adb shell "ip rule show; ip -6 rule show; ip route show table all; ping -c 1 -W 2 example.com 2>&1" |
         sed 's/^/      /' || true
