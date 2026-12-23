@@ -350,6 +350,44 @@ async fn a_connection_the_app_resets_is_reset_for_whoever_has_its_socket() {
 }
 
 #[tokio::test]
+async fn a_connection_the_app_resets_is_reset_for_a_server_that_does_not_read() {
+    let (mut app, handle, server) = connected().await;
+    until_still(&mut app, |app| {
+        app.socket(handle).send_slice(&[b'x'; 64 << 10]).unwrap() > 0
+    })
+    .await;
+
+    app.socket(handle).abort();
+    assert_eq!(
+        broken(&mut app, &server).await,
+        io::ErrorKind::ConnectionReset
+    );
+}
+
+#[tokio::test]
+async fn a_connection_the_app_resets_after_its_end_is_reset_for_a_silent_server() {
+    let (mut app, handle, server) = connected().await;
+    app.socket(handle).close();
+    app.until(|app| app.socket(handle).state() == tcp::State::FinWait2)
+        .await;
+
+    app.socket(handle).abort();
+    // How the system tells of a reset after an end.
+    assert_eq!(broken(&mut app, &server).await, io::ErrorKind::BrokenPipe);
+}
+
+/// Lets packets pass until the server's connection has broken, and says how.
+async fn broken(app: &mut App, server: &TcpStream) -> io::ErrorKind {
+    let mut error = None;
+    app.until(|_| {
+        error = server.take_error().unwrap();
+        error.is_some()
+    })
+    .await;
+    error.unwrap().kind()
+}
+
+#[tokio::test]
 async fn many_connections_at_once_each_keep_their_own_bytes() {
     let mut app = tunnel(shouting());
     let handles: Vec<SocketHandle> = (0..40).map(|_| app.connect(SERVER)).collect();

@@ -39,7 +39,7 @@ use std::time::Duration;
 
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
-use tokio::time::{Instant, Sleep};
+use tokio::time::Instant;
 
 use self::flow::Flows;
 use self::ingress::{Ingress, PACKET_BATCH, Turn};
@@ -47,8 +47,6 @@ use crate::dns::Resolver;
 use crate::platform::Protect;
 use crate::stack::Stack;
 use crate::udp::Policy;
-
-const FULL_PASS: Duration = Duration::from_millis(5);
 
 /// Where the packets come from and go to: the VPN's descriptor, or what
 /// stands for it in a test.
@@ -93,7 +91,7 @@ pub(crate) async fn run(tun: impl Tun, config: Config) -> io::Result<()> {
 async fn drive(
     mut tun: impl Tun,
     config: Config,
-    mut next_delay: impl FnMut(&mut Stack) -> Option<Duration>,
+    mut next_delay: impl FnMut(&Stack) -> Option<Duration>,
 ) -> io::Result<()> {
     let Config {
         mtu,
@@ -108,10 +106,8 @@ async fn drive(
         Ingress::new(mtu, protect, policy, dns.as_ref(), reach);
     let (mut flows, mut from_sockets) = Flows::new(tcp_handler(handler, dns.as_ref())).await?;
     let mut packet = vec![0u8; mtu];
-    let mut tcp = TcpSchedule {
-        deadline: None,
-        full_pass: Instant::now() + FULL_PASS,
-    };
+    // When TCP next has something to do with no packet or socket asking.
+    let mut deadline: Option<Instant> = None;
     let timer = tokio::time::sleep(Duration::ZERO);
     tokio::pin!(timer);
 
@@ -123,7 +119,7 @@ async fn drive(
             got = tun.recv(&mut packet) => match got? {
                 0 => return Ok(()),
                 n => {
-                    let (turn, eof) = ingress.batch(&mut stack, &mut tun, &mut packet, n, tcp.deadline).await?;
+                    let (turn, eof) = ingress.batch(&mut stack, &mut tun, &mut packet, n, deadline).await?;
                     ended = eof;
                     turn
                 }
@@ -150,54 +146,19 @@ async fn drive(
                 send_answers(&mut tun, &packet, &mut answers)?;
                 Turn::UdpOnly
             }
-            () = &mut timer, if tcp.deadline.is_some() => Turn::Tcp,
+            () = &mut timer, if deadline.is_some() => Turn::Tcp,
         };
-        tcp.flush_ready(
-            turn,
-            &mut tun,
-            &mut stack,
-            &mut flows,
-            &mut next_delay,
-            timer.as_mut(),
-        )?;
+        // UDP can win the selection even when the TCP timer is ready.
+        if turn == Turn::Tcp || deadline.is_some_and(|at| Instant::now() >= at) {
+            flush(&mut tun, &mut stack, &mut flows)?;
+            deadline = next_delay(&stack).map(|delay| Instant::now() + delay);
+            if let Some(at) = deadline {
+                timer.as_mut().reset(at);
+            }
+        }
         if ended {
             return Ok(());
         }
-    }
-}
-
-struct TcpSchedule {
-    deadline: Option<Instant>,
-    full_pass: Instant,
-}
-
-impl TcpSchedule {
-    fn flush_ready(
-        &mut self,
-        turn: Turn,
-        tun: &mut impl Tun,
-        stack: &mut Stack,
-        flows: &mut Flows,
-        next_delay: &mut impl FnMut(&mut Stack) -> Option<Duration>,
-        timer: Pin<&mut Sleep>,
-    ) -> io::Result<()> {
-        // UDP can win the selection even when the TCP timer is ready.
-        let now = Instant::now();
-        let tcp_due = self.deadline.is_some_and(|at| now >= at);
-        if turn == Turn::Tcp || tcp_due {
-            // Timers can change a socket without an incoming packet. The
-            // backstop also checks every flow during sustained TCP traffic
-            // without scheduling an extra periodic wakeup while idle.
-            if tcp_due || now >= self.full_pass {
-                stack.refresh_all();
-                self.full_pass = now + FULL_PASS;
-            }
-            self.deadline = flush(tun, stack, flows, next_delay)?;
-            if let Some(at) = self.deadline {
-                timer.reset(at);
-            }
-        }
-        Ok(())
     }
 }
 
@@ -239,12 +200,7 @@ fn is_transient_write_error(error: &io::Error) -> bool {
     ) || matches!(error.raw_os_error(), Some(libc::ENOBUFS | libc::ENOMEM))
 }
 
-fn flush(
-    tun: &mut impl Tun,
-    stack: &mut Stack,
-    flows: &mut Flows,
-    next_delay: &mut impl FnMut(&mut Stack) -> Option<Duration>,
-) -> io::Result<Option<Instant>> {
+fn flush(tun: &mut impl Tun, stack: &mut Stack, flows: &mut Flows) -> io::Result<()> {
     // Until nothing moves any more: a packet taken may be bytes to
     // pass on, and bytes passed on a packet to give back.
     loop {
@@ -256,8 +212,7 @@ fn flush(
             sent?;
         }
         if !moved {
-            let now = Instant::now();
-            return Ok(next_delay(stack).map(|delay| now + delay));
+            return Ok(());
         }
     }
 }
