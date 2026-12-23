@@ -255,7 +255,8 @@ The daemon briefly defers decryption and gives the app time to reload its
 roots before treating a certificate rejection as evidence of pinning.
 
 The authority is created on the device at first start. Its key never leaves
-`/data/adb/adblocker` and is destroyed on uninstall.
+`/data/adb/adblocker` and is destroyed on uninstall. If a certificate file
+is missing or damaged, the next start makes a new one and keeps the key.
 
 The managed profile of the primary user keeps its normal trust stores.
 The daemon resolves selected work apps by profile serial and package, then
