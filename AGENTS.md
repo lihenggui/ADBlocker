@@ -229,8 +229,8 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
   hosts. `list-info/`, `lock` and `boot-guard` name neither an app nor a host,
   nor does `boot_pending`, which counts the boots in a row that started the
   module and did not finish.
-  `handoff` and its staging file `handoff.new` (and transient `backup-restore.pending`
-  during `abd backup import`) can contain the
+  `handoff` and its staging file `handoff.new` (and `backup-restore.pending`
+  during `abd backup import`, or until a failed one is undone) can contain the
   previous app choices and exclusions, settings, list addresses, user rules
   and trusted hosts. They stay readable by root only and are never exported. A new file there is
   added to this list, and says here what it names.

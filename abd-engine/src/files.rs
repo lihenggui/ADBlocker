@@ -31,12 +31,23 @@ pub fn replace(file: &Path, content: &[u8]) -> std::io::Result<()> {
 /// Replaces a user choice and makes both the contents and the rename durable.
 pub fn replace_durable(file: &Path, content: &[u8]) -> std::io::Result<()> {
     let tmp = file.with_extension("new");
-    replace_synced(
+    let replaced = replace_synced(
         file,
         &tmp,
         File::options().write(true).create(true).truncate(true),
         |pending| pending.write_all(content),
-    )?;
+    );
+    if replaced.is_err() {
+        // On a full disk, what was staged would keep the next write from
+        // succeeding. The error to report is the first one.
+        let _ = remove_if_present(&tmp);
+    }
+    replaced?;
+    sync_parent(file)
+}
+
+/// Makes a rename or removal of `file` durable.
+pub fn sync_parent(file: &Path) -> std::io::Result<()> {
     let dir = file.parent().filter(|dir| !dir.as_os_str().is_empty());
     File::open(dir.unwrap_or_else(|| Path::new(".")))?.sync_all()
 }
