@@ -16,11 +16,14 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
@@ -56,6 +59,7 @@ internal class DefaultFilterMethodRepository(
     private val changes: DataChanges,
     private val updates: ListUpdateScheduler,
     private val writes: AbdWriteLock,
+    private val defaultDispatcher: CoroutineDispatcher,
 ) : FilterMethodRepository {
     @Inject
     constructor(
@@ -68,6 +72,7 @@ internal class DefaultFilterMethodRepository(
         changes: DataChanges,
         updates: ListUpdateScheduler,
         writes: AbdWriteLock,
+        @Dispatcher(DEFAULT) defaultDispatcher: CoroutineDispatcher,
     ) : this(
         rootShell,
         userData,
@@ -82,6 +87,7 @@ internal class DefaultFilterMethodRepository(
         changes,
         updates,
         writes,
+        defaultDispatcher,
     )
 
     private val switching = Mutex()
@@ -146,7 +152,7 @@ internal class DefaultFilterMethodRepository(
         userData.setRootSwitchCancelling()
         changes.changing {
             val root = transportOf(FilterMethod.Root)
-            userData.rootAppsBeforeSwitch()?.let { restoreRootApps(root.fixedAbdClient(), it) }
+            userData.rootAppsBeforeSwitch()?.let { restoreRootApps(root.fixedAbdClient(defaultDispatcher), it) }
             userData.rootHandoffAttempt()?.let { attempt ->
                 handoff(root, "rollback", attempt)
                 updates.updateRootSoon()
@@ -157,9 +163,9 @@ internal class DefaultFilterMethodRepository(
 
     private suspend fun completeRootSwitch(): Boolean {
         if (module.state() != ModuleState.Ready || !finishRootHandoff()) return false
-        val from = transportOf(FilterMethod.Vpn).fixedAbdClient()
+        val from = transportOf(FilterMethod.Vpn).fixedAbdClient(defaultDispatcher)
         val root = transportOf(FilterMethod.Root)
-        val to = root.fixedAbdClient()
+        val to = root.fixedAbdClient(defaultDispatcher)
         // Let a hot installation start before asking the service script to
         // start it. That script also refuses a disabled or removed module.
         if (!awaitRunning(to) && !module.startDaemon()) return false
@@ -347,7 +353,7 @@ internal class DefaultFilterMethodRepository(
     }
 
     private suspend fun switchToVpn(rootWasConfigured: Boolean): Written = changes.changing {
-        val from = transportOf(FilterMethod.Root).fixedAbdClient()
+        val from = transportOf(FilterMethod.Root).fixedAbdClient(defaultDispatcher)
         val carried = suspendRunCatching { read(from) }.getOrElse { e ->
             userData.setFilterMethod(FilterMethod.Vpn)
             if (rootWasConfigured) Timber.w("method switch: read apps: %s", e.javaClass.simpleName)
@@ -359,7 +365,7 @@ internal class DefaultFilterMethodRepository(
             return@changing Written()
         }
 
-        val to = transportOf(FilterMethod.Vpn).fixedAbdClient()
+        val to = transportOf(FilterMethod.Vpn).fixedAbdClient(defaultDispatcher)
         val written = writeToVpn(to, carried)
         val previous = suspendRunCatching { to.appSelections() }.getOrNull()
         // The VPN uses personal packages. An identity in another profile

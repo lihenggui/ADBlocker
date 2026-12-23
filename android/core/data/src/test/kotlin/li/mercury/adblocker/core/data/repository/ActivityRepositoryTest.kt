@@ -62,11 +62,12 @@ class ActivityRepositoryTest {
             }
         }
         val selectedTransport = MutableStateFlow(transport("vpn.example"))
-        val abd = DefaultAbdClient(object : TransportSource {
+        val transports = object : TransportSource {
             override suspend fun current() = selectedTransport.value
 
             override fun observe() = selectedTransport
-        })
+        }
+        val abd = DefaultAbdClient(transports, StandardTestDispatcher(testScheduler))
         var feed = ActivityFeed.Empty
         val recording = backgroundScope.launch { repository(abd).feed(null).collect { feed = it } }
         runCurrent()

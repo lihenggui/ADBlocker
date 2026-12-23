@@ -16,8 +16,11 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdWriteLock
 import li.mercury.adblocker.core.data.fixedAbdClient
@@ -100,6 +103,7 @@ internal class AbdDaemonRepository(
     private val userData: UserDataRepository,
     private val writes: AbdWriteLock,
     private val changes: DataChanges,
+    private val defaultDispatcher: CoroutineDispatcher,
     private val overview: OverviewRepository? = null,
 ) : DaemonRepository {
     @Inject
@@ -110,6 +114,7 @@ internal class AbdDaemonRepository(
         userData: UserDataRepository,
         writes: AbdWriteLock,
         changes: DataChanges,
+        @Dispatcher(DEFAULT) defaultDispatcher: CoroutineDispatcher,
         overview: OverviewRepository,
     ) : this(
         abd = abd,
@@ -122,12 +127,13 @@ internal class AbdDaemonRepository(
         userData = userData,
         writes = writes,
         changes = changes,
+        defaultDispatcher = defaultDispatcher,
         overview = overview,
     )
 
     override suspend fun status(): DaemonStatus {
         val method = userData.userData.first().method
-        return transportOf(method).fixedAbdClient().status().also { overview?.recordAuthorizedStatus(method, it) }
+        return transportOf(method).fixedAbdClient(defaultDispatcher).status().also { overview?.recordAuthorizedStatus(method, it) }
     }
 
     override suspend fun setFilteringScope(scope: FilteringScope) = changes.changing { abd.setFilteringScope(scope) }
@@ -177,7 +183,7 @@ internal class AbdDaemonRepository(
         if (!settings.onboardingDone || settings.method != expected || settings.rootSwitchPending || settings.rootSwitchCancelling) {
             return@withLock false
         }
-        val client = transportOf(expected).fixedAbdClient()
+        val client = transportOf(expected).fixedAbdClient(defaultDispatcher)
         val live = client.status()
         // Recheck lock state right before mutating in case the device locked during status I/O.
         if (!allowMutation() || !live.running || live.paused != expectedPaused) {

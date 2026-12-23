@@ -58,7 +58,7 @@ class RootDiagnosticsRepositoryTest {
     private val unusedAbd: AbdClient = object : AbdTransport {
         override suspend fun run(args: List<String>, label: String, input: String?): String = error("unused")
         override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> = error("unused")
-    }.fixedAbdClient()
+    }.fixedAbdClient(Dispatchers.Unconfined)
 
     @Test
     fun givenTheDaemonLogIsIncomplete_whenExported_thenTheChosenDocumentStillContainsTheAppAndReadableDaemonLogs() = runTest {

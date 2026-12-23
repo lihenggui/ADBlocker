@@ -16,6 +16,7 @@
 
 package li.mercury.adblocker.core.data
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -24,6 +25,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.data.protocol.AppEligibility
 import li.mercury.adblocker.core.data.protocol.WorkProfile
 import li.mercury.adblocker.core.data.protocol.encodeRuleTrial
@@ -263,6 +267,7 @@ internal class AbdWriteLock @Inject constructor() {
 @Singleton
 internal class DefaultAbdClient @Inject constructor(
     private val transports: TransportSource,
+    @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
     // A fixed transport client is used by the handoff while it holds the
     // routed client's lock. It owns a separate lock.
     private val writes: AbdWriteLock = AbdWriteLock(),
@@ -271,13 +276,16 @@ internal class DefaultAbdClient @Inject constructor(
 
     private suspend fun abd(vararg args: String, label: String = args.take(2).joinToString(" "), input: String? = null): String = transports.current().run(args.toList(), label, input)
 
+    /** Reads what a command printed, off the caller's thread: the apps or the lists can be many. */
+    private suspend fun <T> parsed(output: String, parse: (String) -> T): T = withContext(defaultDispatcher) { parse(output) }
+
     private suspend fun write(vararg args: String, label: String, input: String? = null) {
         writes.mutex.withLock { abd(*args, label = label, input = input) }
     }
 
-    override suspend fun status() = parseStatus(abd("status", "--json", label = "status"))
+    override suspend fun status() = parsed(abd("status", "--json", label = "status"), ::parseStatus)
 
-    override suspend fun appSelections() = parseAppSelections(abd("app", "selections", "--json", label = "app selections"))
+    override suspend fun appSelections() = parsed(abd("app", "selections", "--json", label = "app selections"), ::parseAppSelections)
 
     override suspend fun setFilteringScope(scope: FilteringScope) = write("scope", scope.name.lowercase(), label = "scope")
 
@@ -285,36 +293,36 @@ internal class DefaultAbdClient @Inject constructor(
 
     override suspend fun configureExclusions(apps: Set<String>) = write("app", "configure-exclusions", label = "app configure-exclusions", input = apps.sorted().joinToString("\n"))
 
-    override suspend fun apps() = parseApps(abd("app", "list", "--json", label = "app list"))
+    override suspend fun apps() = parsed(abd("app", "list", "--json", label = "app list"), ::parseApps)
 
     override suspend fun appEligibility(): AppEligibility {
         val transport = transports.current()
         if (transport is EngineTransport) throw AbdException.CommandFailed("App eligibility requires root")
-        return parseAppEligibility(transport.run(listOf("app", "eligibility", "--json"), label = "app eligibility"))
+        return parsed(transport.run(listOf("app", "eligibility", "--json"), label = "app eligibility"), ::parseAppEligibility)
     }
 
     override suspend fun workProfiles(): List<WorkProfile> {
         val root = (transports.current() as? RootTransport) ?: return emptyList()
-        return parseWorkProfiles(root.run(listOf("app", "profiles", "--json"), label = "app profiles"))
+        return parsed(root.run(listOf("app", "profiles", "--json"), label = "app profiles"), ::parseWorkProfiles)
     }
 
     override suspend fun stats(dayStarts: List<Long>): DailyStats {
         val args = listOf("stats", "--json") + dayStarts.map(Long::toString)
-        return parseStats(transports.current().run(args, label = "stats"))
+        return parsed(transports.current().run(args, label = "stats"), ::parseStats)
     }
 
     override suspend fun overview(dayStarts: List<Long>): AbdOverview {
         val args = listOf("overview", "--json") + dayStarts.map(Long::toString)
-        return parseOverview(transports.current().run(args, label = "overview"))
+        return parsed(transports.current().run(args, label = "overview"), ::parseOverview)
     }
 
-    override suspend fun lists() = parseLists(abd("lists", "--json", label = "lists"))
+    override suspend fun lists() = parsed(abd("lists", "--json", label = "lists"), ::parseLists)
 
-    override suspend fun pinned(packageName: String?) = parsePinned(abd(*(listOf("pinned", "--json") + listOfNotNull(packageName)).toTypedArray(), label = "pinned"))
+    override suspend fun pinned(packageName: String?) = parsed(abd(*(listOf("pinned", "--json") + listOfNotNull(packageName)).toTypedArray(), label = "pinned"), ::parsePinned)
 
-    override suspend fun allowList() = parseAllowList(abd("allow", "list", "--json", label = "allow list"))
+    override suspend fun allowList() = parsed(abd("allow", "list", "--json", label = "allow list"), ::parseAllowList)
 
-    override suspend fun httpsExclusions() = parseAllowList(abd("https-exclusion", "list", "--json", label = "https-exclusion list"))
+    override suspend fun httpsExclusions() = parsed(abd("https-exclusion", "list", "--json", label = "https-exclusion list"), ::parseAllowList)
 
     override suspend fun bundledHttpsExclusions(source: String?, query: String?): BundledExclusions {
         val args = buildList {
@@ -330,19 +338,21 @@ internal class DefaultAbdClient @Inject constructor(
                 add(it)
             }
         }
-        return parseBundledHttpsExclusions(abd(*args.toTypedArray(), label = "https-exclusion bundled"))
+        return parsed(abd(*args.toTypedArray(), label = "https-exclusion bundled"), ::parseBundledHttpsExclusions)
     }
 
     override suspend fun userRules() = abd("rules", "get", label = "rules get")
 
-    override suspend fun checkRules(text: String) = parseRulesCheck(abd("rules", "check", "--json", label = "rules check", input = text))
+    override suspend fun checkRules(text: String) = parsed(abd("rules", "check", "--json", label = "rules check", input = text), ::parseRulesCheck)
 
-    override suspend fun temporary(change: TemporaryChange): TemporaryState = parseTemporary(
+    override suspend fun temporary(change: TemporaryChange): TemporaryState = parsed(
         abd("temporary", "--json", label = "temporary", input = encodeTemporary(change)),
+        ::parseTemporary,
     )
 
-    override suspend fun previewRule(rule: String, event: RequestEvent): Boolean = parseRulePreview(
+    override suspend fun previewRule(rule: String, event: RequestEvent): Boolean = parsed(
         abd("rules", "preview", "--json", label = "rules preview", input = encodeRuleTrial(rule, event)),
+        ::parseRulePreview,
     )
 
     override suspend fun check(url: String, page: String?, kind: String?, app: String?, method: String?): RuleCheckResult {
@@ -361,10 +371,10 @@ internal class DefaultAbdClient @Inject constructor(
             if (page != null || kind != null) add(page.orEmpty())
             if (kind != null) add(kind)
         }
-        return parseCheck(abd(*args.toTypedArray(), label = "check"))
+        return parsed(abd(*args.toTypedArray(), label = "check"), ::parseCheck)
     }
 
-    override suspend fun checkHost(host: String, app: String): RuleCheckResult = parseCheck(abd("check", "--json", "--app", app, "--host", host, label = "check"))
+    override suspend fun checkHost(host: String, app: String): RuleCheckResult = parsed(abd("check", "--json", "--app", app, "--host", host, label = "check"), ::parseCheck)
 
     override suspend fun setUserRules(text: String) = write("rules", "set", label = "rules set", input = text)
 
@@ -377,7 +387,7 @@ internal class DefaultAbdClient @Inject constructor(
         val transport = transports.current()
         val args = listOf("rules", "append", "--unique")
         try {
-            parseRuleEdit(transport.run(args + "--json", label = "rules append", input = text))
+            parsed(transport.run(args + "--json", label = "rules append", input = text), ::parseRuleEdit)
         } catch (_: AbdException.ModuleOutdated) {
             // An older root daemon can still add the rule but cannot confirm that it was new.
             transport.run(args, label = "rules append", input = text)
@@ -386,7 +396,7 @@ internal class DefaultAbdClient @Inject constructor(
     }
 
     override suspend fun removeUserRules(text: String): Boolean = writes.mutex.withLock {
-        parseRuleEdit(abd("rules", "remove", "--json", label = "rules remove", input = text))
+        parsed(abd("rules", "remove", "--json", label = "rules remove", input = text), ::parseRuleEdit)
     }
 
     override suspend fun setUrlFiltering(on: Boolean) = write("url-filtering", if (on) "on" else "off", label = "url-filtering")
@@ -431,10 +441,10 @@ internal class DefaultAbdClient @Inject constructor(
     override suspend fun exportBackup(): String = abd("backup", "export", "--json", label = "backup export")
 
     override suspend fun importBackup(json: String): BackupImportSummary = writes.mutex.withLock {
-        parseBackupImport(abd("backup", "import", "--json", label = "backup import", input = json))
+        parsed(abd("backup", "import", "--json", label = "backup import", input = json), ::parseBackupImport)
     }
 
-    override suspend fun dnsConfig(): DnsConfig = parseDnsConfig(abd("dns", "--json", label = "dns"))
+    override suspend fun dnsConfig(): DnsConfig = parsed(abd("dns", "--json", label = "dns"), ::parseDnsConfig)
 
     override suspend fun setDnsConfig(config: DnsConfig) {
         val args = buildList {
@@ -458,7 +468,7 @@ internal class DefaultAbdClient @Inject constructor(
         write(*args.toTypedArray(), label = "dns set")
     }
 
-    override suspend fun stealthConfig(): StealthConfig = parseStealthConfig(abd("stealth", "--json", label = "stealth"))
+    override suspend fun stealthConfig(): StealthConfig = parsed(abd("stealth", "--json", label = "stealth"), ::parseStealthConfig)
 
     override suspend fun setStealthConfig(config: StealthConfig) = write(
         "stealth",
@@ -476,10 +486,10 @@ internal class DefaultAbdClient @Inject constructor(
         label = "stealth set",
     )
 
-    override suspend fun userscripts(): List<UserscriptSummary> = parseUserscripts(abd("userscripts", "--json", label = "userscripts"))
+    override suspend fun userscripts(): List<UserscriptSummary> = parsed(abd("userscripts", "--json", label = "userscripts"), ::parseUserscripts)
 
     override suspend fun importUserscript(name: String, content: String): UserscriptSummary = writes.mutex.withLock {
-        parseUserscript(abd("userscript", "import", name, "--json", label = "userscript import", input = content))
+        parsed(abd("userscript", "import", name, "--json", label = "userscript import", input = content), ::parseUserscript)
     }
 
     override suspend fun importUserscriptIf(
@@ -488,14 +498,14 @@ internal class DefaultAbdClient @Inject constructor(
         shouldCommit: suspend () -> Boolean,
     ): UserscriptSummary? = writes.mutex.withLock {
         if (!shouldCommit()) return null
-        parseUserscript(abd("userscript", "import", name, "--json", label = "userscript import", input = content))
+        parsed(abd("userscript", "import", name, "--json", label = "userscript import", input = content), ::parseUserscript)
     }
 
     override suspend fun setUserscriptEnabled(id: String, enabled: Boolean) = write("userscript", if (enabled) "enable" else "disable", id, label = "userscript enable")
 
     override suspend fun removeUserscript(id: String) = write("userscript", "remove", id, label = "userscript remove")
 
-    override suspend fun proxyConfig(): ProxyConfig = parseProxyConfig(abd("proxy", "--json", label = "proxy"))
+    override suspend fun proxyConfig(): ProxyConfig = parsed(abd("proxy", "--json", label = "proxy"), ::parseProxyConfig)
 
     override suspend fun setProxyConfig(config: ProxyConfig, password: ProxyPasswordUpdate) {
         val args = buildList {
@@ -548,7 +558,7 @@ internal class DefaultAbdClient @Inject constructor(
             if (!enabled) add("--disabled")
             add("--json")
         }
-        parseListUrl(abd(*args.toTypedArray(), label = "list replace"))
+        parsed(abd(*args.toTypedArray(), label = "list replace"), ::parseListUrl)
     }
 
     override suspend fun setListEnabled(url: String, enabled: Boolean) = write("list", if (enabled) "enable" else "disable", url, label = "list enable")
@@ -572,8 +582,9 @@ internal class DefaultAbdClient @Inject constructor(
 }
 
 /** A client bound to one filtering method even while the active method changes. */
-internal fun AbdTransport.fixedAbdClient(): AbdClient = DefaultAbdClient(
+internal fun AbdTransport.fixedAbdClient(defaultDispatcher: CoroutineDispatcher): AbdClient = DefaultAbdClient(
     object : TransportSource {
         override suspend fun current() = this@fixedAbdClient
     },
+    defaultDispatcher,
 )

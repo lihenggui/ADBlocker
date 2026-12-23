@@ -17,6 +17,7 @@
 package li.mercury.adblocker.core.data.repository
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -59,11 +60,12 @@ class AbdDaemonRepositoryTest {
     }
     private val changes = DataChanges()
     private val repository = AbdDaemonRepository(
-        abd = transport.fixedAbdClient(),
+        abd = transport.fixedAbdClient(Dispatchers.Unconfined),
         transportOf = { transport },
         userData = userData,
         writes = AbdWriteLock(),
         changes = changes,
+        defaultDispatcher = Dispatchers.Unconfined,
     )
 
     @Test
@@ -183,11 +185,12 @@ class AbdDaemonRepositoryTest {
             }
         }
         val repository = AbdDaemonRepository(
-            abd = transport.fixedAbdClient(),
+            abd = transport.fixedAbdClient(Dispatchers.Unconfined),
             transportOf = { transport },
             userData = userData,
             writes = AbdWriteLock(),
             changes = changes,
+            defaultDispatcher = Dispatchers.Unconfined,
             overview = overview,
         )
 

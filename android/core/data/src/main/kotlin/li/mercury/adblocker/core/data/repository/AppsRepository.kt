@@ -16,8 +16,11 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import li.mercury.adblocker.core.common.PERSONAL_APP_UIDS
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
+import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.AbdException
@@ -89,6 +92,7 @@ internal class DefaultAppsRepository @Inject constructor(
     private val changes: DataChanges,
     private val root: RootTransport,
     private val platform: AppPlatformInfo,
+    @Dispatcher(DEFAULT) private val defaultDispatcher: CoroutineDispatcher,
 ) : AppsRepository {
     override suspend fun apps(): List<AppEntry> = inventory().apps
 
@@ -228,7 +232,7 @@ internal class DefaultAppsRepository @Inject constructor(
     override suspend fun installed(method: FilterMethod): AppInventory<InstalledApp> {
         val settings = userData.userData.first()
         // Setup can choose root before it becomes the active transport.
-        val rootClient = if (method == FilterMethod.Root) root.fixedAbdClient() else null
+        val rootClient = if (method == FilterMethod.Root) root.fixedAbdClient(defaultDispatcher) else null
         val eligibility = rootClient?.let { suspendRunCatching { it.appEligibility() } }
         val canCheckLocally = when (eligibility?.exceptionOrNull()) {
             is AbdException.ModuleMissing, is AbdException.CommandRejected -> true

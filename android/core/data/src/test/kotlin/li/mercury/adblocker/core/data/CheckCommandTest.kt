@@ -16,6 +16,7 @@
 
 package li.mercury.adblocker.core.data
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.transport.AbdTransport
@@ -51,6 +52,7 @@ class CheckCommandTest {
                 override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> = error("not streamed")
             }
         },
+        Dispatchers.Unconfined,
     )
 
     @Test

@@ -58,6 +58,7 @@ class AddAppTest {
             object : TransportSource {
                 override suspend fun current() = root
             },
+            Dispatchers.Unconfined,
         )
     }
 

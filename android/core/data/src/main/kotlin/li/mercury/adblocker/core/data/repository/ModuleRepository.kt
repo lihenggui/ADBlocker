@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.suspendRunCatching
@@ -177,10 +178,11 @@ internal class RootModuleRepository(
         changes: DataChanges,
         userData: UserDataRepository,
         @Dispatcher(IO) ioDispatcher: CoroutineDispatcher,
+        @Dispatcher(DEFAULT) defaultDispatcher: CoroutineDispatcher,
     ) : this(
         context,
         rootShell,
-        root.fixedAbdClient(),
+        root.fixedAbdClient(defaultDispatcher),
         changes,
         userData,
         ioDispatcher,

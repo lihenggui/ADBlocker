@@ -53,7 +53,7 @@ class OverviewRepositoryTest {
             override val userData = MutableStateFlow(UserData(onboardingDone = true, filterMethod = FilterMethod.Root))
         }
         val repository = AbdOverviewRepository(
-            abd = transport.fixedAbdClient(),
+            abd = transport.fixedAbdClient(StandardTestDispatcher(testScheduler)),
             transportOf = { transport },
             userData = userData,
             clock = Provider { clock },
