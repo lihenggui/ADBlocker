@@ -38,11 +38,13 @@ import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.AppIdentity
 import li.mercury.adblocker.core.model.AppSelections
 import li.mercury.adblocker.core.model.DaemonStatus
+import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.SavedAppKey
+import li.mercury.adblocker.core.model.StealthConfig
 import li.mercury.adblocker.core.model.VpnTransferPart
 import timber.log.Timber
 import javax.inject.Inject
@@ -251,8 +253,8 @@ internal class DefaultFilterMethodRepository(
         val httpsExclusions: Set<String>,
         val appOverrides: Map<String, AppOverride>,
         val https: HttpsPreferences,
-        val dns: li.mercury.adblocker.core.model.DnsConfig,
-        val stealth: li.mercury.adblocker.core.model.StealthConfig,
+        val dns: DnsConfig,
+        val stealth: StealthConfig,
     )
 
     private suspend fun personalOverrides(client: AbdClient): Map<String, AppOverride> = client.apps()
@@ -433,16 +435,16 @@ internal class DefaultFilterMethodRepository(
         val httpsExclusions: Set<String>?,
         val appOverrides: Map<String, AppOverride>?,
         val https: HttpsPreferences,
-        val dns: li.mercury.adblocker.core.model.DnsConfig?,
-        val stealth: li.mercury.adblocker.core.model.StealthConfig?,
+        val dns: DnsConfig?,
+        val stealth: StealthConfig?,
     ) {
         val personal = apps.chosen.filter { SavedAppKey(it).isTransferablePersonalPackage }
         val hasChoices: Boolean
             get() = personal.isNotEmpty() || apps.excluded.isNotEmpty() || apps.scope.isAutomatic ||
                 !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || !httpsExclusions.isNullOrEmpty() ||
                 !appOverrides.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
-                (dns != null && dns != li.mercury.adblocker.core.model.DnsConfig()) ||
-                (stealth != null && stealth != li.mercury.adblocker.core.model.StealthConfig()) ||
+                (dns != null && dns != DnsConfig()) ||
+                (stealth != null && stealth != StealthConfig()) ||
                 lists.orEmpty().any { !it.enabled || !FilterCatalog.canBeDefault(it.url) }
     }
 

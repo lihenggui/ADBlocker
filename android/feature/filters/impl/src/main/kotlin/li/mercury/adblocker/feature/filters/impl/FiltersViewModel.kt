@@ -256,14 +256,14 @@ class FiltersViewModel @Inject constructor(
                             is UpdateEvent.Started -> Unit
 
                             is UpdateEvent.ListProgress -> {
-                                if (event.state == ListUpdateState.Updated && event.rules != null) {
-                                    added += (event.rules!! - (before[event.url] ?: 0)).coerceAtLeast(0)
+                                val count = event.rules
+                                if (event.state == ListUpdateState.Updated && count != null) {
+                                    added += (count - (before[event.url] ?: 0)).coerceAtLeast(0)
                                 }
                                 state.update { current ->
                                     current.copy(
                                         updating = (current.updating ?: emptyMap()) + (event.url to event.state),
                                         lists = current.lists.map {
-                                            val count = event.rules
                                             if (it.url == event.url && it.enabled && count != null) it.copy(rules = count, loaded = null, error = null) else it
                                         },
                                     )

@@ -21,6 +21,8 @@ import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.model.AppUnavailableReason
 import li.mercury.adblocker.core.model.BlockedCount
 import li.mercury.adblocker.core.model.DecisionStage
+import li.mercury.adblocker.core.model.DnsBlockMode
+import li.mercury.adblocker.core.model.DnsMode
 import li.mercury.adblocker.core.model.DnsObservation
 import li.mercury.adblocker.core.model.DnsOutcome
 import li.mercury.adblocker.core.model.DnsTransport
@@ -30,6 +32,7 @@ import li.mercury.adblocker.core.model.LevelReason
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
+import li.mercury.adblocker.core.model.ProxyMode
 import li.mercury.adblocker.core.model.RuleIssueCode
 import li.mercury.adblocker.core.model.RuleIssueKind
 import li.mercury.adblocker.core.model.RuleIssueReason
@@ -598,10 +601,10 @@ class AbdProtocolTest {
     @Test
     fun dnsConfigParsesEncryptedUpstreamAndOptions() {
         val cfg = parseDnsConfig(case("dns.json"))
-        assertEquals(li.mercury.adblocker.core.model.DnsMode.Doh, cfg.mode)
+        assertEquals(DnsMode.Doh, cfg.mode)
         assertEquals("https://cloudflare-dns.com/dns-query", cfg.server)
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), cfg.bootstrap)
-        assertEquals(li.mercury.adblocker.core.model.DnsBlockMode.Nxdomain, cfg.blockResponse)
+        assertEquals(DnsBlockMode.Nxdomain, cfg.blockResponse)
         assertTrue(cfg.cnameUncloaking)
         assertFalse(cfg.blockDot853)
     }
@@ -633,7 +636,7 @@ class AbdProtocolTest {
     @Test
     fun proxyConfigParsesModeHostBypassAndPasswordIndicator() {
         val cfg = parseProxyConfig(case("proxy.json"))
-        assertEquals(li.mercury.adblocker.core.model.ProxyMode.Socks5, cfg.mode)
+        assertEquals(ProxyMode.Socks5, cfg.mode)
         assertEquals("127.0.0.1", cfg.host)
         assertEquals(1080, cfg.port)
         assertEquals("alice", cfg.username)

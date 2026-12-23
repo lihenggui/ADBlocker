@@ -29,6 +29,7 @@ import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.io.File
 import java.math.BigInteger
+import java.security.GeneralSecurityException
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.cert.CertPathBuilder
@@ -197,7 +198,7 @@ internal class PkixTrust(private vararg val anchors: X509Certificate) : Platform
         }
         val result = try {
             CertPathBuilder.getInstance("PKIX").build(parameters) as PKIXCertPathBuilderResult
-        } catch (e: java.security.GeneralSecurityException) {
+        } catch (e: GeneralSecurityException) {
             throw CertificateException(e)
         }
 

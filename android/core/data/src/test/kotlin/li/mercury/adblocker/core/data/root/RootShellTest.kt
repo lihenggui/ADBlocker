@@ -28,6 +28,7 @@ import li.mercury.adblocker.core.data.transport.RootTransport
 import li.mercury.adblocker.core.model.LoadFailure
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.SequenceInputStream
@@ -110,7 +111,7 @@ class RootShellTest {
             |exec /usr/bin/timeout "$@"
             """.trimMargin(),
         )
-        Files.createSymbolicLink(bin.resolve("sh").toPath(), java.io.File("/bin/sh").toPath()).toFile().deleteOnExit()
+        Files.createSymbolicLink(bin.resolve("sh").toPath(), File("/bin/sh").toPath()).toFile().deleteOnExit()
         fun fixture(command: String) = command.replace("/system/bin/toybox", bin.resolve("toybox").path.shellQuoted())
         val path = "PATH=${bin.path.shellQuoted()}; "
         assertEquals(31, sh(path + fixture(bounded("exit 31", 5))).code)
