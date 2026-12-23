@@ -77,6 +77,21 @@ fn a_confirmed_selection_disables_all_its_lists_without_resetting_other_subscrip
 }
 
 #[test]
+fn moves_that_cannot_be_undone_are_reported_after_the_others_are() {
+    let dir = tempfile::tempdir().unwrap();
+    let [first, first_moved, second, gone] =
+        ["a.txt", "a.disabled", "b.txt", "b.disabled"].map(|name| dir.path().join(name));
+    std::fs::write(&first_moved, "||a.example^").unwrap();
+    let error = move_back(
+        vec![(first.clone(), first_moved), (second, gone)],
+        anyhow::anyhow!("disk full"),
+    );
+    assert!(first.exists());
+    let error = format!("{error:#}");
+    assert!(error.starts_with("lists not put back") && error.ends_with("disk full"));
+}
+
+#[test]
 fn a_sources_file_that_cannot_be_looked_at_is_not_replaced_by_the_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());
@@ -147,7 +162,7 @@ fn list_status_prefers_the_local_copy_when_download_metadata_is_incomplete() {
     )
     .unwrap();
 
-    let status = crate::protocol::lists(&paths, None);
+    let status = crate::protocol::lists(&paths, None).unwrap();
     assert_eq!(status[0].rules, Some(1));
     assert_eq!(status[0].title.as_deref(), Some("First"));
     assert_eq!(status[1].rules, None);
@@ -212,7 +227,7 @@ fn a_disabled_source_stops_filtering_and_can_be_enabled_without_a_download() {
             .unwrap()
             .blocks_host("ads.example")
     );
-    let reported = crate::protocol::lists(&paths, None);
+    let reported = crate::protocol::lists(&paths, None).unwrap();
     assert!(!reported[0].enabled);
     assert_eq!(reported[0].updated, Some(5));
     assert_eq!(

@@ -369,11 +369,12 @@ pub(crate) struct Overview {
 }
 
 /// `abd lists --json`.
-pub fn lists(paths: &Paths, running: Option<i32>) -> Vec<List> {
+pub fn lists(paths: &Paths, running: Option<i32>) -> Result<Vec<List>> {
     let copies = running_state(paths, running).and_then(|s| s.copies);
     let dir = paths.lists();
     let info_dir = paths.list_info();
-    sources::read(paths)
+    let configured = sources::configured(paths).context("reading subscriptions")?;
+    Ok(sources::parse(&configured)
         .into_iter()
         .map(|s| {
             let (info, using_previous_address, copy) = sources::list_info(&dir, &info_dir, &s);
@@ -391,7 +392,7 @@ pub fn lists(paths: &Paths, running: Option<i32>) -> Vec<List> {
                     .map(|(id, ids)| ids.contains(&id)),
             }
         })
-        .collect()
+        .collect())
 }
 
 #[derive(Debug, Serialize)]
@@ -413,11 +414,9 @@ pub fn pinned(paths: &Paths, app: Option<&str>, now: u64) -> Vec<Pinned> {
 }
 
 /// `abd allow list --json`.
-pub fn allow(paths: &Paths) -> Vec<String> {
-    Allow::load(&paths.allow())
-        .hosts()
-        .map(str::to_owned)
-        .collect()
+pub fn allow(paths: &Paths) -> Result<Vec<String>> {
+    let allow = Allow::try_load(&paths.allow()).context("reading trusted sites")?;
+    Ok(allow.hosts().map(str::to_owned).collect())
 }
 
 /// `abd https-exclusion list --json`.
@@ -995,16 +994,25 @@ mod tests {
         let (_dir, paths) = data();
         subscriptions(&paths);
         running_state(&paths);
-        assert_eq!(value(lists(&paths, Some(4242))), json("lists.json"));
-        assert!(lists(&paths, None).iter().all(|list| list.loaded.is_none()));
+        assert_eq!(
+            value(lists(&paths, Some(4242)).unwrap()),
+            json("lists.json")
+        );
+        assert!(
+            lists(&paths, None)
+                .unwrap()
+                .iter()
+                .all(|list| list.loaded.is_none())
+        );
         assert!(
             lists(&paths, Some(1234))
+                .unwrap()
                 .iter()
                 .all(|list| list.loaded.is_none())
         );
         let file = paths.lists().join(file_name(CHINA));
         crate::files::replace(&file, b"||new.example^").unwrap();
-        let rows = lists(&paths, Some(4242));
+        let rows = lists(&paths, Some(4242)).unwrap();
         assert_eq!(rows[0].loaded, Some(true));
         assert_eq!(rows[1].loaded, Some(false));
     }
@@ -1073,7 +1081,7 @@ mod tests {
         events.push(serde_json::to_string(&tally.done(false, 1)).unwrap());
         assert_eq!(events.join("\n") + "\n", sample("update.jsonl"));
         // What `abd lists` shows of them afterwards.
-        let lists = lists(&paths, None);
+        let lists = lists(&paths, None).unwrap();
         assert_eq!(
             (lists[0].title.as_deref(), lists[0].rules),
             (Some("EasyList"), Some(72410))
@@ -1103,7 +1111,7 @@ mod tests {
     fn trusted_hosts() {
         let (_dir, paths) = data();
         std::fs::write(paths.allow(), "intranet.example\nbank.example\n").unwrap();
-        assert_eq!(value(allow(&paths)), json("allow.json"));
+        assert_eq!(value(allow(&paths).unwrap()), json("allow.json"));
     }
 
     #[test]

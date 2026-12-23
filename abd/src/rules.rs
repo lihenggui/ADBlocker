@@ -743,6 +743,8 @@ impl Rules {
     pub fn remove(&mut self) -> anyhow::Result<()> {
         self.active = None;
         if let Some(bpf) = &self.bpf {
+            // Best effort: nothing reads the maps once the chains are gone,
+            // and a chain that stays is reported below.
             let _ = bpf.set_config(xtbpf::CFG_DOT_V4, false);
             let _ = bpf.set_config(xtbpf::CFG_DOT_V6, false);
             let _ = bpf.sync_uids(&BTreeSet::new());
