@@ -21,9 +21,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail, ensure};
+use ring::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
 
 use crate::allow::Allow;
@@ -185,16 +186,21 @@ pub fn import(
     let writes = build_writes(paths, &prepared)?;
     let previous = snapshot_previous(&writes)?;
     let journal = paths.dir().join(RESTORE_JOURNAL);
-    write_restore_journal(&journal, &previous)?;
+    files::replace_durable(&journal, &serde_json::to_vec(&previous)?)
+        .context("writing backup restore journal")?;
     if let Err(err) = apply_writes(&writes) {
-        let _ = rollback_writes(&previous);
-        let _ = files::remove_if_present(&journal);
-        return Err(err);
+        // A failed rollback keeps the journal, for the next start or import.
+        return Err(match roll_back(&journal, &previous) {
+            Ok(()) => err,
+            Err(rollback) => {
+                err.context(format!("previous configuration not restored: {rollback:#}"))
+            }
+        });
     }
     // Config files are durably committed; remove the rollback journal before
     // best-effort pruning of unsubscribed list copies so a prune failure never
     // reverts committed settings after deleting active files.
-    files::remove_if_present(&journal)?;
+    remove_journal(&journal)?;
     if let Ok(configured) = sources::configured(paths)
         && let Err(err) =
             update::prune_unsubscribed(&configured, &paths.lists(), Some(&paths.list_info()), &lock)
@@ -205,6 +211,16 @@ pub fn import(
 }
 
 const RESTORE_JOURNAL: &str = "backup-restore.pending";
+
+/// A file as it was before an import, in the restore journal.
+#[derive(Serialize, Deserialize)]
+struct Previous {
+    path: PathBuf,
+    content: Option<Vec<u8>>,
+    /// The digest of what the import writes. Journals of earlier versions have none.
+    #[serde(default)]
+    written: Option<Vec<u8>>,
+}
 
 /// Roll back any interrupted backup restore journal left behind by a crash
 /// or reboot before applying configuration.
@@ -224,28 +240,53 @@ fn recover_pending_locked(paths: &Paths) -> Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e.into()),
     };
-    if let Ok(entries) = serde_json::from_slice::<Vec<(String, Option<Vec<u8>>)>>(&raw) {
-        let previous: Vec<(PathBuf, Option<Vec<u8>>)> = entries
-            .into_iter()
-            .map(|(path, data)| (PathBuf::from(path), data))
-            .filter(|(path, _)| path.starts_with(paths.dir()))
-            .collect();
-        let _ = rollback_writes(&previous);
-    }
-    files::remove_if_present(&journal)?;
-    Ok(())
+    let mut previous: Vec<Previous> = match serde_json::from_slice(&raw) {
+        Ok(previous) => previous,
+        Err(err) => {
+            // Nothing can be restored from it, and kept it would refuse every import.
+            remove_journal(&journal)?;
+            return Err(err).context("discarded an unreadable backup restore journal");
+        }
+    };
+    previous.retain(|file| file.path.starts_with(paths.dir()));
+    roll_back(&journal, &previous)
 }
 
-fn write_restore_journal(
-    journal: &std::path::Path,
-    previous: &[(PathBuf, Option<Vec<u8>>)],
-) -> Result<()> {
-    let entries: Vec<(String, Option<&[u8]>)> = previous
-        .iter()
-        .map(|(path, data)| (path.to_string_lossy().into_owned(), data.as_deref()))
-        .collect();
-    let bytes = serde_json::to_vec(&entries)?;
-    files::replace_durable(journal, &bytes).context("writing backup restore journal")
+fn roll_back(journal: &Path, previous: &[Previous]) -> Result<()> {
+    let mut result = Ok(());
+    for file in previous {
+        if let Err(err) = restore(file) {
+            let failed = Err(err).with_context(|| format!("restoring {}", file.path.display()));
+            result = result.and(failed);
+        }
+    }
+    result?;
+    remove_journal(journal)
+}
+
+/// Puts a file back unless the import did not get to it or it was changed
+/// since, which can be long after a rollback that failed.
+fn restore(file: &Previous) -> io::Result<()> {
+    let current = read_if_present(&file.path)?;
+    let imported = file
+        .written
+        .as_ref()
+        .is_none_or(|written| current.as_deref().is_some_and(|c| sha256(c) == *written));
+    if current == file.content || !imported {
+        return Ok(());
+    }
+    match &file.content {
+        Some(content) => write_durable(&file.path, content),
+        None => remove_durable(&file.path),
+    }
+}
+
+fn remove_journal(journal: &Path) -> Result<()> {
+    remove_durable(journal).context("removing the backup restore journal")
+}
+
+fn sha256(content: &[u8]) -> Vec<u8> {
+    digest(&SHA256, content).as_ref().to_vec()
 }
 
 struct Prepared {
@@ -329,17 +370,16 @@ fn append_existing_local_sources(
 ) -> Result<()> {
     // Preserve destination-local imported lists (and count enabled ones toward
     // the budget) since portable backups only carry remote HTTPS subscriptions.
-    if let Ok(existing_sources) = sources::configured(paths) {
-        for source in sources::parse(&existing_sources) {
-            if list_url::is_local(&source.url) {
-                if !source.enabled {
-                    sources_text.push('#');
-                } else {
-                    enabled_urls.insert(source.url.clone());
-                }
-                sources_text.push_str(&source.url);
-                sources_text.push('\n');
+    let existing_sources = sources::configured(paths).context("reading subscriptions")?;
+    for source in sources::parse(&existing_sources) {
+        if list_url::is_local(&source.url) {
+            if !source.enabled {
+                sources_text.push('#');
+            } else {
+                enabled_urls.insert(source.url.clone());
             }
+            sources_text.push_str(&source.url);
+            sources_text.push('\n');
         }
     }
     ensure!(
@@ -549,42 +589,44 @@ fn build_writes(paths: &Paths, prepared: &Prepared) -> Result<Vec<(PathBuf, Vec<
     ])
 }
 
-fn snapshot_previous(writes: &[(PathBuf, Vec<u8>)]) -> Result<Vec<(PathBuf, Option<Vec<u8>>)>> {
-    let mut prev = Vec::with_capacity(writes.len());
-    for (path, _) in writes {
-        let data = match std::fs::read(path) {
-            Ok(bytes) => Some(bytes),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        };
-        prev.push((path.clone(), data));
+fn snapshot_previous(writes: &[(PathBuf, Vec<u8>)]) -> io::Result<Vec<Previous>> {
+    writes
+        .iter()
+        .map(|(path, bytes)| {
+            Ok(Previous {
+                path: path.clone(),
+                content: read_if_present(path)?,
+                written: Some(sha256(bytes)),
+            })
+        })
+        .collect()
+}
+
+fn read_if_present(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
     }
-    Ok(prev)
 }
 
 fn apply_writes(writes: &[(PathBuf, Vec<u8>)]) -> Result<()> {
     for (path, bytes) in writes {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        files::replace_durable(path, bytes)?;
+        write_durable(path, bytes)?;
     }
     Ok(())
 }
 
-fn rollback_writes(previous: &[(PathBuf, Option<Vec<u8>>)]) -> Result<()> {
-    for (path, bytes) in previous {
-        match bytes {
-            Some(data) => {
-                if let Some(parent) = path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = files::replace_durable(path, data);
-            }
-            None => {
-                let _ = files::remove_if_present(path);
-            }
-        }
+fn write_durable(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    files::replace_durable(path, bytes)
+}
+
+fn remove_durable(path: &Path) -> io::Result<()> {
+    if files::remove_if_present(path)? {
+        files::sync_parent(path)?;
     }
     Ok(())
 }
@@ -651,6 +693,121 @@ mod tests {
             Allow::load(&paths.allow()).hosts().collect::<Vec<_>>(),
             vec!["kept.example"]
         );
+    }
+
+    fn backup_of_other_choices() -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::create_dir_all(paths.rules()).unwrap();
+        std::fs::write(paths.user_rules(), "||backup.example^\n").unwrap();
+        Allow::edit(&paths.allow(), "backup.example", true).unwrap();
+        export_json(&paths, Settings::UNSAID).unwrap()
+    }
+
+    fn own_choices(paths: &Paths) {
+        std::fs::create_dir_all(paths.rules()).unwrap();
+        std::fs::write(paths.user_rules(), "||mine.example^\n").unwrap();
+        std::fs::write(paths.allow(), "mine.example\n").unwrap();
+    }
+
+    /// Replacements are staged where this puts a directory, so they fail,
+    /// for root too.
+    fn obstruct(file: &Path) -> PathBuf {
+        let stage = file.with_extension("new");
+        std::fs::create_dir(&stage).unwrap();
+        stage
+    }
+
+    fn read(file: PathBuf) -> String {
+        std::fs::read_to_string(file).unwrap()
+    }
+
+    #[test]
+    fn a_failed_import_restores_the_previous_configuration() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        own_choices(&paths);
+        obstruct(&paths.allow());
+
+        import(&paths, &backup_of_other_choices(), |_| Ok(Vec::new())).unwrap_err();
+
+        assert!(!paths.sources().exists());
+        assert_eq!(read(paths.user_rules()), "||mine.example^\n");
+        assert_eq!(read(paths.allow()), "mine.example\n");
+        assert!(!dir.path().join(RESTORE_JOURNAL).exists());
+    }
+
+    #[test]
+    fn a_rollback_that_fails_is_finished_later_and_keeps_what_changed_since() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let journal = dir.path().join(RESTORE_JOURNAL);
+        own_choices(&paths);
+        // An import that ended after its writes, before it was committed.
+        let json = backup_of_other_choices();
+        let prepared = prepare(&paths, serde_json::from_str(&json).unwrap(), |_| {
+            Ok(Vec::new())
+        });
+        let writes = build_writes(&paths, &prepared.unwrap()).unwrap();
+        let previous = serde_json::to_vec(&snapshot_previous(&writes).unwrap()).unwrap();
+        std::fs::write(&journal, &previous).unwrap();
+        apply_writes(&writes).unwrap();
+        Allow::edit(&paths.allow(), "later.example", true).unwrap();
+        let obstacle = obstruct(&paths.user_rules());
+
+        recover_pending(&paths).unwrap_err();
+        assert!(!paths.sources().exists());
+        assert_eq!(read(paths.user_rules()), "||backup.example^\n");
+        // Nor does another import replace what is still to be restored.
+        import(&paths, &json, |_| Ok(Vec::new())).unwrap_err();
+        assert_eq!(std::fs::read(&journal).unwrap(), previous);
+
+        std::fs::remove_dir(obstacle).unwrap();
+        recover_pending(&paths).unwrap();
+        assert_eq!(read(paths.user_rules()), "||mine.example^\n");
+        assert_eq!(read(paths.allow()), "backup.example\nlater.example\n");
+        assert!(!journal.exists());
+    }
+
+    #[test]
+    fn a_journal_of_an_earlier_version_is_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::write(paths.allow(), "backup.example\n").unwrap();
+        std::fs::write(paths.dns(), "{}").unwrap();
+        let journal = serde_json::to_vec(&[
+            (paths.allow(), Some(b"mine.example\n")),
+            (paths.dns(), None),
+        ]);
+        std::fs::write(dir.path().join(RESTORE_JOURNAL), journal.unwrap()).unwrap();
+        recover_pending(&paths).unwrap();
+        assert_eq!(read(paths.allow()), "mine.example\n");
+        assert!(!paths.dns().exists());
+    }
+
+    #[test]
+    fn an_unreadable_journal_is_reported_and_does_not_block_later_imports() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::write(dir.path().join(RESTORE_JOURNAL), "[").unwrap();
+        recover_pending(&paths).unwrap_err();
+        recover_pending(&paths).unwrap();
+    }
+
+    #[test]
+    fn an_import_keeps_local_lists_when_the_subscriptions_cannot_be_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        let json = export_json(&paths, Settings::UNSAID).unwrap();
+        let local =
+            crate::sources_local::import_local(&paths, "local-one", "||ad.local^\n").unwrap();
+        let copy = paths.lists().join(update::file_name(&local));
+        std::fs::write(paths.sources(), b"\xff\n").unwrap();
+
+        import(&paths, &json, |_| Ok(Vec::new())).unwrap_err();
+
+        assert!(copy.exists());
+        assert_eq!(std::fs::read(paths.sources()).unwrap(), b"\xff\n");
     }
 
     #[test]
