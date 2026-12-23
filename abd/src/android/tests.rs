@@ -599,7 +599,8 @@ fn reported_shared_apps_are_inactive_while_retaining_their_choices() {
     )
     .unwrap();
     let settings = abd_engine::settings::Settings::UNSAID;
-    let mut listed = abd_engine::protocol::apps(&paths, settings, None, &BTreeSet::new(), 0);
+    let mut listed =
+        abd_engine::protocol::apps(&paths, settings, None, &BTreeSet::new(), 0).unwrap();
     let work = Profile {
         id: 10,
         serial: 37,

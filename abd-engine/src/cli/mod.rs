@@ -93,12 +93,13 @@ pub trait Host {
         BTreeSet::new()
     }
     /// Confirmed app selection names in the personal profile, after resolving exclusions.
+    /// Fails when Android cannot say which apps there are.
     fn personal_app_identities(
         &self,
         _exclusions: &BTreeSet<&str>,
         _user_only: bool,
-    ) -> Vec<String> {
-        Vec::new()
+    ) -> Result<Vec<String>> {
+        Ok(Vec::new())
     }
 
     fn report_app_eligibility(&self, _apps: &mut [protocol::App]) {}

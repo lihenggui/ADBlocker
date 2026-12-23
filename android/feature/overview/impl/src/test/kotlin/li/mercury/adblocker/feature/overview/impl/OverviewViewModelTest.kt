@@ -354,6 +354,20 @@ class OverviewViewModelTest {
     }
 
     @Test
+    fun givenRootCannotListTheApps_whenShown_thenTheStatusRemainsAndTheAppsAreReadAgain() = runTest {
+        userData.setFilterMethod(FilterMethod.Root)
+        filteringApps = 3
+        appsAfter = { throw AbdException.CommandFailed("could not list personal apps") }
+        assertEquals(3, shown().filteredApps)
+        assertEquals(1, appsRead)
+
+        appsAfter = { emptyList() }
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(2, appsRead)
+    }
+
+    @Test
     fun switchingToRootDelegatesTheHandoffToTheMethodRepository() = runTest {
         shown()
         viewModel.switchToRoot()

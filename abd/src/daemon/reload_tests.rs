@@ -20,7 +20,7 @@ use anyhow::bail;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::mpsc;
 
-use super::reconcile::{changed_group_users, same_owners, set_capture};
+use super::reconcile::{changed_group_users, same_owners, set_capture, still_filtered};
 use super::reload::refresh_filters;
 use super::setup::{accept_connections, load_filters};
 use crate::paths::Paths;
@@ -71,6 +71,26 @@ fn a_retired_group_does_not_need_a_scoped_package_manager_query() {
     assert_eq!(changed_group_users(&active, &changed), BTreeSet::from([10]));
     active.remove(&1_010_001);
     assert!(changed_group_users(&active, &changed).is_empty());
+}
+
+#[test]
+fn pins_are_kept_until_an_automatic_scope_is_read_in_full() {
+    use abd_engine::settings::Scope;
+
+    let saved = "com.chosen\n37:com.work\n";
+    let apps = BTreeMap::from([(10_001, "com.app".to_owned())]);
+    for scope in [Scope::User, Scope::All] {
+        assert_eq!(still_filtered(saved, scope, &apps, true), None);
+        assert_eq!(
+            still_filtered(saved, scope, &apps, false),
+            Some(BTreeSet::from(["37:com.work", "com.app"]))
+        );
+    }
+    // Chosen apps are saved by name, whatever Android answers.
+    assert_eq!(
+        still_filtered(saved, Scope::Chosen, &BTreeMap::new(), true),
+        Some(BTreeSet::from(["37:com.work", "com.chosen"]))
+    );
 }
 
 #[test]

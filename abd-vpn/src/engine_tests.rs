@@ -16,6 +16,7 @@
 
 use std::os::fd::RawFd;
 use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
 
 use smoltcp::socket::tcp;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -132,6 +133,8 @@ struct Device {
     /// Whose every connection is said to be.
     owner: Option<u32>,
     ca_installed: bool,
+    /// Whether Android fails to list the installed apps, as a test turns it.
+    unlisted: Option<Arc<AtomicBool>>,
 }
 
 impl Platform for Device {
@@ -145,15 +148,20 @@ impl Platform for Device {
         &self,
         exclusions: &BTreeSet<&str>,
         user_only: bool,
-    ) -> BTreeMap<u32, String> {
+    ) -> Option<BTreeMap<u32, String>> {
+        if self.unlisted.as_ref().is_some_and(|off| off.load(Relaxed)) {
+            return None;
+        }
         let mut apps = vec![(UID, "com.app")];
         if !user_only {
             apps.push((UID + 1, "@com.group"));
         }
-        apps.into_iter()
+        let listed = apps
+            .into_iter()
             .filter(|(_, name)| !exclusions.contains(name))
             .map(|(uid, name)| (uid, name.to_owned()))
-            .collect()
+            .collect();
+        Some(listed)
     }
     fn ca_installed(&self) -> bool {
         self.ca_installed
@@ -277,6 +285,7 @@ fn hello(host: &str) -> Vec<u8> {
 const CHOSEN: Device = Device {
     owner: Some(UID),
     ca_installed: false,
+    unlisted: None,
 };
 
 /// Connects, sends `hello`, and waits for the server's four bytes.
@@ -408,11 +417,7 @@ async fn vpn_app_fallback_forwards_new_tls_unchanged_and_still_blocks_domains() 
 #[tokio::test]
 async fn a_connection_that_is_nobody_s_or_the_system_s_is_reset() {
     for owner in [None, Some(1000)] {
-        let mut rig = rig(Device {
-            owner,
-            ca_installed: false,
-        })
-        .await;
+        let mut rig = rig(Device { owner, ..CHOSEN }).await;
         let handle = rig.app.connect(SERVER);
         rig.app
             .until(|app| app.socket(handle).state() == tcp::State::Closed)
@@ -463,6 +468,41 @@ async fn all_apps_filters_nothing_until_unreadable_exclusions_can_be_read_again(
     std::fs::write(paths.apps(), "").unwrap();
     engine.reload();
     assert_eq!(engine.ctx.selection.apps.read().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn an_unavailable_app_inventory_is_read_again_and_forgets_no_app() {
+    let unlisted = Arc::new(AtomicBool::new(false));
+    let mut rig = rig(Device {
+        unlisted: Some(unlisted.clone()),
+        ..CHOSEN
+    })
+    .await;
+    let engine = rig.engine.clone();
+    let paths = engine.paths();
+    Settings::set(&paths.settings(), "scope", "user").unwrap();
+    std::fs::write(paths.apps(), "").unwrap();
+    engine.reload();
+    let policy = &engine.ctx.services.policy;
+    assert!(policy.rejected("com.app", "pinned.example"));
+    let remembered = || {
+        policy.write().unwrap();
+        abd_engine::policy::read_pinned(&paths.pinned(), clock::now())
+            .contains_key(&("com.app".to_owned(), "pinned.example".to_owned()))
+    };
+    assert!(remembered());
+
+    unlisted.store(true, Relaxed);
+    engine.reload();
+    assert!(engine.ctx.selection.apps.read().unwrap().is_empty());
+    assert!(engine.apply_at().borrow().is_some());
+    assert_eq!(answered(&mut rig, &hello("blocked.test")).await, b"pong");
+    assert!(remembered());
+
+    unlisted.store(false, Relaxed);
+    engine.apply();
+    assert_eq!(engine.ctx.selection.apps.read().unwrap().len(), 1);
+    assert_eq!(*engine.apply_at().borrow(), None);
 }
 
 #[tokio::test]
@@ -698,7 +738,7 @@ async fn udp_address_rules_drop_only_the_named_port_and_exceptions_bypass_quic_r
 async fn a_connection_that_is_nobody_s_is_refused_before_any_server_is_connected_to() {
     let device = Device {
         owner: None,
-        ca_installed: false,
+        ..CHOSEN
     };
     let mut rig = rig_with(device, Way::Reached).await;
     let handle = rig.app.connect(SERVER);

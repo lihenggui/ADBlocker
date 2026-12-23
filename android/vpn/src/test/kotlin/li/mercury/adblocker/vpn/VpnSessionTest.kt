@@ -669,6 +669,42 @@ class VpnSessionTest {
     }
 
     @Test
+    fun givenAllApps_whenTheInstalledAppsCannotBeReadAtTheStart_thenTheVpnEnds() = runTest {
+        val vpn = VpnSessionFixture(this)
+        vpn.apps.selections = AppSelections(FilteringScope.All)
+        vpn.host.inventoryFailure = IllegalStateException()
+        vpn.session.start(1)
+        assertEquals(VpnState.Failed, vpn.state)
+        assertEquals(emptyList(), vpn.host.built)
+        assertEquals(listOf(1), vpn.host.finished)
+    }
+
+    @Test
+    fun givenAllAppsInARunningVpn_whenTheInstalledAppsCannotBeRead_thenItGoesOnAndReadsThemAgain() = runTest {
+        val vpn = VpnSessionFixture(this)
+        vpn.host.installed[NEWS] = 10_001
+        vpn.apps.selections = AppSelections(FilteringScope.All)
+        vpn.session.start(1)
+        vpn.host.installed[SHOP] = 10_002
+        vpn.host.inventoryFailure = IllegalStateException()
+        val reloads = vpn.reloads
+        vpn.session.packagesChanged()
+        runCurrent()
+        assertEquals(VpnState.On, vpn.state)
+        assertEquals(listOf(setOf(NEWS)), vpn.host.built)
+        assertEquals(reloads + 1, vpn.reloads)
+
+        // Asked again until Android answers, without another change.
+        advanceTimeBy(5_001)
+        assertEquals(3, vpn.host.inventories)
+        vpn.host.inventoryFailure = null
+        advanceTimeBy(5_001)
+        assertEquals(listOf(setOf(NEWS), setOf(NEWS, SHOP)), vpn.host.built)
+        advanceTimeBy(60_000)
+        assertEquals(4, vpn.host.inventories)
+    }
+
+    @Test
     fun theVpnDoesNotStartForTheRootModule() = runTest {
         val vpn = VpnSessionFixture(this)
         vpn.method.value = FilterMethod.Root

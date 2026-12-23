@@ -288,6 +288,49 @@ fn a_file_that_cannot_be_read_is_not_reported_as_empty() {
     ask(&paths, &overview, "").unwrap();
 }
 
+/// A host that Android does not tell which apps are installed.
+struct Unlisted;
+impl Host for Unlisted {
+    fn running(&self) -> Option<i32> {
+        None
+    }
+    fn reload(&self) {}
+    fn version(&self) -> Option<String> {
+        None
+    }
+    fn boot_guard(&self) -> Option<u64> {
+        None
+    }
+    fn personal_app_identities(&self, _: &BTreeSet<&str>, _: bool) -> Result<Vec<String>> {
+        bail!("could not list personal apps")
+    }
+}
+
+#[test]
+fn an_app_list_without_every_app_or_its_settings_is_a_failure() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    let list = |host: &dyn Host| {
+        let args = ["app", "list", "--json"];
+        run(&paths, host, &args, &mut &b""[..], &mut Vec::new())
+    };
+    // Chosen apps are known without the inventory.
+    std::fs::write(paths.apps(), "com.a\n").unwrap();
+    list(&Unlisted).unwrap();
+    for scope in ["user", "all"] {
+        ask(&paths, &["scope", scope], "").unwrap();
+        list(&Nobody).unwrap();
+        let error = list(&Unlisted).unwrap_err();
+        assert_eq!(error.to_string(), "could not list personal apps");
+    }
+    let pause = ["app", "pause", "com.a", "--minutes", "1"];
+    let error = run(&paths, &Unlisted, &pause, &mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert_eq!(error.to_string(), "could not list personal apps");
+
+    std::fs::write(paths.app_policy(), b"\xff").unwrap();
+    list(&Nobody).unwrap_err();
+}
+
 #[test]
 fn an_app_is_deselected_in_the_engine_even_if_its_pause_cannot_be_ended() {
     let dir = tempfile::tempdir().unwrap();

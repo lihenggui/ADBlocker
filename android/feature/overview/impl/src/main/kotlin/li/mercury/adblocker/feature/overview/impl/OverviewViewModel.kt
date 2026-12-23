@@ -45,6 +45,7 @@ import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
+import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.FilterMethodRepository
@@ -276,15 +277,22 @@ class OverviewViewModel @Inject constructor(
             ?: 0
     }
 
+    /** Root mode says in its status how many apps it filters, so that is shown even when they cannot be listed. */
+    private suspend fun readApps(data: UserData, status: DaemonStatus): AppInventory<AppEntry> = try {
+        withContext(defaultDispatcher) { apps.inventory() }.also {
+            installed = it
+            appsStale = false
+        }
+    } catch (e: AbdException.CommandFailed) {
+        if (!data.capabilities.managesModule || status.filteringApps == null) throw e
+        AppInventory(emptyList(), personalUnavailable = true)
+    }
+
     private suspend fun read(updating: Boolean): Result<OverviewUiState> = suspendRunCatching("overview") {
         val (status, summary, subscriptions) = overview.snapshot()
-        val inventory = installed.takeUnless { appsStale }
-            ?: withContext(defaultDispatcher) { apps.inventory() }.also {
-                installed = it
-                appsStale = false
-            }
-        val entries = inventory.apps
         val data = userData.userData.first()
+        val inventory = installed.takeUnless { appsStale } ?: readApps(data, status)
+        val entries = inventory.apps
         val dismissed = data.dismissedTips
         val vpnStatus = vpn.status.value
         val downloads = listDownloads(subscriptions, data)

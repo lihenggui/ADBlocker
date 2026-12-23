@@ -440,6 +440,16 @@ class FilterMethodRepositoryTest {
     }
 
     @Test
+    fun givenRootCannotListItsApps_whenSwitchingToVpn_thenTheVpnKeepsItsAppSettingsWithoutUrlFiltering() = runTest {
+        val root = FakeAbd(apps = setOf("com.example.news")).apply { failing += "app list" }
+        val engine = FakeAbd(apps = setOf("com.example.bank"), urlFiltering = true).apply { appHttpsOff += "com.example.bank" }
+        assertEquals(FilterMethodSwitch.VpnTransferIncomplete(setOf(VpnTransferPart.UrlFiltering)), fixture.repository(root, engine).switchTo(FilterMethod.Vpn))
+        assertEquals(setOf("com.example.bank"), engine.appHttpsOff)
+        assertFalse(engine.urlFiltering)
+        assertEquals(setOf("com.example.news"), engine.apps)
+    }
+
+    @Test
     fun leavingTheVpnStopsIt() = runTest {
         fixture.userData.setFilterMethod(FilterMethod.Vpn)
         val root = FakeAbd()
@@ -569,6 +579,34 @@ class FilterMethodRepositoryTest {
         assertEquals("||kept.example^", root.rules)
         assertEquals(listOf("status --json"), root.ran)
         assertEquals(0, fixture.vpn.stops)
+    }
+
+    @Test
+    fun givenTheVpnCannotListItsApps_whenSwitchingToRoot_thenRootKeepsItsAppSettings() = runTest {
+        fixture.userData.setFilterMethod(FilterMethod.Vpn)
+        val root = FakeAbd(apps = setOf("com.example.bank")).apply { appHttpsOff += "com.example.bank" }
+        val engine = FakeAbd(apps = setOf("com.example.news")).apply { failing += "app list" }
+        assertFailsWith<AbdException.CommandFailed> { fixture.repository(root, engine).switchTo(FilterMethod.Root) }
+        assertEquals(FilterMethod.Vpn, fixture.userData.userData.value.method)
+        assertEquals(setOf("com.example.bank"), root.appHttpsOff)
+        assertEquals(setOf("com.example.bank"), root.apps)
+    }
+
+    @Test
+    fun givenAppsWithheldFromTheVpn_whenSwitchingToRoot_thenOnlyTheListedAppsChangeTheirSettings() = runTest {
+        // Chosen apps are listed whether or not Android shows them to the VPN.
+        val kept = mapOf(FilteringScope.Chosen to emptySet(), FilteringScope.User to setOf("com.example.bank"), FilteringScope.All to setOf("com.example.bank"))
+        for ((scope, expected) in kept) {
+            fixture.userData.setFilterMethod(FilterMethod.Vpn)
+            val root = FakeAbd(apps = setOf("com.example.bank", "com.example.news")).apply {
+                appHttpsOff += setOf("com.example.bank", "com.example.news")
+                appCosmeticOff += "com.example.bank"
+            }
+            val engine = FakeAbd(apps = setOf("com.example.news"), filteringScope = scope)
+            assertEquals(FilterMethodSwitch.Complete, fixture.repository(root, engine).switchTo(FilterMethod.Root))
+            assertEquals(expected, root.appHttpsOff)
+            assertEquals(expected, root.appCosmeticOff)
+        }
     }
 
     @Test

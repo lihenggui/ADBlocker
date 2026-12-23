@@ -243,7 +243,7 @@ internal class DefaultFilterMethodRepository(
         carry(wanted.cosmetic, current.cosmetic, to::setCosmetic)
     }
 
-    private data class AppOverride(val https: Boolean, val cosmetic: Boolean)
+    private data class AppOverride(val https: Boolean = true, val cosmetic: Boolean = true)
 
     private data class Configuration(
         val apps: AppSelections,
@@ -257,10 +257,10 @@ internal class DefaultFilterMethodRepository(
         val stealth: StealthConfig,
     )
 
+    /** What [client] has for each app it lists. */
     private suspend fun personalOverrides(client: AbdClient): Map<String, AppOverride> = client.apps()
         .filter { it.profileSerial == null && SavedAppKey(it.appKey).isTransferablePersonalPackage }
         .associate { it.appKey to AppOverride(it.httpsEnabled, it.cosmeticEnabled) }
-        .filterValues { !it.https || !it.cosmetic }
 
     private suspend fun configuration(client: AbdClient) = Configuration(
         apps = client.appSelections(),
@@ -278,7 +278,7 @@ internal class DefaultFilterMethodRepository(
         // The new apps are joined only after their filtering settings are ready.
         carryHttps(to, wanted.https, had.https) { it() }
         carryHttpsExclusions(to, wanted.httpsExclusions, had.httpsExclusions)
-        carryAppOverrides(to, wanted.appOverrides, had.appOverrides)
+        carryAppOverrides(to, wanted.apps.scope, wanted.appOverrides, had.appOverrides)
         if (wanted.dns != had.dns) to.setDnsConfig(wanted.dns)
         if (wanted.stealth != had.stealth) to.setStealthConfig(wanted.stealth)
         for (host in wanted.trusted - had.trusted) to.allow(host)
@@ -300,11 +300,13 @@ internal class DefaultFilterMethodRepository(
         }
     }
 
-    private suspend fun carryAppOverrides(to: AbdClient, wanted: Map<String, AppOverride>, had: Map<String, AppOverride>) {
-        val keys = wanted.keys + had.keys
-        for (app in keys) {
-            val w = wanted[app] ?: AppOverride(https = true, cosmetic = true)
-            val h = had[app] ?: AppOverride(https = true, cosmetic = true)
+    private suspend fun carryAppOverrides(to: AbdClient, scope: FilteringScope, wanted: Map<String, AppOverride>, had: Map<String, AppOverride>) {
+        // Android can withhold installed apps from an automatic scope. One
+        // that is not listed there keeps the settings it has in [to].
+        val apps = if (scope.isAutomatic) wanted.keys else wanted.keys + had.keys
+        for (app in apps) {
+            val w = wanted[app] ?: AppOverride()
+            val h = had[app] ?: AppOverride()
             if (w.https != h.https) to.setAppHttps(app, w.https)
             if (w.cosmetic != h.cosmetic) to.setAppCosmetic(app, w.cosmetic)
         }
@@ -442,7 +444,7 @@ internal class DefaultFilterMethodRepository(
         val hasChoices: Boolean
             get() = personal.isNotEmpty() || apps.excluded.isNotEmpty() || apps.scope.isAutomatic ||
                 !rules.isNullOrEmpty() || !trusted.isNullOrEmpty() || !httpsExclusions.isNullOrEmpty() ||
-                !appOverrides.isNullOrEmpty() || https.urlFiltering == false || https.cosmetic == false ||
+                appOverrides.orEmpty().values.any { it != AppOverride() } || https.urlFiltering == false || https.cosmetic == false ||
                 (dns != null && dns != DnsConfig()) ||
                 (stealth != null && stealth != StealthConfig()) ||
                 lists.orEmpty().any { !it.enabled || !FilterCatalog.canBeDefault(it.url) }
@@ -584,7 +586,7 @@ internal class DefaultFilterMethodRepository(
                 written.failed += urlPart
                 null
             }?.let { had ->
-                each(urlPart) { carryAppOverrides(to, carried.appOverrides, had) }
+                each(urlPart) { carryAppOverrides(to, carried.apps.scope, carried.appOverrides, had) }
             } == true
         if (carried.appOverrides == null) written.failed += urlPart
         // Never activate HTTPS inspection on VPN when Root exclusions or per-app

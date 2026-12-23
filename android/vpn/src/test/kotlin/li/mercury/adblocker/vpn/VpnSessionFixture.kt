@@ -67,11 +67,13 @@ internal class VpnSessionFixture(test: TestScope) {
         val built = mutableListOf<Set<String>>()
         override fun personalAppIdentities(): List<PersonalAppIdentity> {
             inventories++
+            inventoryFailure?.let { throw it }
             return installed.filter { (key, uid) -> key != OWN && uid in 10_000..19_999 }
                 .map { (key, uid) -> PersonalAppIdentity(key, uid, setOf(key), isUserApp = key !in systemPackages) }
         }
 
         var inventories = 0
+        var inventoryFailure: RuntimeException? = null
         var listAccess = false
 
         override fun appListAccess() = listAccess
