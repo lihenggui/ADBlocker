@@ -480,6 +480,26 @@ impl Stack {
         }
     }
 
+    /// Takes all that is left to read of what the app sent, once it has ended
+    /// its side. A connection ended from both sides does not keep it.
+    pub fn rest(&mut self, id: Id) -> Option<Vec<u8>> {
+        let socket = self.socket(id)?;
+        if !matches!(
+            socket.state(),
+            tcp::State::CloseWait
+                | tcp::State::LastAck
+                | tcp::State::Closing
+                | tcp::State::TimeWait
+        ) {
+            return None;
+        }
+        let mut rest = vec![0; socket.recv_queue()];
+        // This fails only with nothing to read.
+        let n = socket.recv_slice(&mut rest).unwrap_or(0);
+        rest.truncate(n);
+        Some(rest)
+    }
+
     /// Writes to the app as much of `bytes` as there is room for, and says
     /// how much that was. None is written to a connection that is no more.
     pub fn write(&mut self, id: Id, bytes: &[u8]) -> usize {

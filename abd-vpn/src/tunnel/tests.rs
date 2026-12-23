@@ -24,7 +24,7 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::sync::mpsc;
 
 use super::*;
-use crate::fake::{MTU, app_and_channels, first_syn, tunnel};
+use crate::fake::{App, MTU, app_and_channels, first_syn, tunnel};
 
 const SERVER: &str = "93.184.216.34:443";
 
@@ -202,6 +202,72 @@ async fn bytes_pass_both_ways_and_each_side_ends_its_half() {
     app.socket(handle).close();
     app.until(|app| app.socket(handle).state() == tcp::State::TimeWait)
         .await;
+}
+
+/// A connection of an app, with the socket it was handed on as.
+async fn connected() -> (App, SocketHandle, TcpStream) {
+    let (hand, mut handed) = mpsc::channel(1);
+    let mut app = tunnel(Arc::new(move |socket, _, _| {
+        hand.try_send(socket).unwrap();
+    }));
+    let handle = app.connect(SERVER);
+    let mut socket = None;
+    app.until(|app| {
+        socket = socket.take().or_else(|| handed.try_recv().ok());
+        socket.is_some() && app.socket(handle).may_send()
+    })
+    .await;
+    (app, handle, socket.unwrap())
+}
+
+/// Lets packets pass until `moved` has said no many times in a row.
+async fn until_still(app: &mut App, mut moved: impl FnMut(&mut App) -> bool) {
+    let mut still = 0;
+    app.until(|app| {
+        still = if moved(app) { 0 } else { still + 1 };
+        still == 50
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_server_that_does_not_read_can_still_answer() {
+    let (mut app, handle, mut server) = connected().await;
+    until_still(&mut app, |app| {
+        app.socket(handle).send_slice(&[b'x'; 64 << 10]).unwrap() > 0
+    })
+    .await;
+
+    server.write_all(b"answer").await.unwrap();
+    let mut got = Vec::new();
+    app.until(|app| {
+        got.extend(app.read(handle));
+        got.len() == 6
+    })
+    .await;
+    assert_eq!(got, b"answer");
+}
+
+#[tokio::test]
+async fn an_app_that_does_not_read_can_still_send() {
+    let (mut app, handle, server) = connected().await;
+    let (read, mut write) = server.into_split();
+    tokio::spawn(async move { while write.write_all(&[b'x'; 16 << 10]).await.is_ok() {} });
+    until_still(&mut app, |app| {
+        let socket = app.socket(handle);
+        socket.recv_queue() < socket.recv_capacity()
+    })
+    .await;
+
+    app.socket(handle).send_slice(b"request").unwrap();
+    let mut got = [0; 16];
+    let mut len = 0;
+    app.until(|_| {
+        len += read.try_read(&mut got[len..]).unwrap_or(0);
+        len == 7
+    })
+    .await;
+    assert_eq!(&got[..len], b"request");
 }
 
 #[tokio::test]

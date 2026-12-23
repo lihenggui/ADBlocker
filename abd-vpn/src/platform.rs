@@ -55,17 +55,6 @@ pub trait Platform: Send + Sync {
     fn protect(&self, socket: RawFd) -> bool;
 }
 
-/// Bound owner lookups without releasing a slot while a timed-out Binder call still runs.
-pub(crate) async fn lookup_owner<T: Send + 'static>(
-    slots: &'static Semaphore,
-    query: impl FnOnce() -> Option<T> + Send + 'static,
-) -> Option<T> {
-    let slot = slots.try_acquire().ok()?;
-    tokio::time::timeout(CALLBACK_TIME, call(slot, query))
-        .await
-        .ok()?
-}
-
 async fn call<T: Send + 'static>(
     slot: SemaphorePermit<'static>,
     callback: impl FnOnce() -> Option<T> + Send + 'static,
@@ -78,7 +67,9 @@ async fn call<T: Send + 'static>(
     .ok()?
 }
 
-async fn platform_call<T: Send + 'static>(
+/// Waits for a slot and then for the callback, `CALLBACK_TIME` in all. A
+/// callback that outlives it keeps its slot, so those that hang stay bounded.
+pub(crate) async fn platform_call<T: Send + 'static>(
     slots: &'static Semaphore,
     callback: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> Option<T> {
@@ -88,6 +79,18 @@ async fn platform_call<T: Send + 'static>(
     })
     .await
     .ok()?
+}
+
+/// As [`platform_call`], but gives up at once when no slot is free, for a
+/// caller that would hold up other work while it waits.
+pub(crate) async fn try_platform_call<T: Send + 'static>(
+    slots: &'static Semaphore,
+    callback: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let slot = slots.try_acquire().ok()?;
+    tokio::time::timeout(CALLBACK_TIME, call(slot, callback))
+        .await
+        .ok()?
 }
 
 pub(crate) async fn protect_socket<T: AsRawFd + Send + 'static>(
