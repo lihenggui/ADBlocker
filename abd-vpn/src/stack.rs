@@ -162,17 +162,6 @@ pub struct Opened {
     pub server: SocketAddr,
 }
 
-/// What reading from a connection gives.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Read {
-    /// This many bytes.
-    Data(usize),
-    /// Nothing now; more may come.
-    Wait,
-    /// The app has sent all it will, or the connection is no more.
-    End,
-}
-
 struct Flow {
     /// The connection's socket alone: a set is gone through whole for each
     /// packet, and for each pass over its timers.
@@ -474,25 +463,17 @@ impl Stack {
         Some(flow.sockets.get_mut(flow.handle))
     }
 
-    /// Reads what the app sent on a connection.
-    pub fn read(&mut self, id: Id, into: &mut [u8]) -> Read {
+    /// Reads what the app sent on a connection, and says how much that was.
+    pub fn read(&mut self, id: Id, into: &mut [u8]) -> usize {
         let Some(socket) = self.socket(id) else {
-            return Read::End;
+            return 0;
         };
-        if socket.can_recv() {
-            match socket.recv_slice(into) {
-                Ok(n) if n > 0 => {
-                    self.changed.insert(id);
-                    Read::Data(n)
-                }
-                Ok(_) => Read::Wait,
-                Err(_) => Read::End,
-            }
-        } else if socket.may_recv() {
-            Read::Wait
-        } else {
-            Read::End
+        // This fails only with nothing more to read.
+        let n = socket.recv_slice(into).unwrap_or(0);
+        if n > 0 {
+            self.changed.insert(id);
         }
+        n
     }
 
     /// Takes all that is left to read of what the app sent, once it has ended
@@ -751,10 +732,10 @@ mod tests {
         let id = stack.opened().unwrap().id;
 
         let mut buf = [0; 64];
-        assert_eq!(stack.read(id, &mut buf), Read::Wait);
+        assert_eq!(stack.read(id, &mut buf), 0);
         app.socket(handle).send_slice(b"hello").unwrap();
         settle(&mut app, &mut stack);
-        assert_eq!(stack.read(id, &mut buf), Read::Data(5));
+        assert_eq!(stack.read(id, &mut buf), 5);
         assert_eq!(&buf[..5], b"hello");
 
         assert_eq!(stack.write(id, b"welcome"), 7);
@@ -800,7 +781,7 @@ mod tests {
 
         app.socket(handle).close();
         settle(&mut app, &mut stack);
-        assert_eq!(stack.read(id, &mut buf), Read::End);
+        assert_eq!(stack.rest(id), Some(Vec::new()));
         // The app sent all it will, and can still be answered.
         assert!(stack.open(id));
         assert_eq!(stack.write(id, b"bye"), 3);
@@ -811,7 +792,7 @@ mod tests {
         assert!(!app.socket(handle).may_recv());
         assert!(stack.is_empty());
         assert_eq!(stack.poll_delay(), None);
-        assert_eq!(stack.read(id, &mut buf), Read::End);
+        assert_eq!(stack.read(id, &mut buf), 0);
         assert_eq!(stack.write(id, b"late"), 0);
     }
 
@@ -948,35 +929,36 @@ mod tests {
     #[test]
     fn beginnings_to_one_server_taken_together_are_each_told_with_their_own_app() {
         let mut stack = Stack::new(MTU);
-        let ports = [40003, 40001, 40002];
+        let mut ports = [40003, 40001, 40002];
+        let mut acks = HashMap::new();
         for (n, port) in ports.into_iter().enumerate() {
-            stack.receive(&segment(port, TcpControl::Syn, 100 * n as u32, None));
+            let sent = 100 * n as u32;
+            stack.receive(&segment(port, TcpControl::Syn, sent, None));
+            acks.insert(port, sent + 1);
         }
         // None answers before its own beginning is seen.
         assert!(stack.is_empty());
         stack.poll();
         assert_eq!(stack.len(), ports.len());
-        let mut left = ports.to_vec();
         while let Some(packet) = stack.transmit() {
             let ip = Ipv4Packet::new_checked(packet.as_slice()).unwrap();
             let tcp = TcpPacket::new_checked(ip.payload()).unwrap();
             // Each is answered once at its own port, for what it sent.
             let port = tcp.dst_port();
-            left.remove(left.iter().position(|&p| p == port).unwrap());
-            let sent = 100 * ports.iter().position(|&p| p == port).unwrap() as u32;
-            assert_eq!(tcp.ack_number().0 as u32, sent + 1);
+            let ack = acks.remove(&port).unwrap();
+            assert_eq!(tcp.ack_number().0 as u32, ack);
             let theirs = tcp.seq_number().0 as u32;
-            let ack = segment(port, TcpControl::None, sent + 1, Some(theirs + 1));
-            stack.receive(&ack);
+            stack.receive(&segment(port, TcpControl::None, ack, Some(theirs + 1)));
         }
-        assert!(left.is_empty());
+        assert!(acks.is_empty());
         stack.poll();
         let mut told = Vec::new();
         while let Some(opened) = stack.opened() {
             told.push(opened.app.port());
         }
         told.sort_unstable();
-        assert_eq!(told, [40001, 40002, 40003]);
+        ports.sort_unstable();
+        assert_eq!(told, ports);
     }
 
     #[test]

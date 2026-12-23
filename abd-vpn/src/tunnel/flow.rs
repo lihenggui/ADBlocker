@@ -27,7 +27,7 @@ use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 
 use super::Handler;
-use crate::stack::{Id, MAX_FLOWS, Opened, Read, Stack};
+use crate::stack::{Id, MAX_FLOWS, Opened, Stack};
 
 /// How much is passed at a time, and how many such pieces for an app may
 /// wait for the socket before no more is taken from the stack.
@@ -295,6 +295,16 @@ async fn download(
 }
 
 impl Flow {
+    fn new(to_socket: ToSocket, taken: watch::Sender<()>) -> Self {
+        Self {
+            to_socket: Some(to_socket),
+            pending: None,
+            taken,
+            ending: false,
+            finished: false,
+        }
+    }
+
     fn write_to_app(&mut self, id: Id, stack: &mut Stack, bytes: Bytes) -> bool {
         let wrote = stack.write(id, &bytes);
         if wrote < bytes.len() && stack.open(id) {
@@ -343,10 +353,11 @@ impl Flow {
                 Err(TrySendError::Full(())) => return Next::Room,
                 Err(TrySendError::Closed(())) => return Next::Gone,
             };
-            match stack.read(id, piece) {
-                Read::Data(n) => place.send(Bytes::copy_from_slice(&piece[..n])),
-                Read::Wait | Read::End => return Next::More,
+            let n = stack.read(id, piece);
+            if n == 0 {
+                return Next::More;
             }
+            place.send(Bytes::copy_from_slice(&piece[..n]));
             *moved = true;
         }
     }
@@ -448,16 +459,7 @@ impl Flows {
     fn open(&mut self, opened: Opened) {
         let (to_socket, from_stack) = ToSocket::channel(WAITING);
         let (ready, taken) = watch::channel(());
-        self.active.insert(
-            opened.id,
-            Flow {
-                to_socket: Some(to_socket),
-                pending: None,
-                taken: ready,
-                ending: false,
-                finished: false,
-            },
-        );
+        self.active.insert(opened.id, Flow::new(to_socket, ready));
         let (handler, to_stack, room) = (
             self.handler.clone(),
             self.to_stack.clone(),
@@ -598,16 +600,7 @@ mod tests {
             .unwrap();
         let (to_socket, _receiver) = ToSocket::channel(1);
         let (taken, mut reader) = watch::channel(());
-        flows.active.insert(
-            id,
-            Flow {
-                to_socket: Some(to_socket),
-                pending: None,
-                taken,
-                ending: false,
-                finished: false,
-            },
-        );
+        flows.active.insert(id, Flow::new(to_socket, taken));
 
         let piece = Bytes::from_static(&[1; PIECE]);
         flows.on_socket(&mut stack, FromSocket::Data(id, piece.clone()));
@@ -641,16 +634,7 @@ mod tests {
         let (to_socket, mut receiver) = ToSocket::channel(1);
         to_socket.data.try_send(Bytes::new()).unwrap();
         let (taken, _) = watch::channel(());
-        flows.active.insert(
-            id,
-            Flow {
-                to_socket: Some(to_socket),
-                pending: None,
-                taken,
-                ending: false,
-                finished: false,
-            },
-        );
+        flows.active.insert(id, Flow::new(to_socket, taken));
         app.socket(handle).send_slice(&[1; SENT]).unwrap();
         app.socket(handle).close();
         let acked = |app: &mut App| app.socket(handle).state() == tcp::State::FinWait2;
@@ -679,16 +663,8 @@ mod tests {
         let (to_socket, receiver) = ToSocket::channel(1);
         drop(receiver);
         let (taken, _) = watch::channel(());
-        flows.active.insert(
-            id,
-            Flow {
-                to_socket: Some(to_socket),
-                pending: None,
-                taken,
-                ending: true,
-                finished: false,
-            },
-        );
+        flows.active.insert(id, Flow::new(to_socket, taken));
+        flows.on_socket(&mut stack, FromSocket::End(id));
         app.socket(handle).close();
         let acked = |app: &mut App| app.socket(handle).state() == tcp::State::FinWait2;
         exchange(&mut app, &mut tun, &mut stack, acked).await;
@@ -713,16 +689,7 @@ mod tests {
             .unwrap();
         receiver.data.close();
         let (taken, _) = watch::channel(());
-        flows.active.insert(
-            id,
-            Flow {
-                to_socket: Some(to_socket),
-                pending: None,
-                taken,
-                ending: false,
-                finished: false,
-            },
-        );
+        flows.active.insert(id, Flow::new(to_socket, taken));
         flows.stalled.insert(id);
 
         assert!(flows.pump(&mut stack));

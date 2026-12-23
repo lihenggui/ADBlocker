@@ -85,7 +85,7 @@ pub(crate) struct Config {
 
 /// Runs the VPN until the packets end or the descriptor can no longer be used.
 pub(crate) async fn run(tun: impl Tun, config: Config) -> io::Result<()> {
-    drive(tun, config, |stack| stack.poll_delay()).await
+    drive(tun, config, Stack::poll_delay).await
 }
 
 async fn drive(
