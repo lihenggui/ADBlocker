@@ -35,7 +35,7 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use crate::datagram;
-use crate::platform::{Connect, Platform, Protect, lookup_owner};
+use crate::platform::{Connect, Platform, Protect, platform_call};
 use upstream::UdpResolver;
 
 const VIRTUAL_V4: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 120, 38, 2));
@@ -152,10 +152,12 @@ impl Resolver {
         addr.port() == DOT && Self::virtual_address(addr)
     }
 
+    /// Waits for a slot: without its app, a query would miss the rules and
+    /// the encrypted resolver.
     async fn owner(&self, protocol: i32, app: SocketAddr, server: SocketAddr) -> Option<Origin> {
         static LOOKUPS: Semaphore = Semaphore::const_new(8);
         let platform = self.platform.clone();
-        let uid = lookup_owner(&LOOKUPS, move || platform.owner(protocol, app, server)).await;
+        let uid = platform_call(&LOOKUPS, move || platform.owner(protocol, app, server)).await;
         Origin::of(server, 0, uid)
     }
 
@@ -375,10 +377,14 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
     #[derive(Default)]
-    pub(super) struct Device(AtomicUsize);
+    pub(super) struct Device {
+        protected: AtomicUsize,
+        owner_time: Duration,
+    }
 
     impl Platform for Device {
         fn owner(&self, _: i32, _: SocketAddr, _: SocketAddr) -> Option<u32> {
+            std::thread::sleep(self.owner_time);
             Some(10001)
         }
         fn uid_of(&self, _: &str) -> Option<u32> {
@@ -388,7 +394,7 @@ mod tests {
             false
         }
         fn protect(&self, _: RawFd) -> bool {
-            self.0.fetch_add(1, Relaxed);
+            self.protected.fetch_add(1, Relaxed);
             false
         }
     }
@@ -442,29 +448,26 @@ mod tests {
         assert_eq!(protects.load(Relaxed), 1);
     }
 
-    #[tokio::test]
-    async fn virtual_dns_uses_host_rules_even_when_an_address_rule_blocks_its_endpoint() {
+    type Kept = (Arc<crate::engine::Engine>, tempfile::TempDir);
+
+    /// An app before a tunnel whose engine has these rules, and what is to
+    /// be kept meanwhile.
+    fn tunnelled(rules: &str, device: Arc<Device>) -> (crate::fake::App, Kept) {
         let dir = tempfile::tempdir().unwrap();
         let paths = abd_engine::paths::Paths::new(dir.path());
         std::fs::create_dir_all(paths.rules()).unwrap();
-        std::fs::write(
-            paths.rules().join("list.txt"),
-            "||ads.example^\n10.120.38.2:53$network\n",
-        )
-        .unwrap();
+        std::fs::write(paths.rules().join("list.txt"), rules).unwrap();
         std::fs::write(paths.apps(), "com.app\n").unwrap();
-        let device = Arc::new(Device::default());
         let engine =
-            crate::engine::Engine::open(dir.path(), rustls::RootCertStore::empty(), device.clone())
+            crate::engine::Engine::open(dir.path(), rustls::RootCertStore::empty(), device)
                 .unwrap();
         let resolver = engine.dns(vec!["192.0.2.53:53".parse().unwrap()]).unwrap();
 
-        let (mut client, tun) = crate::fake::app_and_channels();
-        let mtu = crate::fake::MTU;
-        let tunnel = tokio::spawn(crate::tunnel::run(
+        let (client, tun) = crate::fake::app_and_channels();
+        tokio::spawn(crate::tunnel::run(
             tun,
             crate::tunnel::Config {
-                mtu,
+                mtu: crate::fake::MTU,
                 handler: engine.handler(),
                 reach: Some(engine.reach()),
                 protect: engine.protect(),
@@ -472,6 +475,15 @@ mod tests {
                 dns: Some(resolver),
             },
         ));
+        (client, (engine, dir))
+    }
+
+    #[tokio::test]
+    async fn virtual_dns_uses_host_rules_even_when_an_address_rule_blocks_its_endpoint() {
+        let device = Arc::new(Device::default());
+        let rules = "||ads.example^\n10.120.38.2:53$network\n";
+        let (mut client, _kept) = tunnelled(rules, device.clone());
+        let mtu = crate::fake::MTU;
         let request = query(1);
         let app = "10.120.38.1:30000".parse().unwrap();
         let destination = SocketAddr::new(VIRTUAL_V4, DNS);
@@ -486,8 +498,32 @@ mod tests {
             .unwrap()
             .local_answer(BLOCKED_TTL, false);
         assert_eq!(reply.payload, local);
-        assert_eq!(device.0.load(Relaxed), 0);
-        tunnel.abort();
+        assert_eq!(device.protected.load(Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn queries_beyond_the_lookup_slots_are_judged_as_their_apps() {
+        let device = Device {
+            owner_time: Duration::from_millis(5),
+            ..Device::default()
+        };
+        let (mut client, _kept) = tunnelled("||ads.example^\n", Arc::new(device));
+        let request = query(1);
+        let local = Question::parse(&request, false)
+            .unwrap()
+            .local_answer(BLOCKED_TTL, false);
+        let direct = "192.0.2.53:53".parse().unwrap();
+        for server in [SocketAddr::new(VIRTUAL_V4, DNS), direct] {
+            for port in 30000..30012 {
+                let app = SocketAddr::new([10, 120, 38, 1].into(), port);
+                let packet = datagram::packet(app, server, &request, crate::fake::MTU);
+                client.send(packet.unwrap()).await;
+            }
+            for _ in 0..12 {
+                let reply = client.given().await.expect("an answer to each query");
+                assert_eq!(datagram::parse(&reply).unwrap().payload, local);
+            }
+        }
     }
 
     fn query(kind: u16) -> Vec<u8> {
@@ -724,6 +760,6 @@ mod tests {
             *dialed.lock().unwrap(),
             vec!["127.0.0.1:1080".parse().unwrap()]
         );
-        assert_eq!(device.0.load(Relaxed), 0);
+        assert_eq!(device.protected.load(Relaxed), 0);
     }
 }

@@ -34,7 +34,7 @@ use tokio::sync::{Notify, Semaphore, mpsc};
 use self::io::{answers, write_to_port};
 use crate::datagram::{Datagram, parse, port_unreachable};
 use crate::log::log;
-use crate::platform::{Connect, Protect, lookup_owner, protect_socket};
+use crate::platform::{Connect, Protect, protect_socket, try_platform_call};
 use crate::proxy;
 
 /// Separate relays for ordinary UDP and UDP 443 share the 256-socket budget.
@@ -149,10 +149,11 @@ impl Policy {
             })
     }
 
-    pub(crate) async fn admission(&self, app: SocketAddr, peer: SocketAddr) -> Option<Admission> {
+    /// Does not wait for a slot, as a relay passes nothing on meanwhile.
+    async fn admission(&self, app: SocketAddr, peer: SocketAddr) -> Option<Admission> {
         static LOOKUPS: Semaphore = Semaphore::const_new(4);
         let lookup = self.lookup.clone();
-        lookup_owner(&LOOKUPS, move || lookup(app, peer))
+        try_platform_call(&LOOKUPS, move || lookup(app, peer))
             .await
             .filter(|&admission| (self.current)(admission))
     }

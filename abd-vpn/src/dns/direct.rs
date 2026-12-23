@@ -22,7 +22,7 @@ use abd_engine::dns::{self, DnsOutcome, DnsTransport, Lookup, Question};
 use abd_engine::filter::AddressDecision;
 use abd_engine::limits::Limits;
 use abd_engine::mitm::{Ctx, Origin};
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 
@@ -31,7 +31,7 @@ use super::{
     RESOLVER_TIME, upstream,
 };
 use crate::datagram::{self, Datagram};
-use crate::platform::Protect;
+use crate::platform::{Protect, platform_call};
 use crate::proxy;
 use crate::udp::{Admission, Policy};
 
@@ -78,7 +78,7 @@ impl Direct {
         let Some(datagram) = datagram::parse(&packet) else {
             return;
         };
-        let Some(admission) = self.policy.admission(datagram.app, datagram.server).await else {
+        let Some(admission) = self.admission(datagram.app, datagram.server).await else {
             return;
         };
         let Some(_slot) = self.slots.take(admission.uid) else {
@@ -111,6 +111,15 @@ impl Direct {
             // A full tunnel queue drops the packet rather than retaining a socket.
             let _ = self.replies.try_send(packet);
         }
+    }
+
+    /// Waits for a slot, as each query has a task of its own.
+    async fn admission(&self, app: SocketAddr, server: SocketAddr) -> Option<Admission> {
+        static LOOKUPS: Semaphore = Semaphore::const_new(4);
+        let lookup = self.policy.lookup.clone();
+        platform_call(&LOOKUPS, move || lookup(app, server))
+            .await
+            .filter(|&admission| (self.policy.current)(admission))
     }
 
     async fn answer(
