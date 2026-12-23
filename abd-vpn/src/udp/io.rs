@@ -66,7 +66,10 @@ pub(super) fn write_to_port(
 
 /// Gives the answers that come to a socket back to the app, until the
 /// socket has been idle for long enough or was closed to make room.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the task that receives owns each of them"
+)]
 pub(super) async fn answers(
     socket: Arc<UdpSocket>,
     used: Arc<AtomicU64>,

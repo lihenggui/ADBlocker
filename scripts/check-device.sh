@@ -333,6 +333,8 @@ explain_lookup() {
 failed=0
 expect() {
     local what="$1" want="$2" got="$3"
+    # What is wanted is a pattern.
+    # shellcheck disable=SC2053
     if [[ $got == $want ]]; then
         echo "ok    $what"
     else

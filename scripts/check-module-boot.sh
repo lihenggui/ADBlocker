@@ -172,7 +172,7 @@ case "$SCENARIO" in
         sh -e "$module/service.sh" >"$fixture/output" 2>&1 || fail "service failed"
         test "$(cat "$data/boot_pending")" = 2 || fail "invalid marker did not count as one boot"
         touch "$fixture/booted"
-        for attempt in 1 2 3 4 5; do
+        for _ in 1 2 3 4 5; do
             if [ ! -e "$data/boot_pending" ] && grep -qx run "$fixture/calls" &&
                 [ ! -e "$data/supervisor.pid" ] && [ ! -e "$data/abd.pid" ]; then
                 exit 0
@@ -184,7 +184,7 @@ case "$SCENARIO" in
     completed-clear)
         sh "$module/service.sh" >"$fixture/output" 2>&1 || fail "service failed"
         touch "$fixture/booted"
-        for attempt in 1 2 3 4 5; do
+        for _ in 1 2 3 4 5; do
             if grep -q 'could not clear the pending boot marker after boot' "$data/abd.log"; then
                 test -f "$data/boot_pending" || fail "the test did not retain the marker"
                 exit 0
@@ -230,7 +230,7 @@ case "$SCENARIO" in
     busy | missing-tool)
         touch "$fixture/booted"
         sh -e "$module/service.sh" >"$fixture/output" 2>&1 || fail "retry failed"
-        for attempt in 1 2 3 4 5; do
+        for _ in 1 2 3 4 5; do
             if grep -qx run "$fixture/calls" && [ ! -e "$data/supervisor.pid" ]; then
                 printf '%s\n' module-stop unhook unhook run unhook | cmp - "$fixture/calls" ||
                     fail "more than cleanup was retried"
@@ -275,7 +275,7 @@ case "$SCENARIO" in
         (cd "$module" && sh -e service.sh) >"$fixture/output" 2>&1 || fail "service failed"
         test -e "$fixture/stat-called" || fail "rotation did not check the log"
         test ! -s "$fixture/output" || fail "stat failure leaked output or caused a shell error"
-        for attempt in 1 2 3 4 5; do
+        for _ in 1 2 3 4 5; do
             if grep -qx run "$fixture/calls" && [ ! -e "$data/supervisor.pid" ]; then exit 0; fi
             sleep 1
         done
@@ -298,7 +298,7 @@ case "$SCENARIO" in
             if [ -n "$supervisor" ]; then kill -KILL "$supervisor" 2>/dev/null || :; fi
             rm -rf "$fixture"
         ' EXIT
-        for attempt in 1 2 3 4 5; do
+        for _ in 1 2 3 4 5; do
             if [ -e "$fixture/child-ready" ] && [ -s "$data/abd.pid" ]; then break; fi
             sleep 1
         done
@@ -306,7 +306,7 @@ case "$SCENARIO" in
         child=$(cat "$data/abd.pid")
         kill -TERM "$supervisor"
         # On a stuck daemon the external caller kills the supervisor at 5s.
-        for attempt in 1 2 3 4 5; do
+        for _ in 1 2 3 4 5; do
             sleep 1
             if grep -qx unhook "$fixture/calls"; then
                 wait "$supervisor" || fail "the supervisor failed to stop"

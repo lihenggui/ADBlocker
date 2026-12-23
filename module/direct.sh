@@ -149,6 +149,7 @@ install() {
         abort "! customize.sh is missing from the archive"
     # The module's own installer does the installing, as in a root manager.
     DIRECT_INSTALL=true
+    # shellcheck source=module/customize.sh
     . "$stage/customize.sh"
     # Complete and checked: only now is the one in use stopped and replaced.
     if [ -e "$MODULE/bin/abd" ]; then
