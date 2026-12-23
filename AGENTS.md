@@ -258,8 +258,9 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
 
 Describe current behavior in README.md, SECURITY.md and docs/. Keep
 security limits in SECURITY.md and use release notes for changes.
-README.zh-CN.md translates README.md: change both in the same commit.
-Where they differ, README.md applies.
+README.zh-CN.md and README.ru.md translate README.md, and SECURITY.ru.md
+translates SECURITY.md: change them in the same commit. Where they differ,
+the English text applies.
 
 ## Pull requests
 
