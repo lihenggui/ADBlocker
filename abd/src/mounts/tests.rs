@@ -746,24 +746,26 @@ async fn waiting_ensure_across_grant_replacement_returns_no_without_polluting_tr
     mounts.shutdown().await;
 }
 
-#[tokio::test(start_paused = true)]
-async fn watcher_health_change_during_anchor_check_prevents_stale_fast_path_acceptance() {
+/// An app whose mounts are made and proven by an anchor.
+async fn mounted_with_anchor(uid: u32) -> (Arc<FakeOps>, Arc<Mounts>) {
     let ops = FakeOps::new();
-    let uid = 10001;
     ops.set_ready(
         uid,
         vec![(proc_id(10, 1), ns_id(10))],
         Some(fake_anchor("cg/1")),
     );
-    let mounts = Arc::new(new_test_mounts(
-        ops.clone(),
-        Arc::new(Mutex::new(Vec::new())),
-    ));
+    let mounts = Arc::new(new_test_mounts(ops.clone(), Arc::default()));
     mounts.set_watcher_healthy(true);
     mounts.set_apps(Arc::new(BTreeMap::from([(uid, "com.app".to_owned())])));
-
     mounts.notify_started(uid, None);
     wait_until_idle(&mounts, uid).await;
+    (ops, mounts)
+}
+
+#[tokio::test(start_paused = true)]
+async fn watcher_health_change_during_anchor_check_prevents_stale_fast_path_acceptance() {
+    let uid = 10001;
+    let (ops, mounts) = mounted_with_anchor(uid).await;
 
     // Gate fast-path anchor check; degrade watcher while it is in flight.
     let (a_entered, a_release) = ops.gate_anchor();
@@ -782,18 +784,8 @@ async fn watcher_health_change_during_anchor_check_prevents_stale_fast_path_acce
 
 #[tokio::test(start_paused = true)]
 async fn an_anchor_check_that_runs_out_of_time_leaves_the_proof_to_the_next_connection() {
-    let ops = FakeOps::new();
     let uid = 10001;
-    ops.set_ready(
-        uid,
-        vec![(proc_id(10, 1), ns_id(10))],
-        Some(fake_anchor("cg/1")),
-    );
-    let mounts = new_test_mounts(ops.clone(), Arc::new(Mutex::new(Vec::new())));
-    mounts.set_watcher_healthy(true);
-    mounts.set_apps(Arc::new(BTreeMap::from([(uid, "com.app".to_owned())])));
-    mounts.notify_started(uid, None);
-    wait_until_idle(&mounts, uid).await;
+    let (ops, mounts) = mounted_with_anchor(uid).await;
 
     // Neither the check nor the scan asked for after it ends.
     let _check = ops.gate_anchor();
