@@ -165,7 +165,7 @@ Any list can add a Content Security Policy to an allowed document with
 `$csp`. Server policies still apply. The engine rejects reporting
 directives. Cosmetic injection handles list policies and server
 policies together.
-[URL and response rules](docs/how-it-works.md#filtering)
+[URL and response rules](docs/filter-rules.md)
 
 Whole-host refusals happen before the engine reads a request. The engine
 applies response rules before it adds cosmetic styles or scripts.

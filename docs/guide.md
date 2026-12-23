@@ -219,7 +219,7 @@ another one for it under Android's "App languages".
   a rule blocks the host, it closes the connection without sending the app's
   data.
 
-[How it works](how-it-works.md#filtering) lists the supported rule types and the
+[Filter rules](filter-rules.md) lists the supported rule types and the
 lists that may use the more powerful ones.
 
 ## Where data is stored

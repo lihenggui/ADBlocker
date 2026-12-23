@@ -177,7 +177,8 @@ the details and says how to report a vulnerability.
 ## Learn more
 
 - [Guide](docs/guide.md): every feature, screen by screen
-- [How it works](docs/how-it-works.md): the design and the supported rules
+- [Filter rules](docs/filter-rules.md): for people who write their own rules
+- [How it works](docs/how-it-works.md): the design
 - [Command line](docs/command-line.md): `abd`, for root mode
 - [CONTRIBUTING.md](CONTRIBUTING.md): building, tests and conventions
 

@@ -260,8 +260,8 @@ Describe current behavior in README.md, SECURITY.md and docs/. Keep
 security limits in SECURITY.md and use release notes for changes.
 README.md is for people who have never seen the app: what it does, how to
 install it and what to do when something goes wrong. Features and settings go
-in docs/guide.md, and the design and rule syntax in docs/how-it-works.md.
-README.md, docs/guide.md and SECURITY.md have translations (`.zh-CN.md` and
+in docs/guide.md, the rule syntax in docs/filter-rules.md and the design in
+docs/how-it-works.md. README.md, docs/guide.md and SECURITY.md have translations (`.zh-CN.md` and
 `.ru.md`, SECURITY.md only in Russian): change them in the same commit. Where
 they differ, the English text applies. Call settings and screens by the names
 in the app's `strings.xml` for that language.
