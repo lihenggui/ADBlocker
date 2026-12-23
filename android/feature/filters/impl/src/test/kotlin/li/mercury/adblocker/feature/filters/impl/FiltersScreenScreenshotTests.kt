@@ -43,11 +43,17 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResultUtils
 import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import li.mercury.adblocker.core.data.FilterCatalog
+import li.mercury.adblocker.core.data.repository.DataChanges
+import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
+import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.ListUpdateState
+import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.RuleCheckResult
 import li.mercury.adblocker.core.model.RuleIssue
 import li.mercury.adblocker.core.model.RuleIssueCode
@@ -61,6 +67,7 @@ import li.mercury.adblocker.core.screenshottesting.DemoClockRule
 import li.mercury.adblocker.core.screenshottesting.DemoData
 import li.mercury.adblocker.core.screenshottesting.captureForDevice
 import li.mercury.adblocker.core.screenshottesting.captureMultiDevice
+import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
 import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import org.hamcrest.Matchers
@@ -74,6 +81,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -98,7 +106,7 @@ class FiltersScreenScreenshotTests {
         get() = FiltersUiState(
             loading = false,
             lists = DemoData.lists,
-            userRules = userRules,
+            userRules = UserRules.of(userRules),
             rulesCheck = RulesCheck(rules = 5, issues = issues),
             trusted = DemoData.trusted,
         )
@@ -191,19 +199,7 @@ class FiltersScreenScreenshotTests {
             saved = userRules,
             diagnostics = RuleEditorDiagnostics(text.text.toString(), issues.associateBy { it.line }),
         )
-        capturePhone("RuleEditor") {
-            RuleEditorScreen(
-                state = editor,
-                urlCheck = null,
-                onUndo = {},
-                onRedo = {},
-                onSave = {},
-                onCheckUrl = { _, _, _, _ -> },
-                onClearUrlCheck = {},
-                onBack = {},
-                onRetry = {},
-            )
-        }
+        capturePhone("RuleEditor") { RuleEditor(editor) }
     }
 
     @Test
@@ -309,11 +305,42 @@ class FiltersScreenScreenshotTests {
         }
     }
 
-    private fun showRuleEditor(viewModel: RuleEditorViewModel) {
+    @Test
+    fun givenRules_whenSearchedFor_thenTheMatchesShowUntilTheSearchCloses() {
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = emptyList<FilterList>()
+        }
+        val rules = object : RulesRepository by unexpected() {
+            override suspend fun userRules() = "||news.example^\n||shop.example^"
+            override suspend fun check(text: String) = RulesCheck(2, emptyList())
+            override suspend fun trustedSites() = emptyList<String>()
+        }
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), Dispatchers.Main)
         composeTestRule.setContent {
             ADBlockerTheme(useDynamicColor = false) {
                 CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
-                    RuleEditorScreen(onBack = {}, viewModel = viewModel)
+                    FiltersScreen(onOpenEditor = {}, onOpenSettings = {}, viewModel = viewModel)
+                }
+            }
+        }
+        composeTestRule.onNodeWithContentDescription("Search lists and rules").performClick()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("shop")
+        composeTestRule.onNodeWithText("||shop.example^").assertIsDisplayed()
+        composeTestRule.onNodeWithText("||news.example^").assertDoesNotExist()
+
+        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        composeTestRule.waitForIdle()
+        assertNull(viewModel.searchResults.value)
+    }
+
+    private fun showRuleEditor(viewModel: RuleEditorViewModel) = showRuleEditor { RuleEditorScreen(onBack = {}, viewModel = viewModel) }
+
+    private fun showRuleEditor(editor: @Composable () -> Unit) {
+        composeTestRule.setContent {
+            ADBlockerTheme(useDynamicColor = false) {
+                CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
+                    editor()
                 }
             }
         }
@@ -348,6 +375,21 @@ class FiltersScreenScreenshotTests {
                 onDismiss = {},
             )
         }
+    }
+
+    @Composable
+    private fun RuleEditor(state: RuleEditorUiState) {
+        RuleEditorScreen(
+            state = state,
+            urlCheck = null,
+            onUndo = {},
+            onRedo = {},
+            onSave = {},
+            onCheckUrl = { _, _, _, _ -> },
+            onClearUrlCheck = {},
+            onBack = {},
+            onRetry = {},
+        )
     }
 
     @Composable

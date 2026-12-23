@@ -63,6 +63,46 @@ class FiltersViewModelTest {
     }
 
     @Test
+    fun givenRulesAndSites_whenSearched_thenEachPartHoldsItsMatches() = runTest {
+        val list = FilterList("https://lists.example/ads.txt", true, "News ads", 40, null, null)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = listOf(list)
+        }
+        val rules = object : RulesRepository by noCustomRules {
+            override suspend fun userRules() = "||news.example^\n\n||shop.example^\n||news.example^\n"
+            override suspend fun trustedSites() = listOf("news.example", "bank.example")
+        }
+        val model = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
+        backgroundScope.launch { model.uiState.collect {} }
+        backgroundScope.launch { model.searchResults.collect {} }
+        runCurrent()
+        assertNull(model.searchResults.value)
+
+        model.search(" NEWS ")
+        runCurrent()
+        val found = assertNotNull(model.searchResults.value)
+        assertEquals(listOf(list), found.subscribed)
+        assertEquals(listOf(IndexedValue(0, "||news.example^"), IndexedValue(2, "||news.example^")), found.rules)
+        assertEquals(listOf("news.example"), found.trusted)
+
+        model.search("nothing matches this")
+        runCurrent()
+        assertTrue(assertNotNull(model.searchResults.value).isEmpty)
+
+        model.search(" ")
+        runCurrent()
+        assertNull(model.searchResults.value)
+    }
+
+    @Test
+    fun givenRulesWithCommentsAndBlankLines_whenCounted_thenOnlyRulesCount() {
+        val rules = UserRules.of("! Mine\n||ads.example^\n\n  \n##.banner\n")
+        assertEquals(listOf("! Mine", "||ads.example^", "##.banner"), rules.lines)
+        assertEquals(2, rules.count)
+    }
+
+    @Test
     fun givenPendingCopies_whenTheEnginePublishes_thenOnlyListMetadataIsRefreshed() = runTest {
         var reads = 0
         var rulesReads = 0
@@ -74,7 +114,7 @@ class FiltersViewModelTest {
         val rules = object : RulesRepository by noCustomRules {
             override suspend fun userRules() = "".also { rulesReads++ }
         }
-        val model = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        val model = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
         assertEquals(false, model.uiState.value.lists.single().loaded)
@@ -97,7 +137,7 @@ class FiltersViewModelTest {
                     return listOf(saved)
                 }
             }
-            val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+            val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
             val visible = backgroundScope.launch { model.uiState.collect {} }
             advanceTimeBy(60_000)
             assertEquals(if (fail) 2 else 6, reads)
@@ -124,7 +164,7 @@ class FiltersViewModelTest {
                     saved = saved.copy(enabled = enabled)
                 }
             }
-            val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+            val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
             backgroundScope.launch { model.uiState.collect {} }
             runCurrent()
             model.setEnabled(saved, true)
@@ -160,7 +200,7 @@ class FiltersViewModelTest {
 
             override fun updateList(url: String, force: Boolean) = flow<UpdateEvent> { downloads++ }
         }
-        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
         model.setEnabled(saved, true)
@@ -194,7 +234,7 @@ class FiltersViewModelTest {
                 saved = checkNotNull(saved).copy(enabled = enabled)
             }
         }
-        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
         model.subscribe(entry)
@@ -224,7 +264,7 @@ class FiltersViewModelTest {
         val lists = object : ListsRepository by unexpected() {
             override val updateStatus = MutableStateFlow(ListUpdateStatus())
         }
-        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         viewModel.trust("news.example")
         runCurrent()
         assertEquals(setOf("news.example"), trusted)
@@ -261,7 +301,7 @@ class FiltersViewModelTest {
 
             override suspend fun trustedSites() = listOf("bank.example")
         }
-        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         val visible = backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -269,7 +309,7 @@ class FiltersViewModelTest {
         assertNull(loaded.failure)
         assertFalse(loaded.loading)
         assertEquals(listOf(list), loaded.lists)
-        assertEquals(text, loaded.userRules)
+        assertEquals(UserRules.of(text), loaded.userRules)
         assertEquals(listOf("bank.example"), loaded.trusted)
         assertNull(loaded.rulesCheck)
         assertTrue(loaded.rulesCheckUnavailable)
@@ -307,7 +347,7 @@ class FiltersViewModelTest {
                 changes.notifyChanged()
             }
         }
-        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), changes)
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), changes, main.testDispatcher)
         val visible = backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals(1, reads)
@@ -350,7 +390,7 @@ class FiltersViewModelTest {
                 download.await()
             }
         }
-        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
 
@@ -382,7 +422,7 @@ class FiltersViewModelTest {
                 saved = saved.copy(enabled = enabled)
             }
         }
-        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
         model.setEnabled(saved, true)
@@ -409,7 +449,7 @@ class FiltersViewModelTest {
             override suspend fun lists() = emptyList<FilterList>()
             override suspend fun add(url: String) = add.await()
         }
-        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val model = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { model.uiState.collect {} }
         runCurrent()
         model.subscribe(entry)
@@ -442,7 +482,7 @@ class FiltersViewModelTest {
             override val updateStatus = repoStatus
             override suspend fun lists() = listOf(first, second, local)
         }
-        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -482,7 +522,7 @@ class FiltersViewModelTest {
                 emit(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
             }
         }
-        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -522,7 +562,7 @@ class FiltersViewModelTest {
                 emit(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
             }
         }
-        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -554,7 +594,7 @@ class FiltersViewModelTest {
             override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = emptyList<FilterList>()
         }
-        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -594,7 +634,7 @@ class FiltersViewModelTest {
             override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = emptyList<FilterList>()
         }
-        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -638,7 +678,7 @@ class FiltersViewModelTest {
             override val updateStatus = MutableStateFlow(ListUpdateStatus())
             override suspend fun lists() = emptyList<FilterList>()
         }
-        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -674,7 +714,7 @@ class FiltersViewModelTest {
                 return newUrl
             }
         }
-        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges())
+        val viewModel = FiltersViewModel(lists, noCustomRules, TestUserDataRepository(), DataChanges(), main.testDispatcher)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 

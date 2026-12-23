@@ -81,14 +81,17 @@ fun FiltersScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val found by viewModel.searchResults.collectAsStateWithLifecycle()
     MessageEffect(viewModel.pendingMessages, viewModel::onMessageShown)
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::import) }
     val localListImporter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(viewModel::importLocalList) }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(viewModel::export) }
     FiltersScreen(
         state = state,
+        found = found,
         actions = FiltersActions(
             selectTab = viewModel::selectTab,
+            search = viewModel::search,
             update = viewModel::updateLists,
             updateList = viewModel::updateList,
             setEnabled = viewModel::setEnabled,
@@ -120,6 +123,7 @@ fun FiltersScreen(
 
 internal data class FiltersActions(
     val selectTab: (FiltersTab) -> Unit,
+    val search: (String) -> Unit = {},
     val update: () -> Unit,
     val updateList: (String) -> Unit = {},
     val setEnabled: (FilterList, Boolean) -> Unit,
@@ -171,7 +175,7 @@ private sealed interface Overlay {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun FiltersScreen(state: FiltersUiState, actions: FiltersActions, modifier: Modifier = Modifier) {
+internal fun FiltersScreen(state: FiltersUiState, actions: FiltersActions, modifier: Modifier = Modifier, found: FiltersSearchResults? = null) {
     var overlay by remember { mutableStateOf<Overlay?>(null) }
     val listsState = rememberLazyListState()
     val searchState = rememberSearchBarState()
@@ -196,7 +200,7 @@ internal fun FiltersScreen(state: FiltersUiState, actions: FiltersActions, modif
                     IconButton(onClick = actions.openSettings) { Icon(AdbIcons.Settings, contentDescription = stringResource(R.string.feature_filters_settings)) }
                 },
             )
-            FiltersSearch(searchState, query, state, actions, onOpenList = { overlay = Overlay.ListInfo(it) })
+            FiltersSearch(searchState, query, found, actions, onOpenList = { overlay = Overlay.ListInfo(it) })
         },
         // One FAB, for the one constructive action of the lists tab. The
         // Scaffold puts snackbars above it.
