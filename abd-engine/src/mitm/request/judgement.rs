@@ -14,11 +14,12 @@
 
 use std::borrow::Cow;
 
+use adblock::url_parser::RequestUrl;
 use hyper::header::{HeaderValue, ORIGIN, RANGE, REFERER, UPGRADE};
 use hyper::{HeaderMap, Method, Request};
 
 use super::{Shared, trace};
-use crate::filter::{AppFilters, Page, Redirect};
+use crate::filter::{AppFilters, Filters, Page, Redirect, rule_url};
 use crate::live::Observation;
 use crate::protocol_types::{LocalAction, Stage};
 use crate::rewrite::RewritePlan;
@@ -122,7 +123,7 @@ fn is_document<B>(req: &Request<B>, has_told_page: bool) -> bool {
 }
 
 /// What the request says of the page that made it.
-fn page_of<'a, B>(req: &Request<B>, told: Option<&'a adblock::url_parser::RequestUrl>) -> Page<'a> {
+fn page_of<'a, B>(req: &Request<B>, told: Option<&'a RequestUrl>) -> Page<'a> {
     if is_document(req, told.is_some()) {
         return Page::Itself;
     }
@@ -146,9 +147,7 @@ fn shows_page<B>(req: &Request<B>, page: &Page<'_>) -> bool {
 }
 
 /// The page a request says it was made by, if it says.
-pub(super) fn told_page<B>(
-    req: &Request<B>,
-) -> Option<(&HeaderValue, adblock::url_parser::RequestUrl)> {
+pub(super) fn told_page<B>(req: &Request<B>) -> Option<(&HeaderValue, RequestUrl)> {
     [REFERER, ORIGIN].into_iter().find_map(|name| {
         let value = req.headers().get(name)?;
         Some((value, crate::filter::parse_http_page(value.to_str().ok()?)?))
@@ -181,7 +180,7 @@ impl<'a, 't> RequestMetadata<'a, 't> {
     pub(super) fn new<B>(
         req: &Request<B>,
         method: &'a Method,
-        told: Option<(&'t HeaderValue, &'a adblock::url_parser::RequestUrl)>,
+        told: Option<(&'t HeaderValue, &'a RequestUrl)>,
     ) -> Self {
         let page = page_of(req, told.map(|(_, page)| page));
         Self {
@@ -207,7 +206,12 @@ impl<'a, 't> RequestMetadata<'a, 't> {
         }
     }
 
-    fn csp(&self, filters: &AppFilters<'_>, url: &str, kind: RequestKind) -> Option<HeaderValue> {
+    fn csp(
+        &self,
+        filters: &AppFilters<'_>,
+        url: &RequestUrl,
+        kind: RequestKind,
+    ) -> Option<HeaderValue> {
         let (kind, page) = match kind {
             RequestKind::Assumed => (
                 "document",
@@ -232,6 +236,9 @@ impl<'a, 't> RequestMetadata<'a, 't> {
         kind: RequestKind,
         include_transforms: bool,
     ) -> (RequestDecision<'t>, RewritePlan) {
+        let Some(url) = &rule_url(url) else {
+            return (self.unmatched(kind), RewritePlan::default());
+        };
         let matched = self
             .permits_actions
             .then(|| filters.response_matches(url, self.page, self.method))
@@ -243,7 +250,7 @@ impl<'a, 't> RequestMetadata<'a, 't> {
         if !plan.cookies.is_empty() && filters.url_rules_disabled(url, self.page, self.method) {
             plan.cookies.clear();
         }
-        let check = filters.check_with_page(url, self.page, kind.as_str(), self.method);
+        let check = filters.check_parsed(url, self.page, kind.as_str(), self.method);
         // Only replacement rules take precedence after the connection passes host filtering.
         let blocked = check.blocked
             && !plan
@@ -269,7 +276,6 @@ impl<'a, 't> RequestMetadata<'a, 't> {
         (
             RequestDecision {
                 blocked,
-                stage: Stage::Request,
                 action: (blocked && check.redirect.is_some()).then_some(LocalAction::Substitute),
                 matched_rule: if blocked {
                     check.rule
@@ -293,11 +299,24 @@ impl<'a, 't> RequestMetadata<'a, 't> {
                 } else {
                     None
                 },
-                kind,
-                page: self.told,
+                ..self.unmatched(kind)
             },
             plan,
         )
+    }
+
+    /// The decision on a request that no rule is about.
+    fn unmatched(&self, kind: RequestKind) -> RequestDecision<'t> {
+        RequestDecision {
+            stage: Stage::Request,
+            action: None,
+            matched_rule: None,
+            blocked: false,
+            redirect: None,
+            rewritten_url: None,
+            kind,
+            page: self.told,
+        }
     }
 }
 
@@ -332,6 +351,14 @@ impl<'a> MatchedRequest<'a> {
             .evaluate(self.filters, &self.url, kind, include_transforms)
     }
 
+    /// Whether an exception for the request, as the app made it or as it was
+    /// rewritten, turns tracking protection off.
+    pub(super) fn stealth_disabled(&self, filters: &Filters) -> bool {
+        let disabled =
+            |url: &str| filters.stealth_disabled(url, self.metadata.page, self.metadata.method);
+        disabled(&self.url) || (self.url != self.original_url && disabled(self.original_url))
+    }
+
     pub(super) fn temporarily_allowed(&self, kind: RequestKind) -> bool {
         let effect = self.shared.ctx.services.policy.temporary.effect(
             &self.shared.package,
@@ -342,14 +369,8 @@ impl<'a> MatchedRequest<'a> {
             return false;
         }
         self.record(&RequestDecision {
-            stage: Stage::Request,
             action: Some(LocalAction::Temporary),
-            matched_rule: None,
-            blocked: false,
-            redirect: None,
-            rewritten_url: None,
-            kind,
-            page: self.metadata.told,
+            ..self.metadata.unmatched(kind)
         });
         true
     }
@@ -413,7 +434,6 @@ pub(super) fn permits_body_rewrite<B>(req: &Request<B>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::Filters;
 
     #[test]
     fn a_request_is_of_the_kind_the_browser_says_or_its_name_suggests() {

@@ -184,7 +184,11 @@ fn page_script_exceptions_keep_element_hiding_unless_it_is_also_excepted() {
         assert!(
             filters
                 .page_exceptions
-                .response(&format!("{URL}content"), Page::Itself, "GET")
+                .response(
+                    &rule_url(&format!("{URL}content")).unwrap(),
+                    Page::Itself,
+                    "GET"
+                )
                 .content
         );
         let hiding = filters.hiding(&format!("{URL}both"));

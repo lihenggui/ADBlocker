@@ -45,7 +45,7 @@ fn csp_policies_and_response_actions_stay_in_their_own_matchers_after_cache_relo
         let csp = |path: &str, kind, app: &AppFilters<'_>| {
             let mut policies: Vec<_> = app
                 .csp(
-                    &format!("https://example.org/{path}"),
+                    &rule_url(&format!("https://example.org/{path}")).unwrap(),
                     Page::Itself,
                     kind,
                     "GET",
@@ -74,7 +74,11 @@ fn csp_policies_and_response_actions_stay_in_their_own_matchers_after_cache_relo
         );
         assert_eq!(csp("app/a", "document", &app), both);
         let actions = web
-            .response_matches("https://example.org/", Page::Itself, "GET")
+            .response_matches(
+                &rule_url("https://example.org/").unwrap(),
+                Page::Itself,
+                "GET",
+            )
             .unwrap()
             .actions("document", false);
         assert_eq!(actions.len(), 1);
@@ -105,8 +109,13 @@ fn invalid_csp_rules_do_not_become_network_or_response_rules() {
     let f = filters(rules);
     let f = f.for_app("com.reader");
     assert!(
-        f.csp("https://example.org/", Page::Itself, "document", "GET")
-            .is_none()
+        f.csp(
+            &rule_url("https://example.org/").unwrap(),
+            Page::Itself,
+            "document",
+            "GET"
+        )
+        .is_none()
     );
     assert!(!f.blocks_host("example.org"));
 }

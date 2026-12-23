@@ -189,33 +189,28 @@ impl RequestRules {
         } else {
             parsed_source.as_ref().map_or(Page::NONE, Page::Named)
         };
-        let Some(mut req) = Self::request_with_page(url, page, kind, method) else {
+        let Some(url) = rule_url(url) else {
             return Check::default();
         };
         self.check_request(
-            &mut req,
+            &mut Self::request_with_page(&url, page, kind, method),
             apps.as_ref().map(|(rules, scope)| (*rules, scope)),
         )
     }
 
     /// The request for `url`, made by the page `source` if it names one. A
     /// document is its own page.
-    fn request_with_page(url: &str, page: Page<'_>, kind: &str, method: &str) -> Option<Request> {
-        let url = parse_url(&crate::host::canonical_http_url(url)?)?;
-        let source = match page {
-            Page::Itself => Some(&url).filter(|page| is_http_page(page)),
-            Page::Named(source) => Some(source),
-            Page::Unnamed { .. } => None,
-        };
-        let third_party = match (source, page) {
-            (Some(source), _) => !source.domain().eq_ignore_ascii_case(url.domain()),
+    fn request_with_page(url: &RequestUrl, page: Page<'_>, kind: &str, method: &str) -> Request {
+        let (source_hostname, third_party) = match page {
+            Page::Itself => (url.hostname(), false),
+            Page::Named(source) => (
+                source.hostname(),
+                !source.domain().eq_ignore_ascii_case(url.domain()),
+            ),
             // A browser says which side its page is on without naming it.
             // With no page at all there is no other party to be the third.
-            (None, Page::Unnamed { cross_site }) => cross_site,
-            (None, _) => false,
+            Page::Unnamed { cross_site } => ("", cross_site),
         };
-        // No named page means there are no source hashes to add.
-        let source_hostname = source.map_or("", RequestUrl::hostname);
         let hostname = url.hostname();
         let mut request = Request::preparsed(
             &url.url,
@@ -227,7 +222,7 @@ impl RequestRules {
         );
         add_lowercase_hashes(hostname, &mut request.hostname_hashes);
         add_lowercase_hashes(source_hostname, &mut request.source_hostname_hashes);
-        Some(request)
+        request
     }
 
     fn check_request(&self, req: &mut Request, apps: Option<(&AppRules, &Scope<'_>)>) -> Check {
@@ -273,13 +268,15 @@ fn add_lowercase_hashes(host: &str, hashes: &mut Option<Vec<u64>>) {
     }
 }
 
-fn is_http_page(page: &RequestUrl) -> bool {
-    matches!(page.schema(), "http" | "https")
+/// The HTTP address of a request or a page, in the spelling the rules are
+/// matched against. It is read once for all the matchers that judge it.
+pub(crate) fn rule_url(url: &str) -> Option<RequestUrl> {
+    parse_url(&crate::host::canonical_http_url(url)?)
 }
 
 pub(crate) fn parse_http_page(source: &str) -> Option<RequestUrl> {
     crate::public_suffix::install();
-    parse_url(&crate::host::canonical_http_url(source)?).filter(is_http_page)
+    rule_url(source)
 }
 
 impl Filters {
@@ -546,7 +543,12 @@ impl AppFilters<'_> {
         }
     }
 
-    pub(crate) fn url_rules_disabled(&self, url: &str, page: Page<'_>, method: &str) -> bool {
+    pub(crate) fn url_rules_disabled(
+        &self,
+        url: &RequestUrl,
+        page: Page<'_>,
+        method: &str,
+    ) -> bool {
         self.filters
             .page_exceptions
             .url_rules_disabled(url, page, method)
@@ -554,7 +556,7 @@ impl AppFilters<'_> {
 
     pub(crate) fn csp(
         &self,
-        url: &str,
+        url: &RequestUrl,
         page: Page<'_>,
         kind: &str,
         method: &str,
@@ -572,7 +574,7 @@ impl AppFilters<'_> {
             "subdocument" => crate::rule::csp::SUBDOCUMENT_METHOD,
             _ => return None,
         };
-        let mut request = RequestRules::request_with_page(url, page, kind, csp_method)?;
+        let mut request = RequestRules::request_with_page(url, page, kind, csp_method);
         let web = requests.full.get_csp_directives(&request);
         let app = self.app_rules().and_then(|(rules, scope)| {
             scope.with_source(&mut request, |req| rules.blocks.get_csp_directives(req))
@@ -589,15 +591,15 @@ impl AppFilters<'_> {
 
     pub(crate) fn parameters_for_replacement(
         &self,
-        url: &str,
+        url: &RequestUrl,
         page: Page<'_>,
         kind: &str,
         method: &str,
     ) -> Option<String> {
-        if !url.contains('?') || !self.permits_parameter_removal(url, page, method) {
+        if !url.url.contains('?') || !self.permits_parameter_removal(url, page, method) {
             return None;
         }
-        let mut req = RequestRules::request_with_page(url, page, kind, method)?;
+        let mut req = RequestRules::request_with_page(url, page, kind, method);
         let web = self
             .filters
             .parameters
@@ -614,10 +616,11 @@ impl AppFilters<'_> {
         }
     }
 
-    fn permits_parameter_removal(&self, url: &str, page: Page<'_>, method: &str) -> bool {
+    fn permits_parameter_removal(&self, url: &RequestUrl, page: Page<'_>, method: &str) -> bool {
         removeparam::supported_method(method) && !self.url_rules_disabled(url, page, method)
     }
 
+    #[cfg(test)]
     pub(crate) fn check_with_page(
         &self,
         url: &str,
@@ -625,10 +628,18 @@ impl AppFilters<'_> {
         kind: &str,
         method: &str,
     ) -> Check {
+        self.check_parsed(&rule_url(url).unwrap(), page, kind, method)
+    }
+
+    pub(crate) fn check_parsed(
+        &self,
+        url: &RequestUrl,
+        page: Page<'_>,
+        kind: &str,
+        method: &str,
+    ) -> Check {
         let requests = &self.filters.requests;
-        let Some(mut req) = RequestRules::request_with_page(url, page, kind, method) else {
-            return Check::default();
-        };
+        let mut req = RequestRules::request_with_page(url, page, kind, method);
         let mut check = requests.check_request(&mut req, self.app_rules());
         if check.rewritten_url.is_some() && !self.permits_parameter_removal(url, page, method) {
             check.rewritten_url = None;

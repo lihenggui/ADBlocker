@@ -44,7 +44,12 @@ fn matching_parameter_removals_from_web_and_app_rules_survive_cache_reload() {
             assert_eq!(check.rewritten_url.as_deref(), Some(expected));
             assert_eq!(
                 filters
-                    .parameters_for_replacement(url, Page::Itself, "document", "GET")
+                    .parameters_for_replacement(
+                        &rule_url(url).unwrap(),
+                        Page::Itself,
+                        "document",
+                        "GET"
+                    )
                     .as_deref(),
                 Some(expected),
             );

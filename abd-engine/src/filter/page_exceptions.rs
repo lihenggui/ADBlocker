@@ -17,8 +17,9 @@
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;
+use adblock::url_parser::RequestUrl;
 
-use super::{Page, RequestRules, is_network_exception};
+use super::{Page, RequestRules, is_network_exception, rule_url};
 use crate::rule::action::{PageExceptions as ResponseExceptions, html};
 use crate::rule::{self, Elements, PageException, Rule};
 
@@ -150,26 +151,33 @@ impl PageSpecs {
 }
 
 impl PageExceptions {
-    pub(super) fn response(&self, url: &str, page: Page<'_>, method: &str) -> ResponseExceptions {
+    pub(super) fn response(
+        &self,
+        url: &RequestUrl,
+        page: Page<'_>,
+        method: &str,
+    ) -> ResponseExceptions {
         if self.all.is_none() && self.content.is_none() && self.urlblock.is_none() {
             return ResponseExceptions::default();
         }
-        let (url, method) = match page {
-            Page::Named(page) => (page.url.as_str(), "GET"),
-            Page::Itself => (url, method),
+        let page = match page {
+            Page::Named(page) => document(page, "GET"),
+            Page::Itself => document(url, method),
             Page::Unnamed { .. } => return ResponseExceptions::default(),
         };
-        RequestRules::request_with_page(url, Page::Itself, "document", method).map_or_else(
-            ResponseExceptions::default,
-            |page| ResponseExceptions {
-                document: Self::matches(self.all.as_ref(), &page),
-                content: Self::matches(self.content.as_ref(), &page),
-                urlblock: Self::matches(self.urlblock.as_ref(), &page),
-            },
-        )
+        ResponseExceptions {
+            document: Self::matches(self.all.as_ref(), &page),
+            content: Self::matches(self.content.as_ref(), &page),
+            urlblock: Self::matches(self.urlblock.as_ref(), &page),
+        }
     }
 
-    pub(super) fn url_rules_disabled(&self, url: &str, page: Page<'_>, method: &str) -> bool {
+    pub(super) fn url_rules_disabled(
+        &self,
+        url: &RequestUrl,
+        page: Page<'_>,
+        method: &str,
+    ) -> bool {
         let disables = |page| {
             let exceptions = self.response(url, page, method);
             exceptions.document || exceptions.urlblock
@@ -178,30 +186,31 @@ impl PageExceptions {
     }
 
     pub(super) fn skip_html(&self, url: &str, method: &str) -> bool {
-        html::disabled_by(self.response(url, Page::Itself, method))
+        if self.all.is_none() && self.content.is_none() {
+            return false;
+        }
+        rule_url(url)
+            .is_some_and(|url| html::disabled_by(self.response(&url, Page::Itself, method)))
     }
 
     pub(super) fn stealth_disabled(&self, url: &str, page: Page<'_>, method: &str) -> bool {
         if self.all.is_none() && self.stealth.is_none() {
             return false;
         }
-        let matches_target = |target_url: &str, target_method: &str| {
-            RequestRules::request_with_page(target_url, Page::Itself, "document", target_method)
-                .is_some_and(|req| {
-                    Self::matches(self.all.as_ref(), &req)
-                        || Self::matches(self.stealth.as_ref(), &req)
-                })
+        let excepted = |page: &Request| {
+            Self::matches(self.all.as_ref(), page) || Self::matches(self.stealth.as_ref(), page)
         };
-        matches_target(url, method)
-            || matches!(page, Page::Named(source) if matches_target(source.url.as_str(), "GET"))
+        rule_url(url).is_some_and(|url| excepted(&document(&url, method)))
+            || matches!(page, Page::Named(source) if excepted(&document(source, "GET")))
     }
 
     pub(super) fn extension_disabled(&self, url: &str) -> bool {
         if self.all.is_none() && self.extension.is_none() {
             return false;
         }
-        RequestRules::request_with_page(url, Page::Itself, "document", "GET").is_some_and(|req| {
-            Self::matches(self.all.as_ref(), &req) || Self::matches(self.extension.as_ref(), &req)
+        rule_url(url).is_some_and(|url| {
+            let page = document(&url, "GET");
+            Self::matches(self.all.as_ref(), &page) || Self::matches(self.extension.as_ref(), &page)
         })
     }
 
@@ -213,6 +222,11 @@ impl PageExceptions {
                 .is_some()
         })
     }
+}
+
+/// The request for the page at `url`.
+fn document(url: &RequestUrl, method: &str) -> Request {
+    RequestRules::request_with_page(url, Page::Itself, "document", method)
 }
 
 fn compile(text: String, options: ParseOptions) -> Engine {
