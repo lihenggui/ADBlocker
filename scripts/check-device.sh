@@ -323,6 +323,13 @@ fetch_when_mounted() {
     echo "${result:-no answer}"
 }
 
+# Prints the routes in place when a lookup failed, and whether root, which is
+# never filtered, resolves a host.
+explain_lookup() {
+    adb shell "ip rule show; ip -6 rule show; ip route show table all; ping -c 1 -W 2 example.com 2>&1" |
+        sed 's/^/      /' || true
+}
+
 failed=0
 expect() {
     local what="$1" want="$2" got="$3"
@@ -331,6 +338,7 @@ expect() {
     else
         echo "FAIL  $what: got '$got', wanted '$want'"
         failed=1
+        if [[ $got == *UnknownHostException* ]]; then explain_lookup; fi
     fi
 }
 
