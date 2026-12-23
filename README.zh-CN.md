@@ -110,7 +110,8 @@ AdGuard 排除列表中的网站会保持加密，其中包括许多银行和支
 ## 了解更多
 
 - [使用指南](docs/guide.zh-CN.md)：逐个介绍所有功能
-- [工作原理](docs/how-it-works.md)（英文）：设计和支持的规则
+- [过滤规则](docs/filter-rules.md)（英文）：写给想自己编写规则的人
+- [工作原理](docs/how-it-works.md)（英文）：整体设计
 - [命令行](docs/command-line.md)（英文）：root 模式的 `abd` 命令
 - [CONTRIBUTING.md](CONTRIBUTING.md)（英文）：编译、测试和代码规范
 
