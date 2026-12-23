@@ -250,7 +250,7 @@ impl<'a, 't> RequestMetadata<'a, 't> {
         if !plan.cookies.is_empty() && filters.url_rules_disabled(url, self.page, self.method) {
             plan.cookies.clear();
         }
-        let check = filters.check_with_page(url, self.page, kind.as_str(), self.method);
+        let check = filters.check_parsed(url, self.page, kind.as_str(), self.method);
         // Only replacement rules take precedence after the connection passes host filtering.
         let blocked = check.blocked
             && !plan

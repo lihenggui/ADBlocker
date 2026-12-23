@@ -13,7 +13,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use super::*;
-use crate::filter::{AppFilters, Page, parse_http_page, rule_url};
+use crate::filter::{AppFilters, Page, parse_http_page};
 use crate::list_url::file_name;
 
 const CORPUS: &str = include_str!("../../../../testdata/rules/corpus.txt");
@@ -395,9 +395,8 @@ fn app_and_page_exceptions_guard_whole_host_blocks_across_lists() {
         assert!(reader.blocks_domain("app.example"));
         assert!(other.blocks_host("app.example"));
         let app_url = "https://app.example/allowed";
-        let blocked = |app: &AppFilters<'_>, url: &str, page| {
-            app.check_with_page(&rule_url(url).unwrap(), page, "script", "GET")
-                .blocked
+        let blocked = |app: &AppFilters<'_>, url, page| {
+            app.check_with_page(url, page, "script", "GET").blocked
         };
         assert!(!blocked(&reader, app_url, Page::NONE));
         assert!(blocked(&other, app_url, Page::NONE));

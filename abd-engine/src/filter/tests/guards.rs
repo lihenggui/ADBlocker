@@ -483,12 +483,7 @@ mod tests {
                         (false, Some(page)) => Page::Named(page),
                         (false, None) => Page::NONE,
                     };
-                    let actual = f.for_any_app().check_with_page(
-                        &rule_url(url).unwrap(),
-                        told,
-                        "script",
-                        "GET",
-                    );
+                    let actual = f.for_any_app().check_with_page(url, told, "script", "GET");
                     let expected =
                         f.check(url, if document { url } else { source }, "script", "GET");
                     assert_eq!(
@@ -525,7 +520,7 @@ mod tests {
             assert!(
                 f.for_any_app()
                     .check_with_page(
-                        &rule_url(url).unwrap(),
+                        url,
                         page.as_ref().map_or(Page::NONE, Page::Named),
                         "image",
                         "GET"

@@ -443,7 +443,7 @@ fn named(line: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Filters, Page, rule_url};
+    use super::super::{Filters, Page};
 
     fn filters(rules: &str) -> Filters {
         let dir = tempfile::tempdir().unwrap();
@@ -454,7 +454,7 @@ mod tests {
     fn blocked(filters: &Filters, app: &str, url: &str) -> bool {
         filters
             .for_app(app)
-            .check_with_page(&rule_url(url).unwrap(), Page::NONE, "other", "GET")
+            .check_with_page(url, Page::NONE, "other", "GET")
             .blocked
     }
 
@@ -542,7 +542,7 @@ mod tests {
 
         let f = filters("||x.example^\n@@||x.example^\n||x.example^$important,app=com.reader\n");
         let check = f.for_app("com.reader").check_with_page(
-            &rule_url("https://x.example/").unwrap(),
+            "https://x.example/",
             Page::NONE,
             "other",
             "GET",
@@ -604,7 +604,7 @@ mod tests {
             Some(rule)
         );
         let check = f.for_app("com.reader").check_with_page(
-            &rule_url("https://shop.example/a.js").unwrap(),
+            "https://shop.example/a.js",
             Page::NONE,
             "script",
             "GET",
@@ -715,7 +715,7 @@ mod tests {
     fn an_invalid_app_option_cannot_turn_into_a_web_block() {
         let f = filters(r"||bad.example^$app=/bad$script");
         let check = f.for_app("com.reader").check_with_page(
-            &rule_url("https://bad.example/ad.js").unwrap(),
+            "https://bad.example/ad.js",
             Page::NONE,
             "script",
             "GET",

@@ -620,7 +620,18 @@ impl AppFilters<'_> {
         removeparam::supported_method(method) && !self.url_rules_disabled(url, page, method)
     }
 
+    #[cfg(test)]
     pub(crate) fn check_with_page(
+        &self,
+        url: &str,
+        page: Page<'_>,
+        kind: &str,
+        method: &str,
+    ) -> Check {
+        self.check_parsed(&rule_url(url).unwrap(), page, kind, method)
+    }
+
+    pub(crate) fn check_parsed(
         &self,
         url: &RequestUrl,
         page: Page<'_>,

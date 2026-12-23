@@ -74,16 +74,17 @@ pub(crate) fn matches(trial: &RuleTrial) -> Result<bool> {
     if allow && app.blocks_host(&trial.host) {
         return Ok(false);
     }
-    let source = trial.page.as_deref().and_then(parse_http_page);
-    let page = if trial.page.as_deref() == Some(url) {
-        Page::Itself
-    } else {
-        source.as_ref().map_or(Page::NONE, Page::Named)
-    };
     let Some(address) = rule_url(url) else {
         return Ok(false);
     };
-    let check = app.check_with_page(
+    let source;
+    let page = if trial.page.as_deref() == Some(url) {
+        Page::Itself
+    } else {
+        source = trial.page.as_deref().and_then(parse_http_page);
+        source.as_ref().map_or(Page::NONE, Page::Named)
+    };
+    let check = app.check_parsed(
         &address,
         page,
         trial.kind.as_deref().unwrap_or("other"),
