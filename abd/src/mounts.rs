@@ -311,10 +311,11 @@ impl Mounts {
         if remaining.is_zero() {
             return Some(Trusting::No);
         }
+        // Out of time, it says nothing of the proof, which a scan is to confirm.
         let valid = tokio::time::timeout(remaining, self.coord.ops.check_anchor(proof.anchor))
             .await
             .ok()
-            .flatten();
+            .flatten()?;
 
         let mut inner = self.coord.inner.lock().unwrap();
         if inner.shutting_down {
@@ -334,11 +335,7 @@ impl Mounts {
                 && v.group_generation == group_now
                 && v.watcher_epoch == epoch_now
         });
-        if valid == Some(true)
-            && same_proof
-            && group_now == proof.group_gen
-            && epoch_now == proof.watcher_epoch
-        {
+        if valid && same_proof && group_now == proof.group_gen && epoch_now == proof.watcher_epoch {
             if !state.unmount_pending.is_empty() {
                 return Some(Trusting::No);
             }

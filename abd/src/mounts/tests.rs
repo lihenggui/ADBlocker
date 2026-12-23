@@ -781,6 +781,28 @@ async fn watcher_health_change_during_anchor_check_prevents_stale_fast_path_acce
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_anchor_check_that_runs_out_of_time_leaves_the_proof_to_the_next_connection() {
+    let ops = FakeOps::new();
+    let uid = 10001;
+    ops.set_ready(
+        uid,
+        vec![(proc_id(10, 1), ns_id(10))],
+        Some(fake_anchor("cg/1")),
+    );
+    let mounts = new_test_mounts(ops.clone(), Arc::new(Mutex::new(Vec::new())));
+    mounts.set_watcher_healthy(true);
+    mounts.set_apps(Arc::new(BTreeMap::from([(uid, "com.app".to_owned())])));
+    mounts.notify_started(uid, None);
+    wait_until_idle(&mounts, uid).await;
+
+    // Neither the check nor the scan asked for after it ends.
+    let _check = ops.gate_anchor();
+    let _scan = ops.gate_discover(uid);
+    assert_eq!(mounts.ensure(uid).await, Trusting::No);
+    assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
+}
+
+#[tokio::test(start_paused = true)]
 async fn connection_during_settling_followed_by_uid_gone_recovers_early_start() {
     let ops = FakeOps::new();
     let uid = 10001;
