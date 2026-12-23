@@ -24,16 +24,21 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -213,6 +218,27 @@ class FiltersScreenScreenshotTests {
         composeTestRule.onNode(hasSetTextAction()).performTextInputSelection(TextRange(rules.length))
         composeTestRule.onNode(hasSetTextAction()).performTextInput("\n||last.example^")
         composeTestRule.onNode(hasSetTextAction()).assertTextEquals("$rules\n||last.example^")
+    }
+
+    /** Only the lines on the screen are colored. */
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-xxhdpi")
+    fun givenMoreRulesThanFit_whenEditedAtTheEnd_thenTheNewRuleIsInColor() {
+        val rules = (1..200).joinToString("\n") { "||ads$it.example^" }
+        val editor = RuleEditorUiState(loading = false, text = TextFieldState(rules), saved = rules)
+        var option = Color.Unspecified
+        showScreen {
+            option = ruleColors().option
+            RuleEditor(editor)
+        }
+        assertFalse(composeTestRule.onRoot().captureToImage().has(option))
+        composeTestRule.onNode(hasSetTextAction()).performTextInputSelection(TextRange(rules.length))
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("\$all")
+        assertTrue(composeTestRule.onRoot().captureToImage().has(option))
+    }
+
+    private fun ImageBitmap.has(color: Color): Boolean = toPixelMap().run {
+        (0 until height).any { y -> (0 until width).any { x -> this[x, y] == color } }
     }
 
     @Test

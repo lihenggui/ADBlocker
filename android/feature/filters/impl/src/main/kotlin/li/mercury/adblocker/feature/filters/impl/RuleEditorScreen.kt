@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -62,19 +61,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -244,6 +245,9 @@ private fun EditorToolbar(
     }
 }
 
+/** The space above and below the rules. */
+private val TextPadding = 12.dp
+
 /** Lines do not wrap, so that the line numbers stay beside their lines; the text scrolls sideways instead. */
 @Composable
 private fun Editor(state: RuleEditorUiState) {
@@ -253,36 +257,34 @@ private fun Editor(state: RuleEditorUiState) {
         fontFamily = FontFamily.Monospace,
         fontSize = 14.sp,
         lineHeight = 22.sp,
+        textDirection = TextDirection.Ltr,
+        textAlign = TextAlign.Left,
+        // Without it, italic characters can be narrower than the plain ones the cursor follows.
+        textMotion = TextMotion.Animated,
         color = MaterialTheme.colorScheme.onSurface,
     )
     val diagnostics = state.currentDiagnostics
     val scroll = rememberScrollState()
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val lines = rememberVisibleLines(scroll, TextPadding)
+    val measurer = rememberTextMeasurer(MEASURED_LINES)
     Column(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = MaxContentWidth).verticalScroll(scroll).padding(horizontal = margin)) {
         NumberedLines(
-            text = { layout },
-            scroll = scroll,
+            lines = lines,
             issues = diagnostics?.issues?.keys.orEmpty(),
             style = textStyle.copy(fontSize = 12.sp),
-            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)),
+            modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(16.dp)).padding(vertical = TextPadding),
         ) {
             BasicTextField(
                 state = state.text,
-                textStyle = textStyle.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left),
+                textStyle = textStyle.copy(color = Color.Transparent),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                outputTransformation = remember(colors) {
-                    OutputTransformation {
-                        for ((style, start, end) in highlightRules(asCharSequence().toString(), colors).spanStyles) {
-                            addStyle(style, start, end)
-                        }
-                    }
-                },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                onTextLayout = { layout = it() },
+                onTextLayout = { lines.layout = it() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(end = 12.dp),
+                    .padding(end = 12.dp)
+                    .highlightedRules(lines, measurer, textStyle, colors),
             )
         }
         EditorNotices(diagnostics)
