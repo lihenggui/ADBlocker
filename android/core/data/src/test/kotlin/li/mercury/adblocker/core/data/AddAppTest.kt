@@ -25,7 +25,6 @@ import li.mercury.adblocker.core.data.root.fakeBin
 import li.mercury.adblocker.core.data.root.script
 import li.mercury.adblocker.core.data.root.sh
 import li.mercury.adblocker.core.data.transport.RootTransport
-import li.mercury.adblocker.core.data.transport.TransportSource
 import li.mercury.adblocker.core.data.transport.endingWithInput
 import li.mercury.adblocker.core.model.FilterLevel
 import java.io.File
@@ -54,12 +53,7 @@ class AddAppTest {
                 }
             },
         )
-        return DefaultAbdClient(
-            object : TransportSource {
-                override suspend fun current() = root
-            },
-            Dispatchers.Unconfined,
-        )
+        return root.fixedAbdClient(Dispatchers.Unconfined)
     }
 
     private fun calls() = calls.readLines()

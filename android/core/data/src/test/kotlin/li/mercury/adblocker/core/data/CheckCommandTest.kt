@@ -20,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.transport.AbdTransport
-import li.mercury.adblocker.core.data.transport.TransportSource
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.TemporaryChange
 import li.mercury.adblocker.core.model.Verdict
@@ -34,26 +33,21 @@ class CheckCommandTest {
     private val commands = mutableListOf<List<String>>()
     private val inputs = mutableListOf<String?>()
     private var legacyDaemon = false
-    private val client = DefaultAbdClient(
-        object : TransportSource {
-            override suspend fun current() = object : AbdTransport {
-                override suspend fun run(args: List<String>, label: String, input: String?): String {
-                    commands += args
-                    inputs += input
-                    if (args.first() == "temporary") return """{"entries":[],"issue":null}"""
-                    if (args.getOrNull(1) == "preview") return """{"matched":true}"""
-                    if (args.first() == "rules") {
-                        if (legacyDaemon && args.last() == "--json") throw AbdException.ModuleOutdated()
-                        return if (args.last() == "--json") """{"changed":true}""" else ""
-                    }
-                    return """{"blocked":false,"rule":null,"source":null}"""
-                }
-
-                override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> = error("not streamed")
+    private val client = object : AbdTransport {
+        override suspend fun run(args: List<String>, label: String, input: String?): String {
+            commands += args
+            inputs += input
+            if (args.first() == "temporary") return """{"entries":[],"issue":null}"""
+            if (args.getOrNull(1) == "preview") return """{"matched":true}"""
+            if (args.first() == "rules") {
+                if (legacyDaemon && args.last() == "--json") throw AbdException.ModuleOutdated()
+                return if (args.last() == "--json") """{"changed":true}""" else ""
             }
-        },
-        Dispatchers.Unconfined,
-    )
+            return """{"blocked":false,"rule":null,"source":null}"""
+        }
+
+        override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> = error("not streamed")
+    }.fixedAbdClient(Dispatchers.Unconfined)
 
     @Test
     fun givenATemporaryException_whenRevoking_thenOnlyStdinContainsTheId() = runTest {

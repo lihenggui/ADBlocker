@@ -41,7 +41,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
-import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.Capabilities
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.ui.AppIcon
@@ -106,7 +106,7 @@ internal fun ColumnScope.Apps(
 
             else -> {
                 // The VPN routes only the apps the system lists: say so where it withholds them.
-                if (automatic && state.appListWithheld && state.method == FilterMethod.Vpn) {
+                if (state.appListWithheld && Capabilities(state.method).usesVpn) {
                     item(key = "all-withheld") { AllAppsWithheld(onAllowAppList, Modifier.animatedRow(this, motion)) }
                 }
                 if (canSearchGroups) {

@@ -29,7 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -207,13 +206,13 @@ class FiltersScreenScreenshotTests {
 
     /** A text this tall does not fit in the constraints of a layout. */
     @Test
-    fun givenThousandsOfRules_whenEditedAtTheEnd_thenTheEndIsShown() {
+    fun givenThousandsOfRules_whenEditedAtTheEnd_thenTheRuleIsAdded() {
         val rules = (1..1_300).joinToString("\n") { "||ads$it.example^" }
         val editor = RuleEditorUiState(loading = false, text = TextFieldState(rules), saved = rules)
-        showRuleEditor { CompositionLocalProvider(LocalDensity provides Density(10f)) { RuleEditor(editor) } }
+        showScreen { CompositionLocalProvider(LocalDensity provides Density(10f)) { RuleEditor(editor) } }
         composeTestRule.onNode(hasSetTextAction()).performTextInputSelection(TextRange(rules.length))
         composeTestRule.onNode(hasSetTextAction()).performTextInput("\n||last.example^")
-        composeTestRule.onNode(hasSetTextAction()).assertTextContains("||last.example^", substring = true)
+        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("$rules\n||last.example^")
     }
 
     @Test
@@ -331,13 +330,7 @@ class FiltersScreenScreenshotTests {
             override suspend fun trustedSites() = emptyList<String>()
         }
         val viewModel = FiltersViewModel(lists, rules, TestUserDataRepository(), DataChanges(), Dispatchers.Main)
-        composeTestRule.setContent {
-            ADBlockerTheme(useDynamicColor = false) {
-                CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
-                    FiltersScreen(onOpenEditor = {}, onOpenSettings = {}, viewModel = viewModel)
-                }
-            }
-        }
+        showScreen { FiltersScreen(onOpenEditor = {}, onOpenSettings = {}, viewModel = viewModel) }
         composeTestRule.onNodeWithContentDescription("Search lists and rules").performClick()
         composeTestRule.onNode(hasSetTextAction()).performTextInput("shop")
         composeTestRule.onNodeWithText("||shop.example^").assertIsDisplayed()
@@ -348,13 +341,13 @@ class FiltersScreenScreenshotTests {
         assertNull(viewModel.searchResults.value)
     }
 
-    private fun showRuleEditor(viewModel: RuleEditorViewModel) = showRuleEditor { RuleEditorScreen(onBack = {}, viewModel = viewModel) }
+    private fun showRuleEditor(viewModel: RuleEditorViewModel) = showScreen { RuleEditorScreen(onBack = {}, viewModel = viewModel) }
 
-    private fun showRuleEditor(editor: @Composable () -> Unit) {
+    private fun showScreen(screen: @Composable () -> Unit) {
         composeTestRule.setContent {
             ADBlockerTheme(useDynamicColor = false) {
                 CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
-                    editor()
+                    screen()
                 }
             }
         }
