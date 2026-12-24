@@ -16,7 +16,45 @@
 
 use crate::capture::MARK_CAPTURE;
 
-use super::{Family, PREF, TABLE, Tools, mark};
+use super::{Families, Family, MARKING_JUMP, PREF, Rules, TABLE, Tools, mark};
+
+/// The priority and the table of the rules `arm` adds.
+pub(crate) fn routing_rule() -> (u32, u32) {
+    let number = |text: &str| text.parse().expect("a number");
+    (number(PREF), number(TABLE))
+}
+
+impl Rules {
+    /// Whether somebody else deleted what capture needs in the kernel. As
+    /// it starts, netd deletes the marking jump and then the routing rule.
+    pub fn taken(&mut self) -> anyhow::Result<bool> {
+        let Some(active) = self
+            .active
+            .as_ref()
+            .filter(|active| !active.uids.is_empty())
+        else {
+            return Ok(false);
+        };
+        let families = match active.families {
+            Families::Ipv4 => &Family::BOTH[..1],
+            Families::DualStack => &Family::BOTH[..],
+        };
+        let tools = self.tools.as_mut();
+        // First, and without waiting for a lock: a packet that is marked
+        // and has no route here is dropped.
+        for &family in families {
+            if !tools.route_present(family)? {
+                return Ok(true);
+            }
+        }
+        for &family in families {
+            if !MARKING_JUMP.linked(tools, family)? {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
 
 pub(super) fn arm(tools: &mut dyn Tools, family: Family) -> anyhow::Result<()> {
     let ip = family.ip();

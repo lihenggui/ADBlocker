@@ -42,7 +42,8 @@ serial. Its current members share the filtering mode, pause, activity and
 statistics. When another app joins, the saved group setting applies to it
 as well. The daemon resolves the name to its current UID before capture.
 Android's network service can update the shared packet filter tables when
-a VPN starts or stops.
+a VPN starts or stops. When it restarts, it deletes the capture rules. The
+kernel reports the deletion, and the daemon installs them again.
 
 For a matching TCP packet on port 80 or 443, a rule in mangle `OUTPUT`
 sets a routing mark. The kernel routes the packet to the loopback interface

@@ -60,6 +60,25 @@ impl<'a> Reconciler<'a> {
         self.apps_retry.arm(unavailable);
     }
 
+    /// Installs the rules again if somebody else deleted them. Returns
+    /// whether to look once more: after a repair, to see that it lasts, and
+    /// where the rules could not be read.
+    pub(super) fn restore_capture(&mut self, v6: bool) -> bool {
+        match tokio::task::block_in_place(|| self.rules.taken()) {
+            Ok(false) => false,
+            Ok(true) => {
+                eprintln!("rules: Android deleted them; installing them again");
+                self.rules.forget();
+                self.reapply(v6);
+                true
+            }
+            Err(error) => {
+                eprintln!("rules: {error:#}; checking them again later");
+                true
+            }
+        }
+    }
+
     pub(super) fn on_packages_changed(&mut self, v6: bool, changed: watch::Change) {
         // Keep a valid identity when Android only rewrites package state
         // for an ordinary launch or another user. Off the worker: the

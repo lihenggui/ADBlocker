@@ -29,6 +29,8 @@ pub(super) trait TcpCapture {
         families: rules::Families,
         owners: rules::Owners,
     ) -> Result<()>;
+    fn taken(&mut self) -> Result<bool>;
+    fn forget(&mut self);
     fn remove(&mut self) -> Result<()>;
 }
 
@@ -58,6 +60,14 @@ impl TcpCapture for rules::Rules {
         Self::set(self, uids, families, owners)
     }
 
+    fn taken(&mut self) -> Result<bool> {
+        Self::taken(self)
+    }
+
+    fn forget(&mut self) {
+        Self::forget(self);
+    }
+
     fn remove(&mut self) -> Result<()> {
         Self::remove(self)
     }
@@ -70,6 +80,8 @@ pub(super) trait DnsCapture {
     fn bpf_chains_clean(&self) -> bool;
     fn disable_bpf(&mut self) -> Result<()>;
     fn set(&mut self, uids: &BTreeSet<u32>, families: rules::Families) -> bool;
+    fn taken(&mut self) -> Result<bool>;
+    fn forget(&mut self);
     fn withdraw(&mut self) -> Result<()>;
     fn remove(&mut self) -> Result<()>;
 }
@@ -97,6 +109,14 @@ impl DnsCapture for dns::Dns {
 
     fn set(&mut self, uids: &BTreeSet<u32>, families: rules::Families) -> bool {
         Self::set(self, uids, families)
+    }
+
+    fn taken(&mut self) -> Result<bool> {
+        Self::taken(self)
+    }
+
+    fn forget(&mut self) {
+        Self::forget(self);
     }
 
     fn withdraw(&mut self) -> Result<()> {
@@ -271,6 +291,19 @@ impl<T: TcpCapture, D: DnsCapture> CaptureRules<T, D> {
         self.want_block_dot_853 = enabled;
     }
 
+    /// Whether somebody else deleted rules that should be there.
+    pub(super) fn taken(&mut self) -> Result<bool> {
+        Ok(self.tcp.taken()? || self.dns.taken()?)
+    }
+
+    /// Makes the next `set` install everything again.
+    pub(super) fn forget(&mut self) {
+        self.tcp.forget();
+        self.dns.forget();
+        self.dns_uids.clear();
+        self.dns_families = None;
+    }
+
     /// Captures the apps of `uids`. Lookups follow what connections do:
     /// none are brought for apps whose connections are not. A failure of
     /// lookup capture is its own, and leaves connections filtered.
@@ -368,6 +401,8 @@ mod tests {
         dns_fallback_on_set: bool,
         dns_give_up_on_set: bool,
         dns_ok_after_disable_bpf: Option<bool>,
+        tcp_taken: bool,
+        dns_taken: bool,
     }
 
     struct FakeTcp {
@@ -422,6 +457,16 @@ mod tests {
                 bail!("tcp update failed");
             }
             Ok(())
+        }
+
+        fn taken(&mut self) -> Result<bool> {
+            Ok(self.log.borrow().tcp_taken)
+        }
+
+        fn forget(&mut self) {
+            let mut log = self.log.borrow_mut();
+            log.tcp_taken = false;
+            log.events.push("tcp forget".to_owned());
         }
 
         fn remove(&mut self) -> Result<()> {
@@ -485,6 +530,16 @@ mod tests {
             ok
         }
 
+        fn taken(&mut self) -> Result<bool> {
+            Ok(self.log.borrow().dns_taken)
+        }
+
+        fn forget(&mut self) {
+            let mut log = self.log.borrow_mut();
+            log.dns_taken = false;
+            log.events.push("dns forget".to_owned());
+        }
+
         fn withdraw(&mut self) -> Result<()> {
             self.log.borrow_mut().events.push("dns withdraw".to_owned());
             Ok(())
@@ -538,6 +593,34 @@ mod tests {
                 "tcp uids=1 families=DualStack dot=Some(DualStack)",
             ]
         );
+    }
+
+    #[test]
+    fn either_side_losing_its_rules_has_both_install_theirs_again_lookups_before_dot_rejection() {
+        for tcp_taken in [false, true] {
+            let (mut rules, log) = harness(true, Some(Families::DualStack));
+            rules.set_block_dot_853(true);
+            let uids = BTreeSet::from([10001]);
+            let set = |rules: &mut CaptureRules<FakeTcp, FakeDns>| {
+                log.borrow_mut().events.clear();
+                rules
+                    .set(&uids, Families::DualStack, Owners::Confirmed)
+                    .unwrap();
+                log.borrow().events.clone()
+            };
+            let first = set(&mut rules);
+            assert!(!rules.taken().unwrap());
+            assert_ne!(set(&mut rules), first);
+
+            log.borrow_mut().tcp_taken = tcp_taken;
+            log.borrow_mut().dns_taken = !tcp_taken;
+            assert!(rules.taken().unwrap());
+            log.borrow_mut().events.clear();
+            rules.forget();
+            assert_eq!(log.borrow().events, ["tcp forget", "dns forget"]);
+            assert_eq!(set(&mut rules), first);
+            assert!(!rules.taken().unwrap());
+        }
     }
 
     #[test]

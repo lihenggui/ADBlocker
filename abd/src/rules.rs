@@ -38,6 +38,7 @@ use crate::capture::{MARK_BYPASS, MARK_CAPTURE};
 use crate::system_tools;
 use crate::xtbpf::{self, XtBpf};
 
+pub(crate) use routing::routing_rule;
 use routing::{arm, disarm_all, remove_route};
 pub(crate) use xtables::{Jump, install_chains, is_bpf_rejected, remove_chains};
 
@@ -376,6 +377,25 @@ fn append_filter_table(
     text.push_str("COMMIT\n");
 }
 
+// OUTPUT sees the original route. In particular, an address assigned
+// to this device is routed through lo before we set our mark.
+const MARKING_JUMP: Jump = Jump {
+    table: "mangle",
+    from: "OUTPUT",
+    packets: &[
+        "!",
+        "-o",
+        "lo",
+        "-p",
+        "tcp",
+        "-m",
+        "multiport",
+        "--dports",
+        "80,443",
+    ],
+    chain: OUT,
+};
+
 const JUMPS: [Jump; 5] = [
     Jump {
         table: "mangle",
@@ -403,24 +423,7 @@ const JUMPS: [Jump; 5] = [
         packets: &["!", "-o", "lo", "-p", "tcp", "--dport", "853"],
         chain: DOT,
     },
-    // OUTPUT sees the original route. In particular, an address assigned
-    // to this device is routed through lo before we set our mark.
-    Jump {
-        table: "mangle",
-        from: "OUTPUT",
-        packets: &[
-            "!",
-            "-o",
-            "lo",
-            "-p",
-            "tcp",
-            "-m",
-            "multiport",
-            "--dports",
-            "80,443",
-        ],
-        chain: OUT,
-    },
+    MARKING_JUMP,
 ];
 
 pub fn unhook() -> anyhow::Result<()> {
@@ -603,6 +606,12 @@ impl Rules {
         self.active = None;
         if plan.capture == Capture::Rearm {
             disarm_all(self.tools.as_mut())?;
+            // Somebody else can have deleted the jumps since they were made.
+            for state in &mut self.state {
+                if *state == State::Linked {
+                    *state = State::Unknown;
+                }
+            }
         }
         let mut active_dot = block_dot_853;
         if let Err(error) = self.apply(&plan) {
@@ -738,6 +747,11 @@ impl Rules {
             *state = State::Absent;
         }
         Ok(())
+    }
+
+    /// Makes the next `set` install everything again.
+    pub fn forget(&mut self) {
+        self.active = None;
     }
 
     pub fn remove(&mut self) -> anyhow::Result<()> {
@@ -1329,6 +1343,113 @@ mod tests {
         assert!(!kernel.capture_gate);
         assert_eq!(kernel.gates, [false; 2]);
         assert!(!kernel.commands.iter().any(|c| c.contains("tables-restore")));
+    }
+
+    fn with_and_without_bpf() -> [(Rules, Fake); 2] {
+        [false, true].map(|bpf| {
+            let fake = Fake::default();
+            let selector = std::sync::Arc::new(FakeSelector::default());
+            let bpf = bpf.then(|| XtBpf::from_selector(selector));
+            (Rules::with(Box::new(fake.clone()), 40000, bpf), fake)
+        })
+    }
+
+    /// What netd does as it starts, the first before the second.
+    fn empty_output(fake: &Fake) {
+        let mut kernel = fake.0.borrow_mut();
+        kernel.jumps.retain(|jump| !jump.contains("mangle OUTPUT"));
+    }
+
+    fn delete_routing_rules(fake: &Fake) {
+        fake.0.borrow_mut().gates = [false; 2];
+    }
+
+    #[test]
+    fn capture_somebody_else_deleted_is_noticed_and_installed_again() {
+        for (mut rules, fake) in with_and_without_bpf() {
+            assert!(!rules.taken().unwrap());
+            rules
+                .set(&chosen(), Families::DualStack, Owners::Confirmed)
+                .unwrap();
+            assert!(!rules.taken().unwrap());
+            let installed = fake.0.borrow().jumps.clone();
+
+            empty_output(&fake);
+            assert_ne!(fake.0.borrow().jumps, installed);
+            assert!(rules.taken().unwrap());
+            delete_routing_rules(&fake);
+            assert!(rules.taken().unwrap());
+
+            rules.forget();
+            rules
+                .set(&chosen(), Families::DualStack, Owners::Confirmed)
+                .unwrap();
+            assert!(!rules.taken().unwrap());
+            let kernel = fake.0.borrow();
+            assert_eq!(kernel.jumps, installed);
+            assert_eq!(kernel.gates, [true; 2]);
+            assert!(kernel.capture_gate);
+        }
+    }
+
+    #[test]
+    fn an_update_that_arms_capture_again_restores_jumps_somebody_else_deleted() {
+        let wanted = BTreeSet::from([10001, 10003]);
+        for retried in [false, true] {
+            for (mut rules, fake) in with_and_without_bpf() {
+                rules
+                    .set(&chosen(), Families::DualStack, Owners::Confirmed)
+                    .unwrap();
+                let installed = fake.0.borrow().jumps.clone();
+                empty_output(&fake);
+                if retried {
+                    // The live update finds its route gone, and is retried.
+                    delete_routing_rules(&fake);
+                    rules
+                        .set(&wanted, Families::DualStack, Owners::Confirmed)
+                        .unwrap_err();
+                }
+                rules
+                    .set(&wanted, Families::DualStack, Owners::Unconfirmed)
+                    .unwrap();
+                assert_eq!(fake.0.borrow().jumps, installed);
+                assert!(!rules.taken().unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn a_route_missing_in_either_family_is_noticed_while_xtables_is_locked() {
+        for family in Family::BOTH {
+            let (mut rules, fake) = rules();
+            rules
+                .set(&chosen(), Families::DualStack, Owners::Confirmed)
+                .unwrap();
+            let mut kernel = fake.0.borrow_mut();
+            kernel.gates[family as usize] = false;
+            kernel.blocked = vec!["iptables", "ip6tables"];
+            drop(kernel);
+            assert!(rules.taken().unwrap(), "{family:?}");
+        }
+    }
+
+    #[test]
+    fn only_rules_that_should_be_there_are_taken_and_not_knowing_is_an_error() {
+        let (mut rules, fake) = rules();
+        rules
+            .set(&chosen(), Families::Ipv4, Owners::Confirmed)
+            .unwrap();
+        // There is no IPv6 rule, and none is wanted.
+        assert!(!rules.taken().unwrap());
+        for unreadable in ["ip -4 rule show", "iptables -w 5 -t mangle -C"] {
+            fake.0.borrow_mut().blocked = vec![unreadable];
+            assert!(rules.taken().is_err(), "{unreadable}");
+        }
+        fake.0.borrow_mut().blocked.clear();
+        rules
+            .set(&BTreeSet::new(), Families::Ipv4, Owners::Confirmed)
+            .unwrap();
+        assert!(!rules.taken().unwrap());
     }
 
     #[test]

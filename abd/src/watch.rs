@@ -24,8 +24,10 @@
 
 #![allow(unsafe_code, reason = "inotify and child process setup")]
 
+mod routing;
 mod starts;
 
+pub use self::routing::RuleChanges;
 pub use self::starts::{Starts, WatchEvent};
 
 use std::collections::{BTreeMap, BTreeSet};

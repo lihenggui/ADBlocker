@@ -38,6 +38,7 @@ mod dns;
 mod handoff;
 mod lifecycle;
 mod mounts;
+mod netlink;
 mod paths;
 mod processes;
 mod properties;

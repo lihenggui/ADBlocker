@@ -110,6 +110,11 @@ and `dns/rules.rs` its lookups.
   (combining adjacent UIDs into a range) and per-UID DNS policy rules.
   Enable the named quota only after both families' rules and capture routes
   are ready.
+- As it starts, netd empties mangle `OUTPUT`, then deletes the routing
+  rules, ours included. The kernel tells of the second over rtnetlink
+  (`watch/routing.rs`). `daemon/routing.rs` then looks whether the rules are
+  there, and has them installed again if not. It looks after our own changes
+  too. Never take a jump for installed when arming capture.
 - With no eligible, unpaused app in scope there are no rules. In All apps,
   resolve eligible personal UIDs before adding them to TCP and QUIC rules.
 - `rules::unhook` must remove everything from any state, with no daemon

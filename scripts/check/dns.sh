@@ -157,6 +157,8 @@ check_dns() {
         "answer $dns_real ttl * / answer $dns_real ttl *" "${got:-no answer}"
     expect "the app's lookups are filtered again once resumed" "resolved 0.0.0.0*" "$(look_up "f.$blocked")"
 
+    check_rules_come_back "netd.$blocked"
+
     # The supervisor is held, so that nothing but the end of the daemon's
     # process can undo what it set up.
     supervisor=$(adb shell "cat $DATA/supervisor.pid" | tr -d '\r')
