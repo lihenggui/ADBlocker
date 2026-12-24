@@ -1,0 +1,1 @@
+Fixes root mode on Android 17 leaving the traffic of recent Chrome versions encrypted, so that empty ad boxes stayed on pages. Filtering in root mode also comes back by itself after Android restarts its network service. Includes an updated Public Suffix List.
