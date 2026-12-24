@@ -138,6 +138,12 @@ impl Kernel for Fake {
         Ok(())
     }
 
+    fn count(&mut self, v6: bool) -> io::Result<usize> {
+        let state = self.0.borrow();
+        let ranges = state.rules.iter().filter(|rule| rule.v6 == v6).count();
+        Ok(ranges + usize::from(state.fwmark_rules[usize::from(v6)]))
+    }
+
     fn any_rule(&mut self, v6: bool) -> io::Result<bool> {
         let family = if v6 { 6 } else { 4 };
         if self.log(format!("rule {family} del any")) {
@@ -274,6 +280,38 @@ fn an_unchanged_selection_changes_nothing() {
     let before = fake.0.borrow().commands.len();
     rules.set(&chosen(), Families::DualStack).unwrap();
     assert_eq!(fake.0.borrow().commands.len(), before);
+}
+
+#[test]
+fn lookup_rules_somebody_else_deleted_are_noticed_and_installed_again() {
+    for bpf in [false, true] {
+        let fake = Fake::default();
+        let mut rules = Rules::new(
+            Box::new(fake.clone()),
+            40001,
+            true,
+            bpf.then(|| XtBpf::from_selector(std::sync::Arc::new(FakeSelector::default()))),
+        );
+        assert!(!rules.taken().unwrap());
+        rules.set(&chosen(), Families::DualStack).unwrap();
+        assert!(!rules.taken().unwrap());
+        let installed = {
+            let mut state = fake.0.borrow_mut();
+            let installed = (state.rules.clone(), state.fwmark_rules, state.jumps.clone());
+            state.rules.clear();
+            state.fwmark_rules = [false; 2];
+            state.jumps.clear();
+            installed
+        };
+        assert!(rules.taken().unwrap());
+        rules.forget();
+        rules.set(&chosen(), Families::DualStack).unwrap();
+        assert!(!rules.taken().unwrap());
+        let state = fake.0.borrow();
+        assert_eq!(state.rules, installed.0);
+        assert_eq!(state.fwmark_rules, installed.1);
+        assert_eq!(state.jumps, installed.2);
+    }
 }
 
 #[test]

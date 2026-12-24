@@ -24,8 +24,11 @@ use socket2::{Domain, Protocol, Socket, Type};
 
 use super::{DEVICE, DNS_PORT, PREF, SOURCE_V4, SOURCE_V6, TABLE};
 use crate::capture::{MARK_BYPASS, MARK_DNS};
+use crate::netlink::{
+    FRA_PRIORITY, FRA_TABLE, Message, NLMSG_HDRLEN, RTM_DELRULE, RTM_NEWRULE, RULE_HEADER,
+    attributes, messages, rule_place, u32_of,
+};
 
-const NLMSG_HDRLEN: usize = 16;
 const NLM_F_REQUEST: u16 = 0x1;
 const NLM_F_MULTI: u16 = 0x2;
 const NLM_F_ACK: u16 = 0x4;
@@ -43,14 +46,10 @@ const RTM_NEWADDR: u16 = 20;
 const RTM_NEWROUTE: u16 = 24;
 const RTM_DELROUTE: u16 = 25;
 const RTM_GETROUTE: u16 = 26;
-const RTM_NEWRULE: u16 = 32;
-const RTM_DELRULE: u16 = 33;
 const RTM_GETRULE: u16 = 34;
 
 const FRA_SRC: u16 = 2;
-const FRA_PRIORITY: u16 = 6;
 const FRA_FWMARK: u16 = 10;
-const FRA_TABLE: u16 = 15;
 const FRA_FWMASK: u16 = 16;
 const FRA_UID_RANGE: u16 = 20;
 const FRA_IP_PROTO: u16 = 22;
@@ -323,32 +322,6 @@ pub(super) fn link_delete() -> Request {
     Request::new(RTM_DELLINK, NLM_F_ACK, &link_header(0, false)).attr(IFLA_IFNAME, &device_name())
 }
 
-/// What one of the kernel's messages is about.
-pub(super) struct Message<'a> {
-    kind: u16,
-    flags: u16,
-    seq: u32,
-    payload: &'a [u8],
-}
-
-/// The messages of one read, as far as they are whole.
-fn messages(mut bytes: &[u8]) -> impl Iterator<Item = Message<'_>> {
-    std::iter::from_fn(move || {
-        let header = bytes.get(..NLMSG_HDRLEN)?;
-        let len = u32::from_ne_bytes(header[0..4].try_into().ok()?) as usize;
-        let message = Message {
-            kind: u16::from_ne_bytes([header[4], header[5]]),
-            flags: u16::from_ne_bytes([header[6], header[7]]),
-            seq: u32::from_ne_bytes(header[8..12].try_into().ok()?),
-            payload: bytes.get(NLMSG_HDRLEN..len)?,
-        };
-        bytes = bytes
-            .get(len.checked_next_multiple_of(4)?..)
-            .unwrap_or_default();
-        Some(message)
-    })
-}
-
 /// The error an acknowledgement carries, none for success.
 fn acknowledged(payload: &[u8]) -> io::Result<()> {
     let code = payload
@@ -362,21 +335,6 @@ fn acknowledged(payload: &[u8]) -> io::Result<()> {
     }
 }
 
-/// The attributes after a message's fixed part of `fixed` bytes.
-fn attributes(payload: &[u8], fixed: usize) -> impl Iterator<Item = (u16, &[u8])> {
-    let mut rest = payload.get(fixed..).unwrap_or_default();
-    std::iter::from_fn(move || {
-        let header = rest.get(..4)?;
-        let len = usize::from(u16::from_ne_bytes([header[0], header[1]]));
-        let kind = u16::from_ne_bytes([header[2], header[3]]);
-        let data = rest.get(4..len)?;
-        rest = rest
-            .get(len.checked_next_multiple_of(4)?..)
-            .unwrap_or_default();
-        Some((kind, data))
-    })
-}
-
 /// A rule as the kernel lists it, of what matters here.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Listed {
@@ -388,16 +346,12 @@ pub(super) struct Listed {
 }
 
 fn listed(payload: &[u8]) -> Listed {
-    let (mut pref, mut table) = (None, payload.get(4).map(|t| u32::from(*t)));
-    let mut rule = Listed::default();
-    let u32_of = |data: &[u8]| {
-        data.get(..4)
-            .map(|d| u32::from_ne_bytes([d[0], d[1], d[2], d[3]]))
+    let mut rule = Listed {
+        ours: rule_place(payload) == Some((PREF, TABLE)),
+        ..Listed::default()
     };
-    for (kind, data) in attributes(payload, 12) {
+    for (kind, data) in attributes(payload, RULE_HEADER) {
         match kind {
-            FRA_PRIORITY => pref = u32_of(data),
-            FRA_TABLE => table = u32_of(data),
             FRA_FWMASK => rule.mask = u32_of(data),
             FRA_UID_RANGE => rule.uids = u32_of(data).zip(data.get(4..).and_then(u32_of)),
             FRA_IP_PROTO => rule.proto = data.first().copied(),
@@ -410,7 +364,6 @@ fn listed(payload: &[u8]) -> Listed {
             _ => {}
         }
     }
-    rule.ours = pref == Some(PREF) && table == Some(TABLE);
     rule
 }
 

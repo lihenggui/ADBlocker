@@ -94,6 +94,8 @@ pub(super) trait Kernel {
     fn rule(&mut self, add: bool, rule: &Rule) -> io::Result<()>;
     /// Adds or deletes the single fixed fwmark rule for `xt_bpf` DNS capture.
     fn fwmark_rule(&mut self, add: bool, v6: bool) -> io::Result<()>;
+    /// How many rules of ours the family has.
+    fn count(&mut self, v6: bool) -> io::Result<usize>;
     /// Deletes a rule of ours of the family, whichever; false if none is left.
     fn any_rule(&mut self, v6: bool) -> io::Result<bool>;
 }
@@ -131,6 +133,10 @@ impl Kernel for System {
             Err(error) if error.raw_os_error() == Some(already) => Ok(()),
             done => done,
         }
+    }
+
+    fn count(&mut self, v6: bool) -> io::Result<usize> {
+        Ok(self.netlink.our_rules(v6)?.len())
     }
 
     fn any_rule(&mut self, v6: bool) -> io::Result<bool> {
@@ -419,6 +425,32 @@ impl Rules {
             }
         }
         Ok(())
+    }
+
+    /// Whether somebody else deleted a routing rule of ours.
+    pub(super) fn taken(&mut self) -> anyhow::Result<bool> {
+        for v6 in [false, true] {
+            let added = if self.bpf.is_some() {
+                self.fwmark_armed
+                    .map_or(0, |armed| usize::from(armed[usize::from(v6)]))
+            } else {
+                self.installed
+                    .as_ref()
+                    .map_or(0, |rules| rules.iter().filter(|rule| rule.v6 == v6).count())
+            };
+            let found = self.kernel.count(v6).context("listing lookup rules")?;
+            if found < added {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Makes the next `set` install everything again.
+    pub(super) fn forget(&mut self) {
+        self.installed = None;
+        self.fwmark_armed = None;
+        self.chains = [Chain::Unknown; 2];
     }
 
     /// Takes every rule of ours away, whatever is known of them: the

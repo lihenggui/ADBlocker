@@ -17,6 +17,7 @@ mod ipv6;
 mod owner;
 mod reconcile;
 mod reload;
+mod routing;
 mod setup;
 
 use std::ops::ControlFlow;
@@ -33,6 +34,7 @@ use tokio::time::{Instant, Sleep};
 use self::ipv6::Ipv6;
 use self::owner::Owner;
 use self::reconcile::Reconciler;
+use self::routing::Routing;
 use self::setup::{Setup, Signals};
 use crate::mounts::Mounts;
 use crate::paths::Paths;
@@ -57,6 +59,9 @@ pub async fn run(paths: Paths, bpf: Option<xtbpf::XtBpf>) -> Result<()> {
             return Err(error);
         }
     };
+    // Before capture is first set up, so that no change of its routing
+    // rules goes unnoticed.
+    let routing = Routing::watch();
     let mut reconcile = Reconciler::new(&ctx, &paths, rules, mounts.clone());
     reconcile.reapply(true);
     if let Err(e) = &reconcile.packages {
@@ -71,6 +76,7 @@ pub async fn run(paths: Paths, bpf: Option<xtbpf::XtBpf>) -> Result<()> {
         starts_watcher,
         listener_finished: false,
         reconcile,
+        routing,
         ipv6: Ipv6::new(event),
         android: AndroidChanges::new(),
         owner: Owner::new(),
@@ -90,6 +96,7 @@ struct Daemon<'a> {
     starts_watcher: JoinHandle<()>,
     listener_finished: bool,
     reconcile: Reconciler<'a>,
+    routing: Routing,
     ipv6: Ipv6,
     android: AndroidChanges,
     owner: Owner,
@@ -149,6 +156,7 @@ impl Daemon<'_> {
             }
             () = reconcile::due(&mut self.reconcile.pause_timer, &mut self.reconcile.apps_retry) => self.reconcile.reapply(v6),
             () = self.reconcile.rules.dns_stopped() => self.reconcile.reapply(v6),
+            () = self.routing.disturbed() => self.routing.on_disturbed(&mut self.reconcile, v6),
             Some(mitm::Event::V6Suspect) = self.ipv6.suspects.recv() => self.ipv6.on_suspect(&self.ctx.ipv6),
             Some(reachable) = self.ipv6.probe.recv() => self.ipv6.on_probe(&self.ctx.ipv6, &mut self.reconcile, reachable),
             () = &mut self.ipv6.retry, if !v6 => self.ipv6.on_retry(&self.ctx.ipv6, &mut self.reconcile),

@@ -589,6 +589,7 @@ status=$(adb shell "$ABD status --json")
 capture_families=(4)
 if [[ $status == *'"ipv6":true'* ]]; then capture_families+=(6); fi
 
+source scripts/check/netd.sh
 source scripts/check/dns.sh
 check_dns
 source scripts/check/pins.sh

@@ -34,6 +34,15 @@ impl Jump {
         args.extend_from_slice(&["-j", self.chain]);
         single(tools, tool, &args)
     }
+
+    pub(super) fn linked(&self, tools: &mut dyn Tools, family: Family) -> anyhow::Result<bool> {
+        let tool = family.tool();
+        match self.run(tools, tool, "-C")? {
+            0 => Ok(true),
+            NOT_THERE => Ok(false),
+            code => anyhow::bail!("{tool} -C failed ({code})"),
+        }
+    }
 }
 
 fn single(tools: &mut dyn Tools, tool: &str, action: &[&str]) -> anyhow::Result<i32> {
@@ -102,13 +111,9 @@ pub(crate) fn install_chains(
     }
     if !linked {
         for jump in jumps {
-            match jump.run(tools, tool, "-C")? {
-                0 => {}
-                NOT_THERE => {
-                    let code = jump.run(tools, tool, "-I")?;
-                    anyhow::ensure!(code == 0, "{tool} -I failed ({code})");
-                }
-                code => anyhow::bail!("{tool} -C failed ({code})"),
+            if !jump.linked(tools, family)? {
+                let code = jump.run(tools, tool, "-I")?;
+                anyhow::ensure!(code == 0, "{tool} -I failed ({code})");
             }
         }
     }

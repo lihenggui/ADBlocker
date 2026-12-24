@@ -262,6 +262,21 @@ impl Dns {
         ok && self.is_running()
     }
 
+    /// Whether somebody else deleted a routing rule of ours.
+    pub fn taken(&mut self) -> anyhow::Result<bool> {
+        match &mut self.running {
+            Some(running) => running.rules.taken(),
+            None => Ok(false),
+        }
+    }
+
+    /// Makes the next `set` install everything again.
+    pub fn forget(&mut self) {
+        if let Some(running) = &mut self.running {
+            running.rules.forget();
+        }
+    }
+
     /// Ends lookup capture: the rules go, and with the serving task the
     /// device and its routes.
     fn end(&mut self) {
