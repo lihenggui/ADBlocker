@@ -64,6 +64,8 @@ pub enum PidReadiness {
     Pending,
     /// Exited or belongs to another non-root owner.
     Gone,
+    /// Android's native zygote of the app, which needs no certificates.
+    NativeZygote,
     /// Could not be inspected reliably; caller must stay fail-open.
     Unknown,
 }
@@ -153,6 +155,20 @@ pub fn read_start_ticks_below(dir: &OwnedFd) -> io::Result<Option<u64>> {
     Ok(Some(ticks))
 }
 
+/// Whether a process in PID 1's mount namespace is an app's native zygote
+/// (Android 17 and later), which never leaves that namespace.
+///
+/// It runs under the app's UID, but it only forks isolated processes, and
+/// Android's SELinux policy denies its domain every TCP and UDP socket.
+fn is_native_zygote(dir: &OwnedFd) -> bool {
+    const CONTEXT_LIMIT: u64 = 256;
+    let mut context = Vec::new();
+    // Without a readable context the process is judged as any other.
+    open_below(dir, c"attr/current", libc::O_RDONLY)
+        .and_then(|fd| File::from(fd).take(CONTEXT_LIMIT).read_to_end(&mut context))
+        .is_ok_and(|_| context.split(|&b| b == b':').nth(2) == Some(b"native_app_zygote"))
+}
+
 /// Identity of PID 1's mount namespace, if readable (always readable as root).
 pub fn first_namespace(proc_root: &Path) -> Option<Namespace> {
     let meta = std::fs::metadata(proc_root.join("1/ns/mnt")).ok()?;
@@ -207,7 +223,11 @@ pub fn inspect_pid(
         ino: ns_meta.ino(),
     };
     if first_ns.is_some_and(|first| first == namespace) {
-        return PidReadiness::Pending;
+        return if is_native_zygote(&dir) {
+            PidReadiness::NativeZygote
+        } else {
+            PidReadiness::Pending
+        };
     }
     PidReadiness::Ready {
         process: Process { pid, start_ticks },
@@ -305,5 +325,49 @@ mod tests {
             inspect_pid(proc.path(), 99999, owner, None),
             PidReadiness::Gone
         );
+    }
+
+    #[test]
+    fn an_apps_native_zygote_is_told_from_a_process_that_is_still_starting() {
+        let proc = tempfile::tempdir().unwrap();
+        let pid_dir = proc.path().join("42");
+        std::fs::create_dir_all(pid_dir.join("attr")).unwrap();
+        std::fs::create_dir_all(pid_dir.join("ns")).unwrap();
+        std::fs::write(pid_dir.join("ns/mnt"), b"").unwrap();
+        let fields = ["0"; 18].join(" ");
+        std::fs::write(
+            pid_dir.join("stat"),
+            format!("42 (app) S {fields} 77777 0\n"),
+        )
+        .unwrap();
+        let owner = std::fs::metadata(&pid_dir).unwrap().uid();
+        if owner == 0 {
+            return;
+        }
+        let ns = std::fs::metadata(pid_dir.join("ns/mnt")).unwrap();
+        let first = Some(Namespace {
+            dev: ns.dev(),
+            ino: ns.ino(),
+        });
+        for (context, expected) in [
+            (
+                "u:r:native_app_zygote:s0:c512,c768\0",
+                PidReadiness::NativeZygote,
+            ),
+            ("u:r:native_app_zygote_other:s0\0", PidReadiness::Pending),
+            ("u:r:zygote_next:s0\0", PidReadiness::Pending),
+            (
+                "u:r:untrusted_app_34:s0:c184,c256,c512,c768\0",
+                PidReadiness::Pending,
+            ),
+            ("", PidReadiness::Pending),
+        ] {
+            std::fs::write(pid_dir.join("attr/current"), context).unwrap();
+            assert_eq!(
+                inspect_pid(proc.path(), 42, owner, first),
+                expected,
+                "{context}"
+            );
+        }
     }
 }

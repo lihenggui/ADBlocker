@@ -196,7 +196,7 @@ fn inspect_candidates(
         match inspect_pid(proc_root, pid, uid, first_ns) {
             PidReadiness::Ready { process, namespace } => ready.push((process, namespace)),
             PidReadiness::Pending => pending.push(pid),
-            PidReadiness::Gone => {}
+            PidReadiness::Gone | PidReadiness::NativeZygote => {}
             PidReadiness::Unknown => unknown.push(pid),
         }
     }
@@ -404,6 +404,39 @@ mod tests {
         let via_proc = discover_uid(&[], &proc, uid, true);
         assert_eq!(via_cgroup.ready, via_proc.ready);
         assert_eq!(via_cgroup.pending, via_proc.pending);
+    }
+
+    #[test]
+    fn an_apps_native_zygote_does_not_keep_its_other_processes_from_being_trusted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("cg");
+        let proc = tmp.path().join("proc");
+        let (uid, ns) = write_proc_entry(&proc, 100, 10);
+        write_proc_entry(&proc, 200, 20);
+        if uid == 0 {
+            return;
+        }
+        // The native zygote shares its mount namespace with PID 1.
+        std::fs::create_dir_all(proc.join("1/ns")).unwrap();
+        std::fs::hard_link(proc.join("200/ns/mnt"), proc.join("1/ns/mnt")).unwrap();
+        std::fs::create_dir_all(proc.join("200/attr")).unwrap();
+        std::fs::write(
+            proc.join("200/attr/current"),
+            "u:r:native_app_zygote:s0:c512,c768\0",
+        )
+        .unwrap();
+        for pid in [100, 200] {
+            std::fs::create_dir_all(root.join(format!("uid_{uid}/pid_{pid}"))).unwrap();
+        }
+
+        let found = discover_uid(&[root], &proc, uid, true);
+        let process = Process {
+            pid: 100,
+            start_ticks: 10,
+        };
+        assert_eq!(found.ready, vec![(process, ns)]);
+        assert!(found.pending.is_empty());
+        assert!(found.cache_anchor.is_some());
     }
 
     #[test]

@@ -335,7 +335,7 @@ async fn probe_hints(
                     MountAdmission::AbortTurn => return HintOutcome::AbortTurn,
                 }
             }
-            Some(PidReadiness::Gone) => {}
+            Some(PidReadiness::Gone | PidReadiness::NativeZygote) => {}
             Some(PidReadiness::Unknown) | None => return HintOutcome::RunDiscovery,
         }
     }
