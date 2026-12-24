@@ -248,6 +248,11 @@ personal app process, which is that process's own view of the filesystem.
 Android, Settings and other apps see the original stores. The mount goes
 away when the process exits.
 
+From Android 17, an app can also have a native zygote, which runs under its
+UID in the system's own namespace. The module mounts nothing there. That
+process only starts isolated ones and Android allows it no network sockets,
+so it does not keep the app's connections from being decrypted.
+
 Apps can cache their trusted roots. The module mounts the stores when a
 process starts, before it reads them. If it misses that window, it mounts
 the stores on the app's next connection and notifies the app of the change.

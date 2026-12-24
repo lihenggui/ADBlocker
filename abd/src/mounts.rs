@@ -217,7 +217,7 @@ impl Mounts {
         }
     }
 
-    /// Whether every process of `uid` has the stores mounted, coordinating
+    /// Whether every process of `uid` that needs the stores has them, coordinating
     /// with the background executor under a single unified deadline.
     pub async fn ensure(&self, uid: u32) -> Trusting {
         self.ensure_workers();
