@@ -28,8 +28,8 @@
 #![allow(unsafe_code, reason = "socket options the standard library lacks")]
 
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd};
-
+use std::os::fd::{AsRawFd, FromRawFd, IntoRawFd, RawFd};
+use std::pin::pin;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -155,6 +155,7 @@ pub fn udp_as(dst: SocketAddr, app_mark: u32, uid: u32) -> std::io::Result<UdpSo
 /// How long a server may take to accept a connection.
 const CONNECT_TIME: Duration = Duration::from_secs(10);
 const PROBE_TIME: Duration = Duration::from_secs(5);
+const TCPI_RETRANS: usize = 9;
 
 /// Runs `make` with the calling thread's file-system identity set to
 /// `uid`, which is the identity a new socket takes for good: its owner as
@@ -216,10 +217,30 @@ async fn dial(dst: SocketAddr, mark: u32, uid: u32, wait: Duration) -> std::io::
     // SAFETY: the descriptor was just released by its only owner, and is
     // a TCP socket set non-blocking above.
     let sock = unsafe { TcpSocket::from_raw_fd(s.into_raw_fd()) };
-    match tokio::time::timeout(wait, sock.connect(dst)).await {
+    let fd = sock.as_raw_fd();
+    let mut connecting = pin!(sock.connect(dst));
+    match tokio::time::timeout(wait, connecting.as_mut()).await {
         Ok(result) => result,
-        Err(_) => Err(std::io::ErrorKind::TimedOut.into()),
+        Err(_) if left_the_device(fd) => Err(std::io::ErrorKind::TimedOut.into()),
+        Err(_) => Err(std::io::ErrorKind::PermissionDenied.into()),
     }
+}
+
+fn left_the_device(fd: RawFd) -> bool {
+    let mut info = [0_u32; TCPI_RETRANS + 1];
+    let mut len = size_of_val(&info) as libc::socklen_t;
+    // SAFETY: the kernel writes at most `len` bytes, the size of `info`,
+    // and any bytes are valid integers. Both live through the call.
+    let r = unsafe {
+        libc::getsockopt(
+            fd,
+            libc::IPPROTO_TCP,
+            libc::TCP_INFO,
+            info.as_mut_ptr().cast(),
+            &raw mut len,
+        )
+    };
+    r == 0 && info[TCPI_RETRANS] > 0
 }
 
 #[cfg(test)]
@@ -236,6 +257,26 @@ mod tests {
             before.unwrap_err().kind(),
             std::io::ErrorKind::PermissionDenied
         );
+    }
+
+    #[test]
+    fn only_a_syn_that_went_out_again_unanswered_has_left_the_device() {
+        let listener = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+        let any: SocketAddr = "127.0.0.1:0".parse().unwrap();
+        listener.bind(&any.into()).unwrap();
+        listener.listen(0).unwrap();
+        let server = listener.local_addr().unwrap();
+        let connect = || {
+            let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
+            socket.set_nonblocking(true).unwrap();
+            let _ = socket.connect(&server);
+            socket
+        };
+        let (answered, silent) = (connect(), connect());
+        assert!(!left_the_device(silent.as_raw_fd()));
+        std::thread::sleep(Duration::from_millis(1_500));
+        assert!(left_the_device(silent.as_raw_fd()));
+        assert!(!left_the_device(answered.as_raw_fd()));
     }
 
     #[test]
