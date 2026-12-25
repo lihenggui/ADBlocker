@@ -23,6 +23,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.DEFAULT
@@ -138,6 +140,7 @@ class FiltersViewModel @Inject constructor(
         .flowOn(defaultDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     private var update: Job? = null
+    private var updateTarget: String? = null
     private val changingLists = mutableMapOf<String, Boolean>()
     private val listWriteJobs = mutableMapOf<String, Job>()
     private var listRevision = 0L
@@ -295,6 +298,7 @@ class FiltersViewModel @Inject constructor(
             }
         }
         update = job
+        updateTarget = url
         // Cancel a read that began before the update took over.
         refresh()
         job.start()
@@ -358,7 +362,7 @@ class FiltersViewModel @Inject constructor(
             }
             if (changingLists[url] != target) continue
             if (!target) {
-                pendingDownloads.remove(url)
+                stopDownload(url)
                 return
             }
             val saved = suspendRunCatching("list selection readback") {
@@ -371,6 +375,11 @@ class FiltersViewModel @Inject constructor(
             if (needsDownload) requestUpdate(url)
             return
         }
+    }
+
+    private fun stopDownload(url: String) {
+        pendingDownloads.remove(url)
+        if (updateTarget == url) update?.cancel()
     }
 
     private fun replaceList(list: FilterList) {
@@ -399,6 +408,7 @@ class FiltersViewModel @Inject constructor(
         }
         if (address in changingLists) return@act
         changingLists[address] = true
+        listWriteJobs[address] = currentCoroutineContext().job
         val list = FilterList(address, enabled = true, title = null, rules = null, updated = null, error = null)
         state.update { it.copy(lists = it.lists + list) }
         try {
@@ -414,9 +424,16 @@ class FiltersViewModel @Inject constructor(
     }
 
     fun remove(list: FilterList) = act {
-        pendingDownloads.remove(list.url)
-        listsRepository.remove(list.url)
-        messages.show(UiMessage(R.string.feature_filters_removed))
+        listWriteJobs[list.url]?.join()
+        changingLists[list.url] = list.enabled
+        try {
+            listsRepository.remove(list.url)
+            state.update { it.copy(lists = it.lists.filterNot { item -> item.url == list.url }) }
+            stopDownload(list.url)
+            messages.show(UiMessage(R.string.feature_filters_removed))
+        } finally {
+            listWriteFinished(list.url)
+        }
     }
 
     fun replaceListUrl(list: FilterList, newUrl: String) = act {
@@ -441,20 +458,16 @@ class FiltersViewModel @Inject constructor(
             messages.show(UiMessage(R.string.feature_filters_list_exists))
             return@act
         }
-        pendingDownloads.remove(current.url)
-        listRevision++
+        stopDownload(current.url)
+        val revision = ++listRevision
+        state.update { s ->
+            val replacement = FilterList(effectiveUrl, enabled = current.enabled, title = null, rules = null, updated = null, error = null)
+            s.copy(lists = s.lists.filterNot { it.url == effectiveUrl }.map { if (it.url == current.url) replacement else it })
+        }
         // Read back the replacement before starting a download, because an
         // active update suppresses DataChanges reloads.
-        val refreshed = suspendRunCatching("list replace readback") { listsRepository.lists() }.getOrNull()
-        state.update { s ->
-            val updated = if (refreshed != null) {
-                mergeChangingLists(refreshed, s.lists)
-            } else {
-                s.lists.map { item ->
-                    if (item.url == current.url) FilterList(effectiveUrl, enabled = current.enabled, title = null, rules = null, updated = null, error = null) else item
-                }
-            }
-            s.copy(lists = updated)
+        suspendRunCatching("list replace readback") { listsRepository.lists() }.onSuccess { refreshed ->
+            state.update { if (revision == listRevision) it.copy(lists = mergeChangingLists(refreshed, it.lists)) else it }
         }
         messages.show(UiMessage(R.string.feature_filters_list_url_updated))
         if (current.enabled) requestUpdate(effectiveUrl, force = true)
