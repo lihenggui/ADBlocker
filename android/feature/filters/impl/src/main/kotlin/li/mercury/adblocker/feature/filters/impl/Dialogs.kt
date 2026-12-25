@@ -246,7 +246,7 @@ private fun CheckResult(result: RuleCheckResult) {
 @Composable
 internal fun sourceName(source: RuleSource): String = when (source) {
     RuleSource.UserRules -> stringResource(R.string.feature_filters_source_mine)
-    is RuleSource.List -> FilterCatalog.byUrl(source.url)?.title ?: source.url.removePrefix("local://").substringAfter("://").substringBefore('/')
+    is RuleSource.List -> FilterCatalog.title(source.url, declared = null)
 }
 
 @Composable

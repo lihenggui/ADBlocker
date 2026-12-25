@@ -28,6 +28,7 @@ import li.mercury.adblocker.core.data.repository.ActivityBuffer
 import li.mercury.adblocker.core.data.repository.ActivityFeed
 import li.mercury.adblocker.core.data.repository.ActivityRepository
 import li.mercury.adblocker.core.data.repository.AppsRepository
+import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.model.AppEntry
 import li.mercury.adblocker.core.model.BundledExclusionEntry
@@ -36,6 +37,7 @@ import li.mercury.adblocker.core.model.BundledExclusions
 import li.mercury.adblocker.core.model.DnsObservation
 import li.mercury.adblocker.core.model.DnsOutcome
 import li.mercury.adblocker.core.model.DnsTransport
+import li.mercury.adblocker.core.model.FilterList
 import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.ReadState
@@ -116,7 +118,7 @@ class RequestViewModelTest {
         val blocked = mutableListOf<String>()
         val rules = adding(blocked)
         val messages = ActivityMessages()
-        val viewModel = RequestViewModel(request.id, recorder, apps, rules, messages)
+        val viewModel = RequestViewModel(request.id, recorder, apps, rules, unexpected(), messages)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -136,7 +138,7 @@ class RequestViewModelTest {
     fun givenAPersonalApp_whenTheHostIsBlockedInIt_thenTheRuleNamesItsPackageAndTheMessageItsLabel() = runTest {
         val request = allowed("com.example.news")
         val blocked = mutableListOf<String>()
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(blocked))
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(blocked), unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals("com.example.news", viewModel.uiState.value.rulePackage)
@@ -155,7 +157,7 @@ class RequestViewModelTest {
     fun givenAWorkProfileApp_whenTheHostIsBlockedInIt_thenTheRuleNamesThePackageWithoutTheProfile() = runTest {
         val request = allowed("com.example.news", profileSerial = 12)
         val blocked = mutableListOf<String>()
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), adding(blocked))
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), adding(blocked), unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -170,7 +172,7 @@ class RequestViewModelTest {
     fun givenASharedUidGroup_whenOpened_thenTheHostCanOnlyBeBlockedInEveryApp() = runTest {
         val request = allowed("@com.example.shared")
         val blocked = mutableListOf<String>()
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), adding(blocked))
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), adding(blocked), unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertNull(viewModel.uiState.value.rulePackage)
@@ -188,7 +190,7 @@ class RequestViewModelTest {
         for (endpoint in listOf("1.2.3.4:443", "[2001:db8::1]:443", "2001:db8::1", "[1.2.3.4]", "[fe80::1%25wlan0]")) {
             val request = allowed("com.example.news").copy(host = endpoint, verdict = Verdict.HostBlocked)
             val appended = mutableListOf<String>()
-            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(appended))
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(appended), unexpected())
 
             assertNull(viewModel.uiState.value.allowHost, endpoint)
             viewModel.allowHost()
@@ -218,7 +220,7 @@ class RequestViewModelTest {
     fun givenAHostWasRefused_whenAllowedInAllApps_thenTheExceptionNamesTheRecordedHost() = runTest {
         val request = allowed("com.example.news").copy(host = "cdn.example.com", verdict = Verdict.HostBlocked)
         val appended = mutableListOf<String>()
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(appended))
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(appended), unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertEquals("example.com", viewModel.uiState.value.trustSite)
@@ -238,7 +240,7 @@ class RequestViewModelTest {
     fun givenAWorkAppAndBlockedHost_whenAllowedInThatApp_thenTheExceptionNamesItsPackageAndTheMessageItsLabel() = runTest {
         val request = allowed("com.example.news", profileSerial = 12).copy(host = "cdn.example.com", verdict = Verdict.HostBlocked)
         val appended = mutableListOf<String>()
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(appended))
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), adding(appended), unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -261,7 +263,7 @@ class RequestViewModelTest {
                 trusted += host
             }
         }
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -315,7 +317,7 @@ class RequestViewModelTest {
         recorder.record()
         assertEquals(listOf(current), recorder.state.value.feed.events)
 
-        val viewModel = RequestViewModel(previous.id, recorder, unexpected(), unexpected())
+        val viewModel = RequestViewModel(previous.id, recorder, unexpected(), unexpected(), unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         viewModel.blockHost()
@@ -342,7 +344,7 @@ class RequestViewModelTest {
             }
         }
         for (event in listOf(request, request.copy(incomplete = true))) {
-            val model = RequestViewModel(event.id, recorderOf(event), appsNaming(event, null), rules)
+            val model = RequestViewModel(event.id, recorderOf(event), appsNaming(event, null), rules, unexpected())
             val shown = backgroundScope.launch { model.uiState.collect {} }
             runCurrent()
             assertTrue(calls.isEmpty())
@@ -380,7 +382,7 @@ class RequestViewModelTest {
                 return RuleCheckResult(blocked = false, rule = null, source = null)
             }
         }
-        val viewModel = RequestViewModel(request.id, recorder, apps, rules)
+        val viewModel = RequestViewModel(request.id, recorder, apps, rules, unexpected())
         runCurrent()
         assertEquals(0, appReads)
         val shown = backgroundScope.launch { viewModel.uiState.collect {} }
@@ -420,7 +422,7 @@ class RequestViewModelTest {
                     RuleCheckResult(false, block, mine, exception, source, hasExceptionField = true)
                 }
                 val rules = EditingRules(result)
-                val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+                val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
                 val collect = backgroundScope.launch { viewModel.uiState.collect {} }
                 viewModel.testCurrentRules()
                 runCurrent()
@@ -444,11 +446,31 @@ class RequestViewModelTest {
     }
 
     @Test
+    fun givenARuleFromASubscription_whenTested_thenItsOwnTitleIsShownIfItIsKnown() = runTest {
+        val url = "https://list.example/rules.txt"
+        val request = recorded(Verdict.HostBlocked)
+        val rules = EditingRules(RuleCheckResult(true, "||ads.example^", RuleSource.List(url), hasExceptionField = true))
+        val subscribed = object : ListsRepository by unexpected() {
+            override suspend fun lists() = listOf(FilterList(url, true, "Example list", 1, null, null))
+        }
+        for ((lists, title) in listOf(subscribed to "Example list", unexpected<ListsRepository>() to null)) {
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, lists)
+            val collect = backgroundScope.launch { viewModel.uiState.collect {} }
+            viewModel.testCurrentRules()
+            runCurrent()
+
+            assertEquals(title, viewModel.uiState.value.listTitle)
+            assertEquals("||ads.example^", viewModel.uiState.value.displayedRule)
+            collect.cancel()
+        }
+    }
+
+    @Test
     fun givenABlockedRecordingNowAllowedByMyRule_whenReopened_thenItOffersRemovalOfThatException() = runTest {
         val request = recorded(Verdict.Blocked)
         val exception = "@@||ads.example^\$app=com.example.news"
         val rules = EditingRules(RuleCheckResult(false, "||ads.example^", null, exception, RuleSource.UserRules, hasExceptionField = true))
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.testCurrentRules()
         runCurrent()
@@ -466,7 +488,7 @@ class RequestViewModelTest {
         for (verdict in listOf(Verdict.Blocked, Verdict.HostBlocked)) {
             val request = recorded(verdict)
             val rules = EditingRules(result)
-            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), rules)
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), rules, unexpected())
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
             viewModel.testCurrentRules()
             runCurrent()
@@ -503,7 +525,7 @@ class RequestViewModelTest {
         for ((packageName, block) in cases) {
             val request = recorded(Verdict.Blocked).copy(packageName = packageName)
             val rules = EditingRules(RuleCheckResult(true, block, RuleSource.UserRules, hasExceptionField = true))
-            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
             viewModel.testCurrentRules()
             runCurrent()
@@ -533,7 +555,7 @@ class RequestViewModelTest {
         )
         for ((lines, expected) in cases) {
             val rules = EditingRules(userRules = lines)
-            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
             viewModel.testCurrentRules()
             runCurrent()
@@ -567,7 +589,7 @@ class RequestViewModelTest {
                 "@@||other.co.uk^",
             ).joinToString("\n"),
         )
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.testCurrentRules()
         runCurrent()
@@ -585,7 +607,7 @@ class RequestViewModelTest {
             val request = recorded(verdict)
             val blocked = verdict == Verdict.Blocked
             val rules = EditingRules(RuleCheckResult(blocked, block, RuleSource.UserRules), changed = false, userRules = exception)
-            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
             viewModel.testCurrentRules()
             runCurrent()
@@ -626,7 +648,7 @@ class RequestViewModelTest {
             val removing = text == R.string.feature_activity_rule_removed
             val result = if (removing) RuleCheckResult(false, "||ads.example^", null, exception, RuleSource.UserRules, hasExceptionField = true) else null
             val rules = EditingRules(result)
-            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+            val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
             val collect = backgroundScope.launch { viewModel.uiState.collect {} }
             viewModel.testCurrentRules()
             runCurrent()
@@ -649,7 +671,7 @@ class RequestViewModelTest {
     fun givenTheRuleWasAlreadyPresent_whenTheAppendChangesNothing_thenUndoCannotRemoveIt() = runTest {
         val request = recorded(Verdict.HostBlocked)
         val rules = EditingRules(changed = false)
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.testCurrentRules()
         runCurrent()
@@ -666,7 +688,7 @@ class RequestViewModelTest {
         val request = recorded(Verdict.Blocked)
         val line = "||ads.example^"
         val rules = EditingRules(RuleCheckResult(true, line, RuleSource.UserRules, hasExceptionField = true), changed = false)
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, null), rules, unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         viewModel.testCurrentRules()
         runCurrent()
@@ -687,7 +709,7 @@ class RequestViewModelTest {
     fun givenARequest_whenFilteringByApp_thenUpdatesActivityFilterAndCloses() = runTest {
         val request = recorded(Verdict.Passed).copy(reason = PassReason.Excluded)
         val filter = ActivityFilter()
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), EditingRules(), filter = filter)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), EditingRules(), unexpected(), filter = filter)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
 
@@ -725,7 +747,7 @@ class RequestViewModelTest {
                 return bundled
             }
         }
-        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), rules)
+        val viewModel = RequestViewModel(request.id, recorderOf(request), appsNaming(request, "News"), rules, unexpected())
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         assertTrue(viewModel.uiState.value.canInspectBundledExclusions)

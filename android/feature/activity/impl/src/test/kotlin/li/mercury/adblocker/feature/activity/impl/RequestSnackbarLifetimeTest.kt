@@ -71,7 +71,7 @@ class RequestSnackbarLifetimeTest {
         recorder.record()
         val activityMessages = ActivityMessages()
         val list = ActivityViewModel(recorder, ActivityFilter(), unexpected(), unexpected(), activityMessages = activityMessages)
-        val detail = RequestViewModel(request.id, recorder, unexpected(), rules, activityMessages)
+        val detail = RequestViewModel(request.id, recorder, unexpected(), rules, unexpected(), activityMessages)
         val listPresent = mutableStateOf(true)
         compose.setContent {
             if (listPresent.value) {

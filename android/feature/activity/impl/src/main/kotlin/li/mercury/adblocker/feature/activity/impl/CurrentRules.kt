@@ -106,9 +106,14 @@ private fun TestResult(state: RequestUiState) {
                     state.displayedRuleSource?.let { source ->
                         val name = when (source) {
                             RuleSource.UserRules -> stringResource(R.string.feature_activity_my_rules)
-                            is RuleSource.List -> FilterCatalog.byUrl(source.url)?.title ?: source.url.substringAfter("://").substringBefore('/')
+                            is RuleSource.List -> FilterCatalog.title(source.url, state.listTitle)
                         }
                         Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (source is RuleSource.List && !source.url.startsWith("local://")) {
+                            SelectionContainer {
+                                Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
