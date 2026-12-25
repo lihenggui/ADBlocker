@@ -59,6 +59,7 @@ import li.mercury.adblocker.core.navigation.NavigationState
 import li.mercury.adblocker.core.navigation.Navigator
 import li.mercury.adblocker.core.navigation.rememberNavigationState
 import li.mercury.adblocker.core.navigation.toEntries
+import li.mercury.adblocker.core.ui.SnackbarDismissEffect
 import li.mercury.adblocker.feature.activity.api.navigation.ActivityNavKey
 import li.mercury.adblocker.feature.activity.impl.AppRequestsPane
 import li.mercury.adblocker.feature.activity.impl.AppRequestsViewModel
@@ -190,6 +191,7 @@ internal fun ADBlockerShell(
     NavigationBackHandler(sceneState, navigationEventState, onBackCompleted = navigator::goBack)
 
     val snackbarHostState = remember { SnackbarHostState() }
+    SnackbarDismissEffect(snackbarHostState)
     val messageScope = rememberCoroutineScope()
     ShellWithBackProgress(
         navigationState,

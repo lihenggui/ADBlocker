@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -45,9 +46,9 @@ import kotlinx.coroutines.delay
  *
  * It enters by expanding upward from its bottom edge and leaves by fading:
  * M3's components expand and collapse along an axis, and avoid scaling,
- * which Compose's own host does. One without an action leaves after its
- * duration, lengthened as the accessibility settings ask; one with an action
- * stays until it is used or dismissed.
+ * which Compose's own host does. [SnackbarDismissEffect] ends one without an
+ * action after its duration, lengthened as the accessibility settings ask; one
+ * with an action stays until it is used or dismissed.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -55,13 +56,6 @@ fun AppSnackbarHost(modifier: Modifier = Modifier) {
     if (!LocalHostsSnackbar.current) return
     val state = LocalSnackbarHostState.current
     val current = state.currentSnackbarData
-    val accessibility = LocalAccessibilityManager.current
-    LaunchedEffect(current) {
-        if (current != null) {
-            delay(current.visuals.duration.millis(current.visuals.actionLabel != null, accessibility))
-            current.dismiss()
-        }
-    }
     val motion = MaterialTheme.motionScheme
     AnimatedContent(
         targetState = current,
@@ -84,6 +78,18 @@ fun AppSnackbarHost(modifier: Modifier = Modifier) {
                     }
                 },
             )
+        }
+    }
+}
+
+@Composable
+fun SnackbarDismissEffect(state: SnackbarHostState) {
+    val current = state.currentSnackbarData
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(current) {
+        if (current != null) {
+            delay(current.visuals.duration.millis(current.visuals.actionLabel != null, accessibility))
+            current.dismiss()
         }
     }
 }
