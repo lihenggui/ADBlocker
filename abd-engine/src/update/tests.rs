@@ -21,6 +21,7 @@ use super::*;
 
 mod includes;
 mod server;
+mod transfer;
 
 const FIRST: &str = "https://first.example/list.txt";
 const SECOND: &str = "https://second.example/list.txt";
@@ -64,6 +65,7 @@ async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
         dir: &paths.lists(),
         info: Some(&paths.list_info()),
         only,
+        deadline: Instant::now() + REFRESH_TIMEOUT,
     };
     let old = paths
         .lists()
@@ -87,10 +89,12 @@ async fn replace_moved_list(previous: &str, current: &str, only: Option<&str>) {
         ),
     ] {
         let result = std::cell::RefCell::new(Some(result));
-        let fetch = |url, validator: Option<Validator>, _| {
-            assert_eq!(url, current);
+        let fetch = |url: String, validator: Option<Validator>, _| {
             assert!(validator.is_none());
-            std::future::ready(result.borrow_mut().take().unwrap())
+            let mut first = result.borrow_mut();
+            assert_eq!(first.is_some(), url == current);
+            let mirror = || Err(anyhow!("mirror refused"));
+            std::future::ready(first.take().unwrap_or_else(mirror))
         };
         let tally = fetch_validated(sub, &fetch, &mut |_| {}).await.unwrap();
         assert_eq!((tally.failed, tally.changed()), (1, 0));
@@ -150,6 +154,7 @@ async fn a_successful_update_replaces_the_parked_previous_copy_of_a_disabled_lis
         dir: &paths.lists(),
         info: Some(&paths.list_info()),
         only: Some(current),
+        deadline: Instant::now() + REFRESH_TIMEOUT,
     };
     let fetch = |url, validator: Option<Validator>, _| {
         assert_eq!(url, current);
@@ -270,6 +275,7 @@ async fn updating_adds_a_new_bundled_exclusion_source_to_an_existing_selection()
                 dir: &directory,
                 info: None,
                 only: None,
+                deadline: Instant::now() + REFRESH_TIMEOUT,
             },
             &reply,
             &mut |_| {},
@@ -319,6 +325,7 @@ async fn a_single_word_response_cannot_replace_a_bundled_exclusion_feed() {
             dir: &directory,
             info: None,
             only: None,
+            deadline: Instant::now() + REFRESH_TIMEOUT,
         },
         &reply,
         &mut |_| {},
@@ -356,6 +363,7 @@ async fn exclusion_updates_keep_prior_protections_and_reject_non_exclusion_data(
                 dir: &directory,
                 info: None,
                 only: None,
+                deadline: Instant::now() + REFRESH_TIMEOUT,
             },
             &reply,
             &mut |_| {},
@@ -455,6 +463,7 @@ async fn a_conditional_download_reuses_only_the_copy_that_was_validated() {
                 dir: &paths.lists(),
                 info: Some(&paths.list_info()),
                 only: None,
+                deadline: Instant::now() + REFRESH_TIMEOUT,
             },
             &download,
             &mut |_| {},
@@ -503,17 +512,11 @@ async fn https_revalidation_reads_no_body_and_rejects_an_unsolicited_not_modifie
     .await;
     let url = format!("{}/list.txt", server.origin);
     let temp = tempfile::tempdir().unwrap();
-    let connector = &server.connector;
-    let Download::Body(body) = get(
-        &url,
-        connector,
-        None,
-        Redirects::List,
-        temp.path(),
-        MAX_SIZE,
-    )
-    .await
-    .unwrap() else {
+    let client = &server.client;
+    let Download::Body(body) = get(&url, client, None, Redirects::List, temp.path(), MAX_SIZE)
+        .await
+        .unwrap()
+    else {
         panic!()
     };
     assert_eq!(
@@ -523,7 +526,7 @@ async fn https_revalidation_reads_no_body_and_rejects_an_unsolicited_not_modifie
     assert!(matches!(
         get(
             &url,
-            connector,
+            client,
             body.validator.as_ref(),
             Redirects::List,
             temp.path(),
@@ -533,15 +536,7 @@ async fn https_revalidation_reads_no_body_and_rejects_an_unsolicited_not_modifie
         .unwrap(),
         Download::Unchanged
     ));
-    let result = get(
-        &url,
-        connector,
-        None,
-        Redirects::List,
-        temp.path(),
-        MAX_SIZE,
-    )
-    .await;
+    let result = get(&url, client, None, Redirects::List, temp.path(), MAX_SIZE).await;
     assert!(
         matches!(result, Err(e) if e.to_string() == "unexpected 304 without a conditional request")
     );
@@ -606,6 +601,7 @@ async fn a_targeted_update_only_fetches_the_requested_enabled_subscription() {
         dir: &paths.lists(),
         info: Some(&paths.list_info()),
         only: Some(SECOND),
+        deadline: Instant::now() + REFRESH_TIMEOUT,
     };
     let mut updates = Vec::new();
     let tally = fetch_validated(target, &download, &mut |event| updates.push(event))
@@ -912,6 +908,7 @@ async fn a_replacement_is_recorded_before_the_metadata_write_can_fail() {
             dir: &paths.lists(),
             info: Some(&paths.list_info()),
             only: Some(FIRST),
+            deadline: Instant::now() + REFRESH_TIMEOUT,
         },
         &|_, _, _| {
             std::future::ready(Ok(Download::Body(http::Body::new(

@@ -51,6 +51,16 @@
     <string name="feature_filters_list_detail">%1$s kural · %2$s</string>
     <string name="feature_filters_list_rules">%1$s kural</string>
     <string name="feature_filters_list_last_error">Son hata: %1$s</string>
+    <string name="feature_filters_failure_dns">Liste sunucusunun adresi çözümlenemedi.</string>
+    <string name="feature_filters_failure_connect">Liste sunucusuna bağlanılamadı.</string>
+    <string name="feature_filters_failure_tls">Liste sunucusuyla güvenli bağlantı kurulamadı.</string>
+    <string name="feature_filters_failure_timeout">İndirme zaman aşımına uğradı.</string>
+    <string name="feature_filters_failure_server">Liste sunucusunda bir sorun var. Daha sonra tekrar deneyin.</string>
+    <string name="feature_filters_failure_missing">Sunucu bu listeyi göndermeyi reddetti. Listenin adresi değişmiş olabilir.</string>
+    <string name="feature_filters_failure_content">İndirilen içerik geçerli bir filtre listesi değil.</string>
+    <string name="feature_filters_failure_size">Liste çok büyük.</string>
+    <string name="feature_filters_failure_hint_vpn">Ağınız sunucuyu engelliyorsa Ayarlar\'da giden vekil sunucuyu yapılandırın veya listeyi bir dosyadan içe aktarın.</string>
+    <string name="feature_filters_failure_hint">Ağınız sunucuyu engelliyorsa listeyi bir dosyadan içe aktarın.</string>
     <string name="feature_filters_remove_list">Abonelikten çık</string>
     <string name="feature_filters_cosmetic_note">Bu kategorideki listeler ağırlıklı olarak sayfa öğelerini gizler. Bu kuralları devre dışı bırakmak için Ayarlar\'da Sayfa öğelerini gizle seçeneğini kapatın.</string>
     <string name="feature_filters_my_rules">Kurallarım</string>

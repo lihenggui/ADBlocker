@@ -52,6 +52,16 @@
     <string name="feature_filters_list_detail">%1$s règles · %2$s</string>
     <string name="feature_filters_list_rules">%1$s règles</string>
     <string name="feature_filters_list_last_error">Dernière erreur : %1$s</string>
+    <string name="feature_filters_failure_dns">Impossible de résoudre l\'adresse du serveur de la liste.</string>
+    <string name="feature_filters_failure_connect">Impossible de se connecter au serveur de la liste.</string>
+    <string name="feature_filters_failure_tls">Impossible d\'établir une connexion sécurisée au serveur de la liste.</string>
+    <string name="feature_filters_failure_timeout">Le téléchargement a pris trop de temps.</string>
+    <string name="feature_filters_failure_server">Le serveur de la liste rencontre un problème. Réessayez plus tard.</string>
+    <string name="feature_filters_failure_missing">Le serveur a refusé d\'envoyer cette liste. L\'adresse de la liste a peut-être changé.</string>
+    <string name="feature_filters_failure_content">Le contenu téléchargé n\'est pas une liste de filtres valide.</string>
+    <string name="feature_filters_failure_size">La liste est trop volumineuse.</string>
+    <string name="feature_filters_failure_hint_vpn">Si votre réseau bloque le serveur, configurez un proxy sortant dans les paramètres ou importez la liste depuis un fichier.</string>
+    <string name="feature_filters_failure_hint">Si votre réseau bloque le serveur, importez la liste depuis un fichier.</string>
     <string name="feature_filters_remove_list">Se désabonner</string>
     <string name="feature_filters_cosmetic_note">Les listes de cette catégorie servent surtout à masquer des éléments de page. Pour désactiver ces règles, désactivez « Masquer les éléments de page » dans les paramètres.</string>
     <string name="feature_filters_my_rules">Mes règles</string>

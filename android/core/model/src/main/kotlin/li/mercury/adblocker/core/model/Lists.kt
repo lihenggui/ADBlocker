@@ -32,6 +32,7 @@ data class FilterList(
     val usingPreviousAddress: Boolean = false,
     /** Whether the running engine loaded this exact copy. Null if unconfirmed. */
     val loaded: Boolean? = null,
+    val failure: ListFailure? = null,
 ) {
     /** Whether this subscription was imported from a local file rather than fetched over HTTPS. */
     val isLocal: Boolean get() = url.startsWith("local://")
@@ -39,6 +40,8 @@ data class FilterList(
     /** On but never downloaded: it contributes no rules until a download succeeds. One that is off is not downloaded. */
     val awaitsFirstDownload: Boolean get() = enabled && updated == null && rules == null && !usingPreviousAddress
 }
+
+enum class ListFailure { Dns, Connect, Tls, Timeout, Server, Missing, Content, Size }
 
 /** What `abd update --json` reports as it goes. */
 sealed interface UpdateEvent {

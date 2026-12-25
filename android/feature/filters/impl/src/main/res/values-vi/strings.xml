@@ -50,6 +50,16 @@
     <string name="feature_filters_list_detail">%1$s quy tắc · %2$s</string>
     <string name="feature_filters_list_rules">%1$s quy tắc</string>
     <string name="feature_filters_list_last_error">Lỗi gần nhất: %1$s</string>
+    <string name="feature_filters_failure_dns">Không thể phân giải địa chỉ máy chủ của danh sách.</string>
+    <string name="feature_filters_failure_connect">Không thể kết nối với máy chủ của danh sách.</string>
+    <string name="feature_filters_failure_tls">Không thể thiết lập kết nối bảo mật với máy chủ của danh sách.</string>
+    <string name="feature_filters_failure_timeout">Quá trình tải xuống mất quá nhiều thời gian.</string>
+    <string name="feature_filters_failure_server">Máy chủ của danh sách đang gặp sự cố. Vui lòng thử lại sau.</string>
+    <string name="feature_filters_failure_missing">Máy chủ từ chối gửi danh sách này. Địa chỉ của danh sách có thể đã thay đổi.</string>
+    <string name="feature_filters_failure_content">Nội dung tải xuống không phải là danh sách lọc hợp lệ.</string>
+    <string name="feature_filters_failure_size">Danh sách quá lớn.</string>
+    <string name="feature_filters_failure_hint_vpn">Nếu mạng của bạn chặn máy chủ, hãy thiết lập proxy đầu ra trong phần Cài đặt hoặc nhập danh sách từ tệp.</string>
+    <string name="feature_filters_failure_hint">Nếu mạng của bạn chặn máy chủ, hãy nhập danh sách từ tệp.</string>
     <string name="feature_filters_remove_list">Hủy đăng ký</string>
     <string name="feature_filters_cosmetic_note">Các danh sách này chủ yếu dùng để ẩn phần tử trang. Tắt mục Ẩn phần tử trang trong phần Cài đặt để tắt các quy tắc này.</string>
     <string name="feature_filters_my_rules">Quy tắc của tôi</string>

@@ -29,21 +29,26 @@ use std::time::Duration;
 
 use anyhow::{Result, bail, ensure};
 use bytes::Bytes;
+use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 
-use http::{Download, Redirects, get};
+pub use http::Dial;
+use http::{Client, Download, Redirects, get};
 pub(crate) use kind::ListKind;
 
 use crate::files;
 use crate::list_files::check_growth;
 pub use crate::list_url::{file_name, split};
 use crate::paths::Paths;
-use crate::protocol_types::{ListState, Update};
+use crate::protocol_types::{Failure, ListState, Update};
 pub use crate::sources::prune_unsubscribed;
 use crate::sources::{self, Included, Info, Validator, subscribed};
 
 const MAX_SIZE: usize = crate::list_files::MAX_LIST;
-const TIMEOUT: Duration = Duration::from_secs(60);
+const TIMEOUT: Duration = Duration::from_secs(4 * 60);
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(510);
+const EXCLUSIONS_TIMEOUT: Duration = Duration::from_secs(2 * 60);
+const RETRY_DELAY: Duration = Duration::from_secs(2);
 /// Caps simultaneous list fetches so one stalled server does not block the rest
 /// while keeping memory and socket usage bounded.
 pub(crate) const MAX_CONCURRENT_FETCHES: usize = 4;
@@ -55,6 +60,7 @@ const MAX_ERROR: usize = 200;
 pub(crate) async fn refresh(
     paths: &Paths,
     roots: Arc<rustls::RootCertStore>,
+    dial: Option<Dial>,
     only: Option<&str>,
     changed: &Cell<bool>,
     report: &mut dyn FnMut(ListKind, Update),
@@ -63,14 +69,21 @@ pub(crate) async fn refresh(
         .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
-    let tls = TlsConnector::from(Arc::new(config));
+    let client = &Client {
+        tls: TlsConnector::from(Arc::new(config)),
+        dial,
+    };
     let fetch = |dir: PathBuf, limit| {
-        let tls = tls.clone();
         move |url: String, saved: Option<Validator>, redirects| {
-            let tls = tls.clone();
             let dir = dir.clone();
-            async move { get(&url, &tls, saved.as_ref(), redirects, &dir, limit).await }
+            async move { get(&url, client, saved.as_ref(), redirects, &dir, limit).await }
         }
+    };
+    let deadline = Instant::now() + REFRESH_TIMEOUT;
+    let filters_deadline = if only.is_some() {
+        deadline
+    } else {
+        deadline - EXCLUSIONS_TIMEOUT
     };
     let filters = fetch_validated(
         Subscription {
@@ -81,6 +94,7 @@ pub(crate) async fn refresh(
             dir: &paths.lists(),
             info: Some(&paths.list_info()),
             only,
+            deadline: filters_deadline,
         },
         &fetch(paths.lists(), crate::list_files::MAX_REMOTE_LIST),
         &mut |event| report(ListKind::Filter, event),
@@ -98,6 +112,7 @@ pub(crate) async fn refresh(
             dir: &paths.exclusions(),
             info: Some(&paths.exclusions().join("info")),
             only: None,
+            deadline,
         },
         &fetch(paths.exclusions(), MAX_SIZE),
         &mut |event| report(ListKind::HttpsExclusion, event),
@@ -133,10 +148,22 @@ impl Tally {
 }
 
 /// `e`, short enough to be kept and shown.
-fn reason(e: &anyhow::Error) -> String {
+struct Reason {
+    text: String,
+    failure: Option<Failure>,
+}
+
+fn reason(e: &anyhow::Error) -> Reason {
     let mut text = format!("{e:#}");
     text.truncate(text.floor_char_boundary(MAX_ERROR));
-    text
+    Reason {
+        text,
+        failure: failure(e),
+    }
+}
+
+fn failure(e: &anyhow::Error) -> Option<Failure> {
+    e.downcast_ref().copied()
 }
 
 /// Fetches every list named in `sources` (created with `default` if it is
@@ -165,6 +192,7 @@ where
             dir,
             info,
             only: None,
+            deadline: Instant::now() + REFRESH_TIMEOUT,
         },
         &|url, _, _| {
             let future = get(url);
@@ -184,6 +212,7 @@ struct Subscription<'a> {
     dir: &'a Path,
     info: Option<&'a Path>,
     only: Option<&'a str>,
+    deadline: Instant,
 }
 
 struct Outcome {
@@ -231,11 +260,11 @@ where
     let reply =
         match tokio::time::timeout(TIMEOUT, get(url.to_owned(), saved.cloned(), redirects)).await {
             Ok(result) => result?,
-            Err(_) => bail!("timed out"),
+            Err(_) => bail!(Failure::Timeout),
         };
     ensure!(
         !matches!(reply, Download::Unchanged) || saved.is_some(),
-        "the answer is not a list"
+        Failure::Content
     );
     Ok(reply)
 }
@@ -359,10 +388,11 @@ impl Subscription<'_> {
             });
         let mut condition = saved.as_ref();
         loop {
-            let fetched = self
-                .download(url, condition, get)
-                .await
-                .map_err(|e| reason(&e));
+            let fetched =
+                tokio::time::timeout_at(self.deadline, self.download_any(url, condition, get))
+                    .await
+                    .unwrap_or_else(|_| Err(Failure::Timeout.into()))
+                    .map_err(|e| reason(&e));
             match self.commit(url, &file, condition, fetched)? {
                 Commit::Finished(outcome) => return Ok(outcome),
                 Commit::RetryWithoutValidator => condition = None,
@@ -370,34 +400,66 @@ impl Subscription<'_> {
         }
     }
 
-    async fn download<G, F>(self, url: &str, saved: Option<&Info>, get: &G) -> Result<ListDownload>
+    async fn download_any<G, F>(
+        self,
+        url: &str,
+        saved: Option<&Info>,
+        get: &G,
+    ) -> Result<ListDownload>
+    where
+        G: Fn(String, Option<Validator>, Redirects) -> F,
+        F: Future<Output = Result<Download>>,
+    {
+        ensure!(Instant::now() < self.deadline, Failure::Timeout);
+        let first = self.download(url, url, saved, get).await;
+        let Err(error) = &first else { return first };
+        let mirrors = crate::catalog::mirrors(url);
+        if mirrors.is_empty() && failure(error).is_some_and(Failure::may_pass) {
+            tokio::time::sleep(RETRY_DELAY).await;
+            return self.download(url, url, saved, get).await;
+        }
+        for mirror in mirrors {
+            let other = self.download(url, mirror, saved, get).await;
+            if other.is_ok() {
+                return other;
+            }
+        }
+        first
+    }
+
+    async fn download<G, F>(
+        self,
+        url: &str,
+        address: &str,
+        saved: Option<&Info>,
+        get: &G,
+    ) -> Result<ListDownload>
     where
         G: Fn(String, Option<Validator>, Redirects) -> F,
         F: Future<Output = Result<Download>>,
     {
         if matches!(self.kind, ListKind::Filter) {
-            return includes::download(url, saved, get, self.dir).await;
+            return includes::download(url, address, saved, get, self.dir).await;
         }
         let bundled = subscribed(self.default).any(|source| source == url);
         let validator = saved.and_then(|info| info.validator.as_ref());
-        Ok(match request(get, url, validator, Redirects::List).await? {
-            Download::Body(body) => {
-                let bytes = files::read_file_bytes(body.file, MAX_SIZE)?;
-                ensure!(
-                    self.kind.accepts(&bytes, bundled),
-                    "the answer is not a list"
-                );
-                ListDownload::Body(
-                    bytes.into(),
-                    Box::new(Info {
-                        url: url.to_owned(),
-                        validator: body.validator,
-                        ..Info::default()
-                    }),
-                )
-            }
-            Download::Unchanged => ListDownload::Unchanged,
-        })
+        Ok(
+            match request(get, address, validator, Redirects::of(url, address)).await? {
+                Download::Body(body) => {
+                    let bytes = files::read_file_bytes(body.file, MAX_SIZE)?;
+                    ensure!(self.kind.accepts(&bytes, bundled), Failure::Content);
+                    ListDownload::Body(
+                        bytes.into(),
+                        Box::new(Info {
+                            url: url.to_owned(),
+                            validator: body.validator,
+                            ..Info::default()
+                        }),
+                    )
+                }
+                Download::Unchanged => ListDownload::Unchanged,
+            },
+        )
     }
 
     fn commit(
@@ -405,7 +467,7 @@ impl Subscription<'_> {
         url: &str,
         file: &Path,
         condition: Option<&Info>,
-        fetched: Result<ListDownload, String>,
+        fetched: Result<ListDownload, Reason>,
     ) -> Result<Commit> {
         let _lock = files::lock(self.sources)?;
         let configured = self.kind.sources(self.sources, self.default)?;
@@ -441,9 +503,10 @@ impl Subscription<'_> {
                     ..Info::default()
                 })
         };
-        let failed = |why| {
+        let failed = |why: Reason| {
             let mut known = previous();
-            known.error = Some(why);
+            known.error = Some(why.text);
+            known.failure = why.failure;
             (ListState::Failed, known)
         };
         let (state, known) = match fetched {
@@ -464,6 +527,7 @@ impl Subscription<'_> {
                     return Ok(Commit::RetryWithoutValidator);
                 }
                 known.error = None;
+                known.failure = None;
                 known.updated = Some(crate::clock::now());
                 if matches!(self.kind, ListKind::Filter) {
                     known.refresh_rule_count(file);

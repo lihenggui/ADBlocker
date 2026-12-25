@@ -47,6 +47,45 @@ pub enum ListState {
     Failed,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Failure {
+    Dns,
+    Connect,
+    Tls,
+    Timeout,
+    Server,
+    Missing,
+    Content,
+    Size,
+}
+
+impl Failure {
+    pub(crate) fn may_pass(self) -> bool {
+        matches!(
+            self,
+            Self::Dns | Self::Connect | Self::Timeout | Self::Server
+        )
+    }
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Dns => "the server's address was not found",
+            Self::Connect => "the connection failed",
+            Self::Tls => "the connection is not secure",
+            Self::Timeout => "timed out",
+            Self::Server => "the server has a problem",
+            Self::Missing => "the server refused the request",
+            Self::Content => "the answer is not a list",
+            Self::Size => "the list is too large",
+        })
+    }
+}
+
+impl std::error::Error for Failure {}
+
 #[derive(Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
 pub struct RulesCheck {
     pub rules: usize,

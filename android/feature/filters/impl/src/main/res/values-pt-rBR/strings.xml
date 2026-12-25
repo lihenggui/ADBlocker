@@ -52,6 +52,16 @@
     <string name="feature_filters_list_detail">%1$s regras · %2$s</string>
     <string name="feature_filters_list_rules">%1$s regras</string>
     <string name="feature_filters_list_last_error">Último erro: %1$s</string>
+    <string name="feature_filters_failure_dns">Não foi possível resolver o endereço do servidor da lista.</string>
+    <string name="feature_filters_failure_connect">Não foi possível conectar ao servidor da lista.</string>
+    <string name="feature_filters_failure_tls">Não foi possível estabelecer uma conexão segura com o servidor da lista.</string>
+    <string name="feature_filters_failure_timeout">O download demorou demais.</string>
+    <string name="feature_filters_failure_server">Há um problema com o servidor da lista. Tente novamente mais tarde.</string>
+    <string name="feature_filters_failure_missing">O servidor se recusou a enviar esta lista. O endereço da lista pode ter mudado.</string>
+    <string name="feature_filters_failure_content">O conteúdo baixado não é uma lista de filtros válida.</string>
+    <string name="feature_filters_failure_size">A lista é muito grande.</string>
+    <string name="feature_filters_failure_hint_vpn">Se a sua rede bloquear o servidor, configure um proxy de saída em Configurações ou importe a lista de um arquivo.</string>
+    <string name="feature_filters_failure_hint">Se a sua rede bloquear o servidor, importe a lista de um arquivo.</string>
     <string name="feature_filters_remove_list">Cancelar assinatura</string>
     <string name="feature_filters_cosmetic_note">As listas desta categoria servem principalmente para ocultar elementos da página. Para desativar essas regras, desative \"Ocultar elementos da página\" em Configurações.</string>
     <string name="feature_filters_my_rules">Minhas regras</string>

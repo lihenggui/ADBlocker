@@ -33,13 +33,14 @@ use anyhow::{Context as _, Result, bail};
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject as _;
 use tokio::io::{AsyncBufReadExt as _, BufReader, DuplexStream};
+use tokio::net::TcpStream;
 use tokio::sync::{Semaphore, oneshot, watch};
 
 use crate::dns::Resolver;
 use crate::engine::Engine;
 use crate::fd::Fd;
 use crate::log::log;
-use crate::platform::Platform;
+use crate::platform::{Connect, Platform};
 use crate::tunnel;
 
 /// The longest packet the apps may send: what the VPN is set up with.
@@ -366,10 +367,12 @@ impl Session {
     }
 
     fn stream_update(&self, id: u64, args: &[&str], mut sink: Box<dyn Sink>) -> u64 {
-        let Ok(options) = cli::parse_update_args(args) else {
+        let Ok(mut options) = cli::parse_update_args(args) else {
             sink.end(2);
             return 0;
         };
+        let direct: Connect = Arc::new(|address| Box::pin(TcpStream::connect(address)));
+        options.dial = Some(crate::proxy::dial(direct, self.engine.paths().proxy()));
         let (engine, roots) = (self.engine.clone(), self.roots.clone());
         let (cancelled, ended) = self.register_stream(id);
         // On a thread of its own: what it holds while it waits is

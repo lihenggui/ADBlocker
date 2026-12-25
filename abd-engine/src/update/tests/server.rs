@@ -23,9 +23,11 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsConnector;
 
+use super::Client;
+
 pub(super) struct Server {
     pub(super) origin: String,
-    pub(super) connector: TlsConnector,
+    pub(super) client: Client,
     task: JoinHandle<()>,
 }
 
@@ -75,7 +77,10 @@ pub(super) async fn serve(
     });
     Server {
         origin: format!("https://{addr}"),
-        connector: TlsConnector::from(Arc::new(client)),
+        client: Client {
+            tls: TlsConnector::from(Arc::new(client)),
+            dial: None,
+        },
         task,
     }
 }

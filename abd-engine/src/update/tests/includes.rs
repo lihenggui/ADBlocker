@@ -53,6 +53,10 @@ struct Rig {
 
 impl Rig {
     async fn start(trusted: bool) -> Self {
+        Self::of(trusted.then(|| Trust::Scripts.urls()[0])).await
+    }
+
+    async fn of(list: Option<&str>) -> Self {
         let exchange = Arc::new(Exchange::default());
         let server = serve({
             let exchange = exchange.clone();
@@ -84,11 +88,7 @@ impl Rig {
             }
         })
         .await;
-        let url = if trusted {
-            Trust::Scripts.urls()[0].to_owned()
-        } else {
-            format!("{}{ROOT}", server.origin)
-        };
+        let url = list.map_or_else(|| format!("{}{ROOT}", server.origin), str::to_owned);
         let (_dir, paths) = data();
         std::fs::write(paths.sources(), format!("{url}\n")).unwrap();
         Self {
@@ -124,11 +124,8 @@ impl Rig {
         let fetch = |url: String, saved: Option<Validator>, redirects| {
             // Map the exact catalog address to the local TLS rig only at the
             // transport boundary, after the resolver has selected its policy.
-            let catalog_host = crate::list_url::split(&self.url).unwrap().0;
-            let resource = if crate::list_url::trusted_download(&self.url) {
-                let path = url
-                    .strip_prefix(&format!("https://{catalog_host}"))
-                    .unwrap();
+            let resource = if !url.starts_with(&self.server.origin) {
+                let path = crate::list_url::split(&url).unwrap().2;
                 format!("{}{path}", self.server.origin)
             } else {
                 url
@@ -136,7 +133,7 @@ impl Rig {
             async move {
                 get(
                     &resource,
-                    &self.server.connector,
+                    &self.server.client,
                     saved.as_ref(),
                     redirects,
                     &self.paths.lists(),
@@ -154,12 +151,18 @@ impl Rig {
                 dir: &self.paths.lists(),
                 info: Some(&self.paths.list_info()),
                 only: None,
+                deadline: Instant::now() + REFRESH_TIMEOUT,
             },
             &fetch,
             &mut |_| {},
         )
         .await
         .unwrap()
+    }
+
+    fn mirror(&self) -> &'static str {
+        let mirror = crate::catalog::mirrors(&self.url)[0];
+        crate::list_url::split(mirror).unwrap().2
     }
 
     fn stored(&self) -> std::path::PathBuf {
@@ -370,7 +373,10 @@ async fn expanded_size_includes_the_inserted_text_and_the_unmodified_suffix() {
         "\"child\"",
     );
     assert_eq!(rig.update().await.failed, 1);
-    rig.assert_failure("include child.txt: expanded list exceeds the 24 MiB limit");
+    rig.assert_failure(
+        "the list is too large: include child.txt: expanded list exceeds the 24 MiB limit",
+    );
+    assert_eq!(rig.info().failure, Some(Failure::Size));
     assert!(!rig.stored().exists());
 }
 
@@ -423,6 +429,7 @@ async fn failed_includes_leave_the_previous_copy_and_validators_in_use() {
         assert_eq!(rig.text(), old);
         let mut failed = rig.info();
         let reason = failed.error.take().unwrap();
+        failed.failure = None;
         assert!(
             reason.starts_with("include child.txt:") && reason.contains(error),
             "{reason}"
@@ -550,9 +557,70 @@ async fn a_marked_list_keeps_trust_for_direct_same_origin_includes_and_rejects_r
     rig.assert_failure("include child.txt: an include of a trusted list cannot redirect");
     assert_eq!(
         rig.requests(),
-        requests(&[(root, Some("\"root\"")), (&child, Some("\"child\""))])
+        requests(&[
+            (root, Some("\"root\"")),
+            (&child, Some("\"child\"")),
+            (rig.mirror(), None),
+        ])
     );
     assert_eq!(rig.text(), old);
+}
+
+#[tokio::test]
+async fn a_mirror_without_a_file_the_list_includes_leaves_the_complete_copy() {
+    let list = "https://easylist.to/easylist/easylist.txt";
+    assert!(!crate::list_url::trusted_download(list));
+    let rig = Rig::of(Some(list)).await;
+    let text = format!("!#include https://easylist.to/easylist/child.txt\n{OLD}");
+    rig.file("/easylist/easylist.txt", text.clone(), "\"root\"");
+    rig.file("/easylist/child.txt", "||child.example^\n", "\"child\"");
+    assert_eq!(rig.update().await.updated, 1);
+    let complete = rig.text();
+    assert!(complete.contains("||child.example^"));
+
+    rig.redirect("/easylist/easylist.txt", rig.server.origin.clone());
+    rig.file(rig.mirror(), text, "\"mirror\"");
+    assert_eq!(rig.update().await.failed, 1);
+    assert_eq!(rig.text(), complete);
+
+    rig.file("/elsewhere.txt", "||elsewhere.example^\n", "\"elsewhere\"");
+    rig.redirect(rig.mirror(), format!("{}/elsewhere.txt", rig.server.origin));
+    rig.requests();
+    assert_eq!(rig.update().await.failed, 1);
+    let asked = rig.requests();
+    assert!(asked.iter().any(|(path, _)| path == rig.mirror()));
+    assert!(asked.iter().all(|(path, _)| path != "/elsewhere.txt"));
+    assert_eq!(rig.text(), complete);
+}
+
+#[tokio::test]
+async fn a_mirror_stands_in_for_a_list_that_cannot_be_fetched_and_keeps_its_trust() {
+    let rig = Rig::start(true).await;
+    let (_, _, root) = crate::list_url::split(&rig.url).unwrap();
+    let mirror = rig.mirror();
+    rig.redirect(mirror, format!("{}/elsewhere.txt", rig.server.origin));
+    assert_eq!(rig.update().await.failed, 1);
+    assert_eq!(rig.requests(), requests(&[(root, None), (mirror, None)]));
+    assert_eq!(rig.info().failure, Some(Failure::Missing));
+
+    rig.file(mirror, OLD, "\"mirror\"");
+    assert_eq!(rig.update().await.updated, 1);
+    assert_eq!(rig.text(), OLD);
+    assert!(trusted_list_file(&rig.stored(), Trust::Scripts));
+    let info = rig.info();
+    assert_eq!((info.url, info.failure), (rig.url.clone(), None));
+
+    rig.requests();
+    assert_eq!(rig.update().await.unchanged, 1);
+    assert_eq!(
+        rig.requests(),
+        requests(&[(root, None), (mirror, Some("\"mirror\""))])
+    );
+
+    rig.file(root, "||new.example^\n", "\"root\"");
+    assert_eq!(rig.update().await.updated, 1);
+    assert_eq!(rig.requests(), requests(&[(root, None)]));
+    assert_eq!(rig.text(), "||new.example^\n");
 }
 
 #[tokio::test]

@@ -15,12 +15,15 @@
 //! The engine as the app holds it, asked as the app asks.
 
 use std::cell::Cell;
-use std::net::SocketAddr;
+use std::io::Read as _;
+use std::net::{SocketAddr, TcpListener};
 use std::os::fd::RawFd;
 use std::os::unix::net::UnixDatagram;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 use std::time::Duration;
+
+use abd_engine::proxy_config::{ProxyConfig, ProxyMode};
 
 use super::*;
 
@@ -408,6 +411,45 @@ fn updating_delivers_progress_and_the_summary_before_ending() {
         told.recv_timeout(soon),
         Err(mpsc::RecvTimeoutError::Disconnected)
     );
+}
+
+#[test]
+fn an_update_asks_the_outbound_proxy_for_the_list_by_name() {
+    let (session, _, _dir) = session();
+    let paths = session.engine.paths();
+    let off: String = abd_engine::catalog::default_sources()
+        .lines()
+        .map(|url| format!("#{url}\n"))
+        .collect();
+    std::fs::write(
+        paths.sources(),
+        format!("https://lists.example/list.txt\n{off}"),
+    )
+    .unwrap();
+    std::fs::write(paths.exclusion_sources(), "").unwrap();
+    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
+    let settings = ProxyConfig {
+        mode: ProxyMode::Http,
+        host: Some("127.0.0.1".to_owned()),
+        port: proxy.local_addr().unwrap().port(),
+        ..ProxyConfig::default()
+    };
+    settings.save(&paths.proxy()).unwrap();
+    let (say, said) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut stream, _) = proxy.accept().unwrap();
+        let mut request = [0; 256];
+        let read = stream.read(&mut request).unwrap();
+        say.send(String::from_utf8_lossy(&request[..read]).into_owned())
+    });
+    let (tell, _told) = mpsc::channel();
+    let id = session.stream(&["update", "--json"], Box::new(Told(tell)));
+    let asked = said.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(
+        asked.starts_with("CONNECT lists.example:443 HTTP/1.1\r\n"),
+        "{asked}"
+    );
+    session.cancel(id);
 }
 
 #[test]

@@ -566,10 +566,13 @@ communicate through the [JNI interface](engine-jni.md).
   connections are tunneled over SOCKS5 (with optional RFC 1929
   username/password authentication) or HTTP CONNECT (with optional Basic
   authentication), and eligible UDP flows use SOCKS5 UDP ASSOCIATE unless
-  the destination matches a configured bypass CIDR. Proxied DNS queries are
-  sent over TCP through the proxy without falling back to plain UDP. Direct
-  and proxied upstream pools are kept separate, and proxy policy is
-  re-checked live on UDP flows.
+  the destination matches a configured bypass CIDR. Proxied DNS queries
+  are sent over TCP through the proxy without falling back to plain UDP.
+  List downloads use the proxy too and never fall back to a direct
+  connection. The proxy resolves their host names, so a bypass CIDR
+  applies only to a list whose address names an IP. Direct and proxied
+  upstream pools are kept separate, and proxy policy is re-checked live on
+  UDP flows.
 
 ### DNS in the VPN
 
@@ -655,6 +658,15 @@ with its removal, while the VPN is in use.
   their rules in place in the list. Updates check validators for the list
   and its included files. If any required file fails to download or pass
   validation, the previous complete copy stays in use.
+- When a catalog list cannot be downloaded, the update tries the mirrors the
+  catalog names for it. Mirrors may not redirect. The subscription keeps its
+  address and trust, and the next update starts with that address again. A
+  list without mirrors gets a second try after a failure that may pass.
+- Lists are transferred with gzip. A transfer ends when the server has not
+  answered within 20 seconds, when no data arrives for 20 seconds, or
+  after 4 minutes. A whole update ends within 8.5 minutes and keeps the
+  last 2 for the HTTPS exclusion lists. The app repeats a scheduled update
+  that some lists failed in, with growing delays and up to five runs.
 - When a catalog list moves, its saved selection follows the new address.
   An enabled list keeps filtering with the rules and trust of its previous
   copy until an update validates and publishes the replacement. A failed

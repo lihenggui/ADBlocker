@@ -36,6 +36,7 @@ import li.mercury.adblocker.core.model.UpdateEvent
 import timber.log.Timber
 
 internal const val ROOT_UPDATE = "root_update"
+internal const val PARTIAL_ATTEMPTS = 5
 
 /**
  * Downloads the filter lists in the background, as neither the daemon nor
@@ -52,7 +53,7 @@ class UpdateListsWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val rootOnly = inputData.getBoolean(ROOT_UPDATE, false)
-        return updateLists(lists, rootOnly = rootOnly) {
+        return updateLists(lists, rootOnly = rootOnly, attempt = runAttemptCount) {
             val settings = userData.userData.first()
             if ((rootOnly || settings.method == FilterMethod.Root) && settings.hasPendingLists) {
                 pending.applyIfReady()
@@ -64,21 +65,28 @@ class UpdateListsWorker @AssistedInject constructor(
 /**
  * Runs one update and says how it went, for WorkManager. Retried, with
  * backoff, is only what another try can fix: lists that could not be
- * fetched, or a command that failed or ran too long. No root, no module, a
- * rejected command (an older module's among them), a build without the
- * engine or an output it cannot read stay so until the user acts: retrying
- * them would run `su` again and again for nothing.
+ * fetched (a limited number of times when others were), or a command that
+ * failed or ran too long. No root, no module, a rejected command (an older
+ * module's among them), a build without the engine or an output it cannot
+ * read stay so until the user acts: retrying them would run `su` again and
+ * again for nothing.
  */
-internal suspend fun updateLists(lists: ListsRepository, rootOnly: Boolean = false, prepare: suspend () -> Unit = {}): ListenableWorker.Result = try {
+internal suspend fun updateLists(
+    lists: ListsRepository,
+    rootOnly: Boolean = false,
+    attempt: Int = 0,
+    prepare: suspend () -> Unit = {},
+): ListenableWorker.Result = try {
     prepare()
     val events = if (rootOnly) lists.updateRoot() else lists.update()
     val done = events.filterIsInstance<UpdateEvent.Finished>().lastOrNull()
     Timber.i("list update: %d updated, %d unchanged, %d failed", done?.updated ?: 0, done?.unchanged ?: 0, done?.failed ?: 0)
-    // Some lists failing is for the next run to fix; all failing, a retry with backoff.
-    if (done == null || !done.exclusionsReady || (done.failed > 0 && done.updated + done.unchanged == 0)) {
-        ListenableWorker.Result.retry()
-    } else {
-        ListenableWorker.Result.success()
+    when {
+        done == null || !done.exclusionsReady -> ListenableWorker.Result.retry()
+        !done.hasFailures -> ListenableWorker.Result.success()
+        done.failed > 0 && done.updated + done.unchanged == 0 -> ListenableWorker.Result.retry()
+        attempt + 1 < PARTIAL_ATTEMPTS -> ListenableWorker.Result.retry()
+        else -> ListenableWorker.Result.success()
     }
 } catch (e: CancellationException) {
     throw e

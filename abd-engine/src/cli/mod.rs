@@ -160,7 +160,11 @@ pub fn parse_update_args(args: &[&str]) -> Result<update::Options> {
             "update takes [--json] [--list <https-url>]".to_owned()
         )),
     };
-    Ok(update::Options { json, list })
+    Ok(update::Options {
+        json,
+        list,
+        dial: None,
+    })
 }
 
 pub fn parse_watch_args<'a>(

@@ -120,6 +120,7 @@ pub fn import_local(paths: &Paths, name: &str, body: &str) -> Result<String> {
         rules_format: RULE_COUNT_FORMAT,
         updated: Some(crate::clock::now()),
         error: None,
+        failure: None,
         validator: None,
         includes: None,
     };

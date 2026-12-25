@@ -50,6 +50,16 @@
     <string name="feature_filters_list_detail">%1$s 條規則 · %2$s</string>
     <string name="feature_filters_list_rules">%1$s 條規則</string>
     <string name="feature_filters_list_last_error">上次錯誤：%1$s</string>
+    <string name="feature_filters_failure_dns">無法解析過濾清單伺服器的位址。</string>
+    <string name="feature_filters_failure_connect">無法連線至過濾清單伺服器。</string>
+    <string name="feature_filters_failure_tls">無法與過濾清單伺服器建立安全連線。</string>
+    <string name="feature_filters_failure_timeout">下載逾時。</string>
+    <string name="feature_filters_failure_server">過濾清單伺服器發生問題。請稍後再試。</string>
+    <string name="feature_filters_failure_missing">伺服器拒絕提供這份清單。清單網址可能已變更。</string>
+    <string name="feature_filters_failure_content">下載的內容不是有效的過濾清單。</string>
+    <string name="feature_filters_failure_size">清單過大。</string>
+    <string name="feature_filters_failure_hint_vpn">如果目前的網路封鎖了這台伺服器，可在「設定」中設定出站代理，或從檔案匯入清單。</string>
+    <string name="feature_filters_failure_hint">如果目前的網路封鎖了這台伺服器，可從檔案匯入清單。</string>
     <string name="feature_filters_remove_list">取消訂閱</string>
     <string name="feature_filters_cosmetic_note">這個類別的過濾清單主要用來隱藏網頁元素。在「設定」中關閉「隱藏網頁元素」，即可停用這些規則。</string>
     <string name="feature_filters_my_rules">我的規則</string>

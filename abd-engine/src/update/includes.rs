@@ -17,17 +17,19 @@ use std::fs::File;
 use std::io::{BufRead as _, BufReader, BufWriter, Read as _, Seek as _, Write as _};
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 
 use super::http::{Body, Download, Redirects};
 use super::{ListDownload, request};
 use crate::limits::{MAX_EXPANDED_LIST, MAX_INCLUDE_DEPTH, MAX_INCLUDES};
 use crate::list_url::{include_address, include_identity, same_origin, trusted_download, valid};
+use crate::protocol_types::Failure;
 use crate::rule::preprocess::{DirectiveIssue, Preprocessor};
 use crate::sources::{self, Included, Info, Validator};
 
 pub(super) async fn download<G, F>(
     url: &str,
+    address: &str,
     saved: Option<&Info>,
     get: &G,
     dir: &Path,
@@ -36,9 +38,10 @@ where
     G: Fn(String, Option<Validator>, Redirects) -> F,
     F: Future<Output = Result<Download>>,
 {
-    // The exact marked catalog URL is fetched without redirects. The
-    // resolver only admits same-origin addresses, and the client refuses
-    // every redirect for their requests, so all inserted rules share that trust.
+    // The exact marked catalog URL, or its mirror, is fetched without
+    // redirects. The resolver only admits same-origin addresses, and the
+    // client refuses every redirect for their requests, so all inserted
+    // rules share that trust.
     let trusted = trusted_download(url);
     let mut recheck = Recheck {
         previous: saved
@@ -49,24 +52,26 @@ where
         redirects: Redirects::Include { trusted },
     };
     let validator = saved.and_then(|info| info.validator.as_ref());
-    let body = match request(get, url, validator, Redirects::List).await? {
+    let redirects = Redirects::of(url, address);
+    let body = match request(get, address, validator, redirects).await? {
         Download::Body(body) => body,
         Download::Unchanged => {
             let resource = if trusted {
-                url
+                address
             } else {
                 &validator.expect("a conditional request").resource
             };
             if recheck.unchanged(resource, get).await? {
                 return Ok(ListDownload::Unchanged);
             }
-            full_body(get, url, Redirects::List).await?
+            full_body(get, address, redirects).await?
         }
     };
     let mut resolver = Resolver {
         get,
         recheck,
-        seen: [url, body.resource(url)]
+        mirrored: address != url,
+        seen: [address, body.resource(address)]
             .into_iter()
             .filter_map(include_identity)
             .collect(),
@@ -77,7 +82,9 @@ where
         root_title: None,
         last_path: None,
     };
-    resolver.expand(body.resource(url), &body.file, 0).await?;
+    resolver
+        .expand(body.resource(address), &body.file, 0)
+        .await?;
     resolver.output.rewind()?;
     // Only the complete expansion needs to be contiguous for the rule parser.
     // No other download can retain this allocation across an await.
@@ -179,6 +186,7 @@ where
 struct Resolver<'a, G> {
     get: &'a G,
     recheck: Recheck<'a>,
+    mirrored: bool,
     seen: HashSet<String>,
     included: Vec<Included>,
     state: Preprocessor<()>,
@@ -196,7 +204,7 @@ where
     async fn expand(&mut self, resource: &str, file: &File, depth: usize) -> Result<bool> {
         ensure!(
             file.metadata()?.len() <= MAX_EXPANDED_LIST as u64,
-            "the answer is not a list"
+            Failure::Content
         );
         let mut input = BufReader::new(file);
         let mut raw = String::new();
@@ -206,11 +214,7 @@ where
         let mut newline = false;
         loop {
             raw.clear();
-            if input
-                .read_line(&mut raw)
-                .context("the answer is not a list")?
-                == 0
-            {
+            if input.read_line(&mut raw).context(Failure::Content)? == 0 {
                 break;
             }
             if first_line {
@@ -220,7 +224,7 @@ where
                 }
             }
             if !started && let Some(first) = raw.bytes().find(|c| !c.is_ascii_whitespace()) {
-                ensure!(first != b'<', "the answer is not a list");
+                ensure!(first != b'<', Failure::Content);
                 started = true;
             }
             newline = raw.ends_with('\n');
@@ -243,6 +247,10 @@ where
                     self.insert(&path, url, depth + 1).await?;
                     continue;
                 }
+                ensure!(
+                    !self.mirrored,
+                    "include {path}: the mirror does not have it"
+                );
             }
             if depth != 0 && sources::title_comment(line).is_some() {
                 // A fragment's title must be an ordinary comment even when
@@ -251,7 +259,7 @@ where
             }
             self.push(&raw)?;
         }
-        ensure!(started, "the answer is not a list");
+        ensure!(started, Failure::Content);
         Ok(newline)
     }
 
@@ -309,12 +317,14 @@ where
     }
 
     fn room(&self, bytes: usize) -> Result<()> {
-        ensure!(
-            self.length + bytes <= MAX_EXPANDED_LIST,
+        if self.length + bytes <= MAX_EXPANDED_LIST {
+            return Ok(());
+        }
+        Err(anyhow!(
             "include {}: expanded list exceeds the {} MiB limit",
             self.last_path.as_deref().unwrap_or_default(),
             MAX_EXPANDED_LIST >> 20
-        );
-        Ok(())
+        )
+        .context(Failure::Size))
     }
 }

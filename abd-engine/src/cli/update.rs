@@ -21,11 +21,12 @@ use anyhow::{Context as _, Result};
 
 use crate::paths::Paths;
 use crate::protocol_types::{ListState, Update};
-use crate::update::{self, ListKind};
+use crate::update::{self, Dial, ListKind};
 
 pub struct Options {
     pub(super) json: bool,
     pub(super) list: Option<String>,
+    pub dial: Option<Dial>,
 }
 
 /// Fetches the filter lists and the lists of hosts never decrypted, each
@@ -87,7 +88,7 @@ pub async fn run_to(
     reload: impl FnOnce(),
     cancelled: impl Future<Output = ()>,
 ) -> Result<()> {
-    let Options { json, list } = options;
+    let Options { json, list, dial } = options;
     let mut report = |kind, event| {
         if json && matches!(kind, ListKind::Filter) {
             if let Ok(said) = serde_json::to_string(&event) {
@@ -103,7 +104,7 @@ pub async fn run_to(
     };
     let changed = std::cell::Cell::new(false);
     let result = tokio::select! {
-        result = update::refresh(paths, roots, list.as_deref(), &changed, &mut report) => Some(result),
+        result = update::refresh(paths, roots, dial, list.as_deref(), &changed, &mut report) => Some(result),
         () = cancelled => None,
     };
     if changed.get() {
@@ -165,6 +166,7 @@ mod tests {
                 Options {
                     json: true,
                     list: None,
+                    dial: None,
                 },
                 || {
                     assert!(!stale.exists());
@@ -211,6 +213,7 @@ mod tests {
                 Options {
                     json: true,
                     list: None,
+                    dial: None,
                 },
                 || {
                     crate::files::lock(&paths.sources()).unwrap();
@@ -259,6 +262,7 @@ mod tests {
                 Options {
                     json: true,
                     list: None,
+                    dial: None,
                 },
                 &mut ignore,
                 || reloaded = true,

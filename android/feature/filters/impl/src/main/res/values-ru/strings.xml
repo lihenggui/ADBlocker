@@ -53,6 +53,16 @@
     <string name="feature_filters_list_detail">Правил: %1$s · %2$s</string>
     <string name="feature_filters_list_rules">Правил: %1$s</string>
     <string name="feature_filters_list_last_error">Последняя ошибка: %1$s</string>
+    <string name="feature_filters_failure_dns">Не удалось определить адрес сервера списка.</string>
+    <string name="feature_filters_failure_connect">Не удалось подключиться к серверу списка.</string>
+    <string name="feature_filters_failure_tls">Не удалось установить защищенное соединение с сервером списка.</string>
+    <string name="feature_filters_failure_timeout">Время ожидания загрузки истекло.</string>
+    <string name="feature_filters_failure_server">На сервере списка возникла проблема. Повторите попытку позже.</string>
+    <string name="feature_filters_failure_missing">Сервер отказался отправить этот список. Возможно, адрес списка изменился.</string>
+    <string name="feature_filters_failure_content">Загруженные данные нельзя использовать как список фильтров.</string>
+    <string name="feature_filters_failure_size">Список слишком большой.</string>
+    <string name="feature_filters_failure_hint_vpn">Если в вашей сети заблокирован доступ к серверу, настройте исходящий прокси в настройках или импортируйте список из файла.</string>
+    <string name="feature_filters_failure_hint">Если в вашей сети заблокирован доступ к серверу, импортируйте список из файла.</string>
     <string name="feature_filters_remove_list">Отписаться</string>
     <string name="feature_filters_cosmetic_note">Списки в этой категории в основном скрывают элементы страниц. Чтобы отключить эти правила, выключите параметр «Скрывать элементы страниц» в настройках.</string>
     <string name="feature_filters_my_rules">Мои правила</string>
