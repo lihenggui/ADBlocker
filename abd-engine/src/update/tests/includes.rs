@@ -594,6 +594,33 @@ async fn a_mirror_without_a_file_the_list_includes_leaves_the_complete_copy() {
 }
 
 #[tokio::test]
+async fn a_mirror_that_a_list_includes_itself_leaves_the_complete_copy() {
+    let rig = Rig::of(Some("https://anti-ad.net/adguard.txt")).await;
+    let text = format!("!#include anti-ad-adguard.txt\n{OLD}");
+    rig.file("/adguard.txt", text.clone(), "\"root\"");
+    rig.file("/anti-ad-adguard.txt", "||child.example^\n", "\"child\"");
+    assert_eq!(rig.update().await.updated, 1);
+    let complete = rig.text();
+    assert!(complete.contains("||child.example^"));
+
+    rig.redirect("/adguard.txt", rig.server.origin.clone());
+    let mirror = rig.mirror();
+    rig.file(mirror, text, "\"mirror\"");
+    assert_eq!(rig.update().await.failed, 1);
+    assert_eq!(rig.text(), complete);
+
+    let child = mirror.replace("anti-ad-adguard.txt", "child.txt");
+    rig.file(
+        mirror,
+        format!("!#include child.txt\n{OLD}"),
+        "\"mirror-2\"",
+    );
+    rig.redirect(&child, format!("{}{mirror}", rig.server.origin));
+    assert_eq!(rig.update().await.failed, 1);
+    assert_eq!(rig.text(), complete);
+}
+
+#[tokio::test]
 async fn a_mirror_stands_in_for_a_list_that_cannot_be_fetched_and_keeps_its_trust() {
     let rig = Rig::start(true).await;
     let (_, _, root) = crate::list_url::split(&rig.url).unwrap();

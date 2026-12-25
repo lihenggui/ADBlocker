@@ -266,6 +266,7 @@ where
     async fn insert(&mut self, path: &str, url: String, depth: usize) -> Result<()> {
         self.last_path = Some(path.to_owned());
         if !self.seen.insert(url.clone()) {
+            ensure!(!self.mirrored, "include {path}: the mirror repeats a file");
             return self.push(&format!("! Skipped duplicate include: {path}\n"));
         }
         let body = self
@@ -275,6 +276,10 @@ where
         let resource = body.resource(&url);
         let append = resource == url
             || include_identity(resource).is_none_or(|identity| self.seen.insert(identity));
+        ensure!(
+            append || !self.mirrored,
+            "include {path}: the mirror repeats a file"
+        );
         // Preorder lets revalidation stop before probing children removed
         // by a changed parent.
         self.included.push(Included {
