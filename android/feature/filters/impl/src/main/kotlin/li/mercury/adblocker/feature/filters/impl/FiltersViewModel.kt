@@ -458,20 +458,16 @@ class FiltersViewModel @Inject constructor(
             messages.show(UiMessage(R.string.feature_filters_list_exists))
             return@act
         }
-        pendingDownloads.remove(current.url)
-        listRevision++
+        stopDownload(current.url)
+        val revision = ++listRevision
+        state.update { s ->
+            val replacement = FilterList(effectiveUrl, enabled = current.enabled, title = null, rules = null, updated = null, error = null)
+            s.copy(lists = s.lists.filterNot { it.url == effectiveUrl }.map { if (it.url == current.url) replacement else it })
+        }
         // Read back the replacement before starting a download, because an
         // active update suppresses DataChanges reloads.
-        val refreshed = suspendRunCatching("list replace readback") { listsRepository.lists() }.getOrNull()
-        state.update { s ->
-            val updated = if (refreshed != null) {
-                mergeChangingLists(refreshed, s.lists)
-            } else {
-                s.lists.map { item ->
-                    if (item.url == current.url) FilterList(effectiveUrl, enabled = current.enabled, title = null, rules = null, updated = null, error = null) else item
-                }
-            }
-            s.copy(lists = updated)
+        suspendRunCatching("list replace readback") { listsRepository.lists() }.onSuccess { refreshed ->
+            state.update { if (revision == listRevision) it.copy(lists = mergeChangingLists(refreshed, it.lists)) else it }
         }
         messages.show(UiMessage(R.string.feature_filters_list_url_updated))
         if (current.enabled) requestUpdate(effectiveUrl, force = true)

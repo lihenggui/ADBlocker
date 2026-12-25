@@ -673,6 +673,85 @@ class FiltersViewModelTest {
     }
 
     @Test
+    fun givenAListIsDownloading_whenItsUrlIsReplaced_thenTheOldDownloadStopsAndTheNewOneStarts() = runTest {
+        val oldList = FilterList("https://old.example/list.txt", true, "Custom", 10, null, null)
+        val newUrl = "https://new.example/list.txt"
+        val downloading = mutableListOf<String>()
+        var current = listOf(oldList)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = current
+            override suspend fun replace(oldUrl: String, newUrl: String, enabled: Boolean): String {
+                current = listOf(oldList.copy(url = newUrl, title = null, rules = null))
+                return newUrl
+            }
+
+            override fun updateList(url: String, force: Boolean) = flow<UpdateEvent> {
+                downloading += url
+                try {
+                    awaitCancellation()
+                } finally {
+                    downloading -= url
+                }
+            }
+        }
+        val model = newViewModel(lists)
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        model.updateList(oldList.url)
+        runCurrent()
+        assertEquals(listOf(oldList.url), downloading)
+
+        model.replaceListUrl(oldList, newUrl)
+        runCurrent()
+        assertEquals(listOf(newUrl), downloading)
+        assertEquals(mapOf(newUrl to ListUpdateState.Fetching), model.uiState.value.updating)
+    }
+
+    @Test
+    fun givenAReplacementIsReadBackDuringAnUpdate_whenAnotherListIsUnsubscribed_thenItDoesNotComeBack() = runTest {
+        val edited = FilterList("https://old.example/list.txt", false, "Edited", 10, null, null)
+        val removed = FilterList("https://lists.example/removed.txt", true, "Removed", 1, null, null)
+        val newUrl = "https://new.example/list.txt"
+        val readBack = CompletableDeferred<Unit>()
+        var current = listOf(edited, removed)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists(): List<FilterList> {
+                val read = current
+                if (read.size == 2 && read.first().url == newUrl) readBack.await()
+                return read
+            }
+
+            override suspend fun replace(oldUrl: String, newUrl: String, enabled: Boolean): String {
+                current = listOf(edited.copy(url = newUrl), removed)
+                return newUrl
+            }
+
+            override suspend fun remove(url: String) {
+                current = current.filterNot { it.url == url }
+            }
+
+            override fun update() = flow<UpdateEvent> { awaitCancellation() }
+        }
+        val model = newViewModel(lists)
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        model.updateLists()
+        runCurrent()
+
+        model.replaceListUrl(edited, newUrl)
+        runCurrent()
+        assertEquals(listOf(newUrl, removed.url), model.uiState.value.lists.map { it.url })
+        model.remove(removed)
+        runCurrent()
+        readBack.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(newUrl), model.uiState.value.lists.map { it.url })
+    }
+
+    @Test
     fun givenTwoManualListUpdatesInSuccession_whenQueuedBehindFirst_thenPreservesForceFlag() = runTest {
         val first = FilterList("https://list.example/first.txt", true, "First", 10, null, null)
         val second = FilterList("https://list.example/second.txt", true, "Second", 20, null, null)
