@@ -32,6 +32,7 @@ pub(super) struct Ipv6 {
     pub(super) retry: Pin<Box<Sleep>>,
     probed: mpsc::UnboundedSender<bool>,
     probing: bool,
+    successes: u32,
 }
 
 impl Ipv6 {
@@ -45,6 +46,7 @@ impl Ipv6 {
             retry,
             probed,
             probing: false,
+            successes: 0,
         }
     }
 
@@ -54,6 +56,7 @@ impl Ipv6 {
         }
         // Only a previously reachable server can distinguish a network
         // failure from an app connecting to addresses that lead nowhere.
+        self.successes = health.successes();
         let known = health.last_reached();
         self.probing = true;
         let probed = self.probed.clone();
@@ -74,7 +77,7 @@ impl Ipv6 {
     ) {
         self.probing = false;
         health.reset();
-        if !reachable && self.on {
+        if !reachable && health.successes() == self.successes && self.on {
             eprintln!("IPv6 leads nowhere here; leaving it alone for {V6_RETRY:?}");
             self.on = false;
             reconcile.reapply(self.on);
