@@ -51,6 +51,16 @@
     <string name="feature_filters_list_detail">%1$s Regeln · %2$s</string>
     <string name="feature_filters_list_rules">%1$s Regeln</string>
     <string name="feature_filters_list_last_error">Letzter Fehler: %1$s</string>
+    <string name="feature_filters_failure_dns">Die Adresse des Listenservers konnte nicht aufgelöst werden.</string>
+    <string name="feature_filters_failure_connect">Die Verbindung zum Listenserver ist fehlgeschlagen.</string>
+    <string name="feature_filters_failure_tls">Es konnte keine sichere Verbindung zum Listenserver hergestellt werden.</string>
+    <string name="feature_filters_failure_timeout">Der Download hat zu lange gedauert.</string>
+    <string name="feature_filters_failure_server">Beim Listenserver liegt ein Problem vor. Versuche es später erneut.</string>
+    <string name="feature_filters_failure_missing">Der Server hat die Übertragung der Liste verweigert. Die Adresse der Liste hat sich möglicherweise geändert.</string>
+    <string name="feature_filters_failure_content">Die heruntergeladene Datei ist keine gültige Filterliste.</string>
+    <string name="feature_filters_failure_size">Die Liste ist zu groß.</string>
+    <string name="feature_filters_failure_hint_vpn">Wenn dein Netzwerk den Server blockiert, richte in den Einstellungen einen ausgehenden Proxy ein oder importiere die Liste aus einer Datei.</string>
+    <string name="feature_filters_failure_hint">Wenn dein Netzwerk den Server blockiert, importiere die Liste aus einer Datei.</string>
     <string name="feature_filters_remove_list">Abo beenden</string>
     <string name="feature_filters_cosmetic_note">Listen in dieser Kategorie blenden hauptsächlich Seitenelemente aus. Deaktiviere „Seitenelemente ausblenden“ in den Einstellungen, um diese Regeln auszuschalten.</string>
     <string name="feature_filters_my_rules">Eigene Regeln</string>

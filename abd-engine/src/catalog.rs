@@ -25,13 +25,22 @@ struct Catalog<'a> {
     #[serde(borrow)]
     lists: Vec<List<'a>>,
     #[serde(borrow)]
-    https_exclusions: Vec<&'a str>,
+    https_exclusions: Vec<Exclusions<'a>>,
+}
+
+#[derive(Deserialize)]
+struct Exclusions<'a> {
+    url: &'a str,
+    #[serde(borrow)]
+    mirrors: Vec<&'a str>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct List<'a> {
     url: &'a str,
+    #[serde(default, borrow)]
+    mirrors: Vec<&'a str>,
     #[serde(default)]
     default_enabled: bool,
     /// The primary language subtags, lowercase, of the devices the list is
@@ -118,7 +127,16 @@ fn defaults_for<'a>(locale_tags: impl IntoIterator<Item = &'a str>, time_zone: &
 // downloads the sources. Capture the defaults once per process so all
 // of these commands use the same selection without passing it through each.
 static SOURCES: OnceLock<String> = OnceLock::new();
-static EXCLUSIONS: LazyLock<String> = LazyLock::new(|| source_text(catalog().https_exclusions));
+static EXCLUSIONS: LazyLock<String> =
+    LazyLock::new(|| source_text(catalog().https_exclusions.into_iter().map(|list| list.url)));
+static MIRRORS: LazyLock<Vec<(&str, Vec<&str>)>> = LazyLock::new(|| {
+    let catalog = catalog();
+    let lists = catalog.lists.into_iter().map(|l| (l.url, l.mirrors));
+    let exclusions = catalog.https_exclusions.into_iter();
+    lists
+        .chain(exclusions.map(|l| (l.url, l.mirrors)))
+        .collect()
+});
 
 pub(crate) enum Trust {
     Scriptlets,
@@ -177,6 +195,13 @@ pub(crate) fn exclusion_sources() -> &'static str {
     &EXCLUSIONS
 }
 
+pub(crate) fn mirrors(url: &str) -> &'static [&'static str] {
+    MIRRORS
+        .iter()
+        .find_map(|(list, mirrors)| (*list == url).then_some(mirrors.as_slice()))
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,8 +215,12 @@ mod tests {
         for url in data
             .lists
             .iter()
-            .map(|entry| entry.url)
-            .chain(data.https_exclusions)
+            .flat_map(|entry| entry.mirrors.iter().chain([&entry.url]))
+            .chain(
+                data.https_exclusions
+                    .iter()
+                    .flat_map(|entry| entry.mirrors.iter().chain([&entry.url])),
+            )
         {
             assert!(crate::sources::valid(url), "invalid catalog URL: {url}");
             assert!(urls.insert(url), "duplicate catalog URL: {url}");
@@ -220,6 +249,19 @@ mod tests {
         }
         assert!(!default_sources().is_empty());
         assert!(!exclusion_sources().is_empty());
+    }
+
+    #[test]
+    fn a_list_with_privileges_has_no_mirror_on_a_shared_cdn() {
+        for trust in [Trust::Scriptlets, Trust::Scripts, Trust::ResponseRules] {
+            for url in trust.urls() {
+                assert!(!mirrors(url).is_empty(), "{url}");
+                for mirror in mirrors(url) {
+                    assert!(!mirror.contains("jsdelivr"), "{mirror}");
+                    assert!(!crate::list_url::trusted_download(mirror), "{mirror}");
+                }
+            }
+        }
     }
 
     fn url_of(id: &str) -> String {

@@ -59,6 +59,17 @@
     <string name="feature_filters_list_rules">%1$s rules</string>
     <!-- %1$s is the diagnostic from the failed list download. -->
     <string name="feature_filters_list_last_error">Last error: %1$s</string>
+    <string name="feature_filters_failure_dns">The address of the list\'s server could not be looked up.</string>
+    <string name="feature_filters_failure_connect">The connection to the list\'s server failed.</string>
+    <string name="feature_filters_failure_tls">A secure connection to the list\'s server could not be made.</string>
+    <string name="feature_filters_failure_timeout">The download took too long.</string>
+    <string name="feature_filters_failure_server">The list\'s server has a problem. Try again later.</string>
+    <string name="feature_filters_failure_missing">The server refused to send this list. Its address may have changed.</string>
+    <string name="feature_filters_failure_content">The download was not a usable filter list.</string>
+    <string name="feature_filters_failure_size">The list is too large.</string>
+    <!-- "Outbound proxy" is feature_settings_proxy_title. -->
+    <string name="feature_filters_failure_hint_vpn">If your network blocks the server, set an outbound proxy in Settings or import the list from a file.</string>
+    <string name="feature_filters_failure_hint">If your network blocks the server, import the list from a file.</string>
     <string name="feature_filters_remove_list">Unsubscribe</string>
     <string name="feature_filters_cosmetic_note">Lists in this category mainly hide page elements. Turn off Hide page elements in Settings to disable these rules.</string>
     <string name="feature_filters_my_rules">My rules</string>

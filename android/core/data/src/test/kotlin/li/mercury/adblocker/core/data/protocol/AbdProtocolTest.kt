@@ -29,6 +29,7 @@ import li.mercury.adblocker.core.model.DnsTransport
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
+import li.mercury.adblocker.core.model.ListFailure
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
@@ -330,13 +331,17 @@ class AbdProtocolTest {
         assertEquals(true, lists[1].loaded)
         assertNull(lists[3].loaded)
         assertEquals(false, parseLists(case("lists.json").replace("\"loaded\": true", "\"loaded\": false")).first().loaded)
-        assertEquals("connection timed out", lists[1].error)
+        assertEquals("timed out", lists[1].error)
+        assertEquals(ListFailure.Timeout, lists[1].failure)
+        assertNull(lists[0].failure)
+        assertNull(parseLists(case("lists.json").replace("\"timeout\"", "\"later\""))[1].failure)
         assertFalse(lists[1].usingPreviousAddress)
         assertTrue(lists[2].enabled)
         assertTrue(lists[2].usingPreviousAddress)
         assertFalse(lists[2].awaitsFirstDownload)
         assertEquals(1234, lists[2].rules)
         assertEquals("connection refused", lists[2].error)
+        assertEquals(ListFailure.Connect, lists[2].failure)
         assertEquals("adguard_chinese", FilterCatalog.byUrl(lists[2].url)?.id)
         assertFalse(lists[3].enabled)
         assertEquals("adguard_base", FilterCatalog.byUrl(lists[3].url)?.id)
@@ -372,7 +377,7 @@ class AbdProtocolTest {
         assertEquals(UpdateEvent.Started(2), events.first())
         val failed = events.filterIsInstance<UpdateEvent.ListProgress>().last()
         assertEquals(ListUpdateState.Failed, failed.state)
-        assertEquals("connection timed out", failed.error)
+        assertEquals("timed out", failed.error)
         assertEquals(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 1, exclusionsReady = false, exclusionsFailed = 1), events.last())
     }
 

@@ -4,6 +4,10 @@
     {
       "id": "easylist",
       "url": "https://easylist.to/easylist/easylist.txt",
+      "mirrors": [
+        "https://easylist-downloads.adblockplus.org/easylist.txt",
+        "https://ublockorigin.pages.dev/thirdparties/easylist.txt"
+      ],
       "title": "EasyList",
       "descriptions": {"en": "Main ad blocking list", "zh": "主要的广告过滤规则"},
       "category": "Ads",
@@ -15,6 +19,9 @@
       "trustedScriptlets": true,
       "trustedScripts": true,
       "url": "https://filters.adtidy.org/android/filters/11.txt",
+      "mirrors": [
+        "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/android/filters/11.txt"
+      ],
       "title": "AdGuard Mobile Ads",
       "descriptions": {"en": "Ads in mobile apps", "zh": "移动应用中的广告"},
       "category": "Ads",
@@ -23,6 +30,10 @@
     {
       "id": "hagezi_light",
       "url": "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/light.txt",
+      "mirrors": [
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/light.txt",
+        "https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/adblock/light.txt"
+      ],
       "title": "HaGeZi Multi Light",
       "descriptions": {"en": "Ad and tracking domains that apps use", "zh": "应用使用的广告和跟踪域名"},
       "category": "Ads",
@@ -33,6 +44,9 @@
       "trustedResponseRules": true,
       "trustedScriptlets": true,
       "url": "https://ublockorigin.github.io/uAssetsCDN/filters/filters.min.txt",
+      "mirrors": [
+        "https://ublockorigin.pages.dev/filters/filters.min.txt"
+      ],
       "title": "uBlock filters",
       "descriptions": {"en": "Rules maintained by uBlock Origin", "zh": "uBlock Origin 维护的规则"},
       "category": "Ads",
@@ -41,6 +55,9 @@
     {
       "id": "easyprivacy",
       "url": "https://easylist.to/easylist/easyprivacy.txt",
+      "mirrors": [
+        "https://ublockorigin.pages.dev/thirdparties/easyprivacy.txt"
+      ],
       "title": "EasyPrivacy",
       "descriptions": {"en": "Trackers and analytics", "zh": "跟踪器和分析"},
       "category": "Privacy",
@@ -49,6 +66,9 @@
     {
       "id": "easylist_china",
       "url": "https://easylist-downloads.adblockplus.org/easylistchina.txt",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/easylist/easylistchina@master/easylistchina.txt"
+      ],
       "title": "EasyList China",
       "descriptions": {"en": "Ads on Chinese sites", "zh": "中文网站的广告"},
       "category": "Regional",
@@ -62,6 +82,9 @@
       "trustedScriptlets": true,
       "trustedScripts": true,
       "url": "https://filters.adtidy.org/android/filters/2.txt",
+      "mirrors": [
+        "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/android/filters/2.txt"
+      ],
       "title": "AdGuard Base",
       "descriptions": {"en": "AdGuard ad rules and EasyList", "zh": "AdGuard 广告规则和 EasyList"},
       "category": "Ads"
@@ -77,6 +100,9 @@
       "id": "adguard_tracking",
       "trustedResponseRules": true,
       "url": "https://filters.adtidy.org/extension/ublock/filters/3.txt",
+      "mirrors": [
+        "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/extension/ublock/filters/3.txt"
+      ],
       "title": "AdGuard Tracking Protection",
       "descriptions": {"en": "Tracking scripts and pixels", "zh": "跟踪脚本和像素"},
       "category": "Privacy"
@@ -86,6 +112,9 @@
       "trustedResponseRules": true,
       "trustedScriptlets": true,
       "url": "https://ublockorigin.github.io/uAssetsCDN/filters/privacy.min.txt",
+      "mirrors": [
+        "https://ublockorigin.pages.dev/filters/privacy.min.txt"
+      ],
       "title": "uBlock filters – Privacy",
       "descriptions": {"en": "Supplements EasyPrivacy", "zh": "补充 EasyPrivacy"},
       "category": "Privacy"
@@ -102,6 +131,9 @@
       "trustedResponseRules": true,
       "trustedScriptlets": true,
       "url": "https://ublockorigin.github.io/uAssetsCDN/filters/badware.min.txt",
+      "mirrors": [
+        "https://ublockorigin.pages.dev/filters/badware.min.txt"
+      ],
       "title": "uBlock filters – Badware risks",
       "descriptions": {"en": "Scam and badware sites", "zh": "诈骗和恶意软件网站"},
       "category": "Security"
@@ -112,6 +144,9 @@
       "trustedScriptlets": true,
       "trustedScripts": true,
       "url": "https://filters.adtidy.org/android/filters/224.txt",
+      "mirrors": [
+        "https://raw.githubusercontent.com/AdguardTeam/FiltersRegistry/master/platforms/android/filters/224.txt"
+      ],
       "title": "AdGuard Chinese",
       "descriptions": {"en": "Ads on Chinese sites, by AdGuard", "zh": "AdGuard 的中文网站广告规则"},
       "category": "Regional",
@@ -121,6 +156,9 @@
     {
       "id": "awavenue",
       "url": "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/AWAvenue-Ads-Rule.txt",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/TG-Twilight/AWAvenue-Ads-Rule@main/AWAvenue-Ads-Rule.txt"
+      ],
       "title": "AWAvenue Ads Rule",
       "descriptions": {"en": "Ad SDKs in Chinese apps", "zh": "中文应用中的广告 SDK"},
       "category": "Regional",
@@ -130,6 +168,9 @@
     {
       "id": "anti_ad",
       "url": "https://anti-ad.net/adguard.txt",
+      "mirrors": [
+        "https://cdn.jsdelivr.net/gh/privacy-protection-tools/anti-AD@master/anti-ad-adguard.txt"
+      ],
       "title": "anti-AD",
       "license": "MIT",
       "descriptions": {"en": "Advertising and tracking hosts used by Chinese apps and sites", "zh": "中文应用和网站使用的广告及跟踪域名"},
@@ -148,6 +189,9 @@
     {
       "id": "easylist_germany",
       "url": "https://easylist-downloads.adblockplus.org/easylistgermany.txt",
+      "mirrors": [
+        "https://easylist.to/easylistgermany/easylistgermany.txt"
+      ],
       "title": "EasyList Germany",
       "category": "Regional",
       "defaultLanguages": ["de"],
@@ -227,10 +271,25 @@
     }
   ],
   "httpsExclusions": [
-    "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/banks.txt",
-    "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/sensitive.txt",
-    "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/android.txt",
-    "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/firefox.txt",
-    "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/issues.txt"
+    {
+      "url": "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/banks.txt",
+      "mirrors": ["https://cdn.jsdelivr.net/gh/AdguardTeam/HttpsExclusions@master/exclusions/banks.txt"]
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/sensitive.txt",
+      "mirrors": ["https://cdn.jsdelivr.net/gh/AdguardTeam/HttpsExclusions@master/exclusions/sensitive.txt"]
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/android.txt",
+      "mirrors": ["https://cdn.jsdelivr.net/gh/AdguardTeam/HttpsExclusions@master/exclusions/android.txt"]
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/firefox.txt",
+      "mirrors": ["https://cdn.jsdelivr.net/gh/AdguardTeam/HttpsExclusions@master/exclusions/firefox.txt"]
+    },
+    {
+      "url": "https://raw.githubusercontent.com/AdguardTeam/HttpsExclusions/master/exclusions/issues.txt",
+      "mirrors": ["https://cdn.jsdelivr.net/gh/AdguardTeam/HttpsExclusions@master/exclusions/issues.txt"]
+    }
   ]
 }

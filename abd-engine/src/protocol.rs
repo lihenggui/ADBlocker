@@ -27,7 +27,7 @@ pub use crate::diagnostics::check;
 use crate::paths::Paths;
 use crate::pause::Pauses;
 pub use crate::protocol_types::{
-    Check, Dropped, Event, Issue, IssueKind, ListState, RuleEdit, RulePreview, RuleTrial,
+    Check, Dropped, Event, Failure, Issue, IssueKind, ListState, RuleEdit, RulePreview, RuleTrial,
     RulesCheck, Seen, TemporaryCommand, TemporaryEntry, TemporaryIssue, TemporaryMode,
     TemporaryState, Update,
 };
@@ -356,6 +356,8 @@ pub struct List {
     pub rules: Option<usize>,
     pub updated: Option<u64>,
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Failure>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub using_previous_address: bool,
     /// Whether the running engine loaded this exact copy. Absent when unknown.
@@ -388,6 +390,7 @@ pub fn lists(paths: &Paths, running: Option<i32>) -> Result<Vec<List>> {
                 rules: info.rules,
                 updated: info.updated,
                 error: info.error,
+                failure: info.failure,
                 using_previous_address,
                 loaded: copy
                     .filter(|_| s.enabled)
@@ -496,6 +499,7 @@ mod tests {
             rules_format: sources::RULE_COUNT_FORMAT,
             updated: Some(updated),
             error: error.map(str::to_owned),
+            failure: error.map(|_| Failure::Timeout),
             validator: None,
             includes: None,
         };
@@ -973,7 +977,7 @@ mod tests {
             "EasyList China",
             21544,
             1_763_444_600,
-            Some("connection timed out"),
+            Some("timed out"),
         );
         info(
             paths,
@@ -988,6 +992,7 @@ mod tests {
             &sources::Info {
                 url: ADGUARD_CHINESE.to_owned(),
                 error: Some("connection refused".to_owned()),
+                failure: Some(Failure::Connect),
                 ..sources::Info::default()
             },
         )
@@ -1068,7 +1073,7 @@ mod tests {
             async move {
                 match url.as_str() {
                     EASYLIST => Ok(list),
-                    _ => Err(anyhow::anyhow!("connection timed out")),
+                    _ => Err(Failure::Timeout.into()),
                 }
             }
         };
@@ -1091,7 +1096,7 @@ mod tests {
             (lists[0].title.as_deref(), lists[0].rules),
             (Some("EasyList"), Some(72410))
         );
-        assert_eq!(lists[1].error.as_deref(), Some("connection timed out"));
+        assert_eq!(lists[1].error.as_deref(), Some("timed out"));
     }
 
     #[test]

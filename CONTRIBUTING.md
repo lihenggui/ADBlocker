@@ -94,6 +94,9 @@ languages, and setup suggests the same. A saved configuration that does
 not name one of these has it on, so a list added here as a default reaches
 existing installations. Set `trustedResponseRules` for publisher lists
 whose response rules may override request blocks and rewrite text responses.
+`mirrors` are tried in order when `url` cannot be downloaded. They must serve
+the same list over HTTPS without a redirect. For a list with a `trusted` mark,
+use only mirrors its own publisher hosts.
 
 `cargo deny` is installed with `cargo install --locked cargo-deny`; what it
 holds the dependencies to is in `deny.toml`.

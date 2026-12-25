@@ -80,7 +80,6 @@ import li.mercury.adblocker.core.ui.animatedRow
 import li.mercury.adblocker.core.ui.categoryIcon
 import li.mercury.adblocker.core.ui.categoryName
 import li.mercury.adblocker.core.ui.formatCount
-import li.mercury.adblocker.core.ui.isolateLtr
 import li.mercury.adblocker.core.ui.pageMargin
 import li.mercury.adblocker.core.ui.relativeTime
 import li.mercury.adblocker.core.ui.segmentedColors
@@ -330,6 +329,7 @@ private fun catalogDescription(entry: CatalogEntry): String? {
 internal fun ListInfoSheet(
     list: FilterList,
     updating: Boolean,
+    usesVpn: Boolean,
     onUpdate: () -> Unit,
     onEditUrl: () -> Unit,
     onRemove: () -> Unit,
@@ -357,9 +357,7 @@ internal fun ListInfoSheet(
             }
             list.rules?.let { Text(stringResource(R.string.feature_filters_list_rules, formatCount(it)), style = MaterialTheme.typography.bodyLarge) }
             list.updated?.let { Text(stringResource(R.string.feature_filters_last_updated, relativeTime(it)), style = MaterialTheme.typography.bodyLarge) }
-            list.error?.let {
-                Text(stringResource(R.string.feature_filters_list_last_error, isolateLtr(it)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
+            list.error?.let { ListFailureNote(it, list.failure, usesVpn) }
             ListInfoActions(list, entry, updating, onUpdate, onEditUrl, onRemove)
         }
     }

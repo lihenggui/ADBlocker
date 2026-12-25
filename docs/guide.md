@@ -164,7 +164,8 @@ without encryption.
 **Settings › Outbound proxy** sends the filtered traffic through a SOCKS5 or
 HTTP CONNECT proxy, on the device or elsewhere. You can set a user name and
 password and list addresses that bypass the proxy. Local and private addresses
-always do. SOCKS5 can also carry UDP.
+always do. SOCKS5 can also carry UDP. Filter lists are downloaded through the
+proxy too, which helps where a network blocks their servers.
 
 If you turn on Android's "Block connections without VPN", the filtered apps have
 no network while ADBlocker's VPN is stopped.

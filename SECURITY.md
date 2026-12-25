@@ -258,11 +258,12 @@ A list can hide legitimate content, change the DOM, or alter page behavior.
   document type and the `<html>` tag.
 - Privileged resources, including trusted aliases and dependencies, require
   a direct HTTPS download from an exact catalog URL marked
-  `trustedScriptlets`. The catalog grants this permission to uBlock
-  Origin's own filter lists and the Android builds of AdGuard Base,
-  AdGuard Chinese and AdGuard Mobile Ads. Custom subscriptions and user
-  rules can use ordinary scriptlets. The `trustedScripts` mark uses the
-  same direct HTTPS download and exact URL requirements. Redirected
+  `trustedScriptlets`, or from a mirror the catalog names for it. These
+  mirrors are hosted by the list's own publisher. The catalog grants this
+  permission to uBlock Origin's own filter lists and the Android builds of
+  AdGuard Base, AdGuard Chinese and AdGuard Mobile Ads. Custom subscriptions
+  and user rules can use ordinary scriptlets. The `trustedScripts` mark uses
+  the same direct HTTPS download and exact URL requirements. Redirected
   downloads never receive trusted permissions.
 - For injection, the engine strips unsupported encodings from `Accept-Encoding`
   while keeping `gzip`, `deflate`, and `br`, transparently decompresses eligible
@@ -392,7 +393,8 @@ Installing a certificate is a separate choice.
 - When an outbound proxy (SOCKS5 or HTTP CONNECT) is configured in VPN mode,
   filtered TCP traffic, DNS queries (sent over TCP through the proxy without
   falling back to plain UDP), and eligible SOCKS5 UDP flows leave through that
-  proxy unless the destination matches a configured bypass CIDR. Proxy
+  proxy unless the destination matches a configured bypass CIDR. List
+  downloads leave through it too, and the proxy looks up their hosts. Proxy
   credentials stay in the private `proxy` file, are never logged or exported
   in backups, and are cleared when the proxy endpoint changes.
 
@@ -452,10 +454,11 @@ connection falls back to TCP.
   while **Hide page elements** is enabled, what is hidden or removed and
   which scriptlets and trusted JavaScript rules run in decrypted pages, as described in
   [hiding page elements](#hiding-page-elements).
-- Trust marks require a direct download from the exact catalog URL. Every
-  included file in a trusted list must be fetched directly from its
-  resolved address on that origin. An include redirect fails the update
-  and the previous copy stays in use.
+- Trust marks require a direct download from the exact catalog URL or from
+  a mirror the catalog names for it. Every included file in a trusted list
+  must be fetched directly from its resolved address on that origin. An
+  include redirect fails the download from that address. The previous copy
+  stays in use when no address serves a complete list.
 - When the daemon stops, its lookup routes go with its process, and
   cleanup removes the lookup routing rules and disables TCP marking and
   UDP rejection before waiting for the packet filter lock, so new

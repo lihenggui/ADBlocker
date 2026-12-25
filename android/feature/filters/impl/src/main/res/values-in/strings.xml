@@ -50,6 +50,16 @@
     <string name="feature_filters_list_detail">%1$s aturan · %2$s</string>
     <string name="feature_filters_list_rules">%1$s aturan</string>
     <string name="feature_filters_list_last_error">Error terakhir: %1$s</string>
+    <string name="feature_filters_failure_dns">Alamat server daftar tidak dapat ditemukan.</string>
+    <string name="feature_filters_failure_connect">Gagal terhubung ke server daftar.</string>
+    <string name="feature_filters_failure_tls">Tidak dapat membuat koneksi aman ke server daftar.</string>
+    <string name="feature_filters_failure_timeout">Pengunduhan memakan waktu terlalu lama.</string>
+    <string name="feature_filters_failure_server">Server daftar mengalami masalah. Coba lagi nanti.</string>
+    <string name="feature_filters_failure_missing">Server menolak mengirim daftar ini. Alamat daftar mungkin telah berubah.</string>
+    <string name="feature_filters_failure_content">Konten yang diunduh bukan daftar filter yang valid.</string>
+    <string name="feature_filters_failure_size">Daftar terlalu besar.</string>
+    <string name="feature_filters_failure_hint_vpn">Jika jaringan Anda memblokir server, atur proksi keluar di Setelan atau impor daftar dari file.</string>
+    <string name="feature_filters_failure_hint">Jika jaringan Anda memblokir server, impor daftar dari file.</string>
     <string name="feature_filters_remove_list">Berhenti berlangganan</string>
     <string name="feature_filters_cosmetic_note">Daftar dalam kategori ini terutama menyembunyikan elemen halaman. Nonaktifkan Sembunyikan elemen halaman di Setelan untuk menonaktifkan aturan ini.</string>
     <string name="feature_filters_my_rules">Aturan saya</string>

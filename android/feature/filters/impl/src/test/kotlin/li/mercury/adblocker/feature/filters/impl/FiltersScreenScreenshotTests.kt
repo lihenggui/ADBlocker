@@ -59,6 +59,7 @@ import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.FilterList
+import li.mercury.adblocker.core.model.ListFailure
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.ListUpdateStatus
 import li.mercury.adblocker.core.model.RuleCheckResult
@@ -381,10 +382,10 @@ class FiltersScreenScreenshotTests {
 
     @Test
     fun givenAFailedRefresh_whenRetryIsTapped_thenTheSavedListCanBeUpdated() {
-        val list = DemoData.lists.first().copy(error = "connection timed out", loaded = true)
+        val list = DemoData.lists.first().copy(error = "timed out", failure = ListFailure.Timeout, loaded = true)
         var retries = 0
         capturePhone("FiltersRetryList", darkMode = true) {
-            ListInfoSheet(list, updating = false, onUpdate = { retries++ }, onEditUrl = {}, onRemove = {}, onDismiss = {})
+            ListInfoSheet(list, updating = false, usesVpn = true, onUpdate = { retries++ }, onEditUrl = {}, onRemove = {}, onDismiss = {})
         }
         composeTestRule.onNodeWithText("Retry download").assertIsDisplayed().performClick()
         composeTestRule.runOnIdle { assertEquals(1, retries) }

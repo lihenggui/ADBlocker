@@ -120,6 +120,10 @@ commit.
 - `using_previous_address` (`lists.json`): true when the active copy came
   from the list's former address and is kept until the new address supplies
   a usable copy. The field is omitted otherwise.
+- `failure` (`lists.json`): the kind of the `error`, one of `dns`, `connect`,
+  `tls`, `timeout`, `server` (a 5xx, 408 or 429 answer), `missing` (any other
+  refusal), `content` and `size`. The field is omitted when there is no error
+  or it is of no such kind.
 - `source` (`check.json`): the address of the list the rule is in, `rules`
   for the user's own rules, or `null`.
 - `exception` and `exception_source` (`check-exception.json`): the

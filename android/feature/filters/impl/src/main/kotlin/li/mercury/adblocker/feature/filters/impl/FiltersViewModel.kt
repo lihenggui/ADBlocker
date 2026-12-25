@@ -93,6 +93,7 @@ data class FiltersUiState(
     /** When the lists are updated by themselves, as the settings say. */
     val schedule: UpdateInterval = UpdateInterval.Daily,
     val wifiOnly: Boolean = true,
+    val usesVpn: Boolean = false,
 ) {
     val totalRules: Int get() = lists.filter { it.enabled }.sumOf { it.rules ?: 0 }
 
@@ -126,6 +127,7 @@ class FiltersViewModel @Inject constructor(
             updating = updating,
             schedule = data.updateInterval,
             wifiOnly = data.updateOnWifiOnly,
+            usesVpn = data.capabilities.usesVpn,
         )
     }
         .refreshWhileCollected(merge(changes.appChanges, reload), ::load)

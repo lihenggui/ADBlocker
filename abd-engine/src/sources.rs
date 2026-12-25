@@ -33,6 +33,7 @@ use crate::list_url::{MOVED, base_file_name, copy_names, previous_address};
 pub use crate::list_url::{is_local, valid, valid_https, valid_local};
 use crate::malformed::Malformed;
 use crate::paths::Paths;
+use crate::protocol_types::Failure;
 
 /// The file is the user's and the commands', not the network's; anything
 /// far larger is no list of sources.
@@ -618,6 +619,7 @@ pub struct Info {
     pub updated: Option<u64>,
     /// Why it was not, the last time; none once it is.
     pub error: Option<String>,
+    pub failure: Option<Failure>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub validator: Option<Validator>,
     /// Absent on copies published before includes were resolved.
@@ -695,13 +697,13 @@ pub(crate) fn list_info(dir: &Path, info_dir: &Path, source: &Source) -> (Info, 
     let previous = address != source.url;
     let mut known = info(info_dir, address).unwrap_or_default();
     if previous {
-        known.error = info(info_dir, &source.url).and_then(|current| current.error);
+        let current = info(info_dir, &source.url).unwrap_or_default();
+        (known.error, known.failure) = (current.error, current.failure);
     }
     if has_copy {
         known.refresh_rule_count(&path);
     } else {
-        known.rules = None;
-        known.updated = None;
+        (known.rules, known.updated) = (None, None);
     }
     (known, source.enabled && previous && has_copy, copy)
 }

@@ -50,6 +50,16 @@
     <string name="feature_filters_list_detail">ルール %1$s 件（更新: %2$s）</string>
     <string name="feature_filters_list_rules">ルール %1$s 件</string>
     <string name="feature_filters_list_last_error">前回のエラー: %1$s</string>
+    <string name="feature_filters_failure_dns">リストの配信サーバーのアドレスを解決できませんでした。</string>
+    <string name="feature_filters_failure_connect">リストの配信サーバーに接続できませんでした。</string>
+    <string name="feature_filters_failure_tls">リストの配信サーバーとの安全な接続を確立できませんでした。</string>
+    <string name="feature_filters_failure_timeout">ダウンロードがタイムアウトしました。</string>
+    <string name="feature_filters_failure_server">リストの配信サーバーに問題が発生しています。しばらくしてからもう一度お試しください。</string>
+    <string name="feature_filters_failure_missing">サーバーがこのリストの送信を拒否しました。リストの URL が変更された可能性があります。</string>
+    <string name="feature_filters_failure_content">ダウンロードした内容は有効なフィルタリストではありません。</string>
+    <string name="feature_filters_failure_size">リストのサイズが大きすぎます。</string>
+    <string name="feature_filters_failure_hint_vpn">ネットワークでサーバーがブロックされている場合は、設定で送信プロキシを設定するか、ファイルからリストをインポートしてください。</string>
+    <string name="feature_filters_failure_hint">ネットワークでサーバーがブロックされている場合は、ファイルからリストをインポートしてください。</string>
     <string name="feature_filters_remove_list">購読を解除</string>
     <string name="feature_filters_cosmetic_note">このカテゴリのリストは、主にページ要素を非表示にします。これらのルールを無効にするには、「設定」で「ページ要素を非表示」をオフにしてください。</string>
     <string name="feature_filters_my_rules">マイルール</string>

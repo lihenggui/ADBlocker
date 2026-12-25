@@ -72,8 +72,16 @@ class UpdateListsWorkerTest {
     }
 
     @Test
-    fun someListsFailingIsLeftForTheNextRun() = runTest {
-        assertIs<Result.Success>(updateLists(finished(updated = 1, unchanged = 0, failed = 2)))
+    fun givenSomeListsFail_whenUpdated_thenTheyAreRetriedALimitedNumberOfTimes() = runTest {
+        val some = finished(updated = 0, unchanged = 1, failed = 2)
+        val exclusions = lists { flowOf(UpdateEvent.Finished(updated = 0, unchanged = 3, failed = 0, exclusionsFailed = 1)) }
+        for (partial in listOf(some, exclusions)) {
+            for (attempt in 0..<PARTIAL_ATTEMPTS - 1) {
+                assertIs<Result.Retry>(updateLists(partial, attempt = attempt))
+            }
+            assertIs<Result.Success>(updateLists(partial, attempt = PARTIAL_ATTEMPTS - 1))
+        }
+        assertIs<Result.Retry>(updateLists(finished(updated = 0, unchanged = 0, failed = 3), attempt = PARTIAL_ATTEMPTS))
     }
 
     @Test

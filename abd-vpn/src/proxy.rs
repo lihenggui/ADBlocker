@@ -17,10 +17,12 @@
 
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use abd_engine::proxy_config::{ProxyConfig, ProxyMode};
+use abd_engine::update::Dial;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -64,11 +66,39 @@ pub(crate) fn wrap_connect(direct: Connect, config: Arc<RwLock<Arc<ProxyConfig>>
     })
 }
 
+enum Target {
+    Address(SocketAddr),
+    Name(String, u16),
+}
+
+pub(crate) fn dial(direct: Connect, settings: PathBuf) -> Dial {
+    Arc::new(move |host, port| {
+        let direct = direct.clone();
+        let cfg = ProxyConfig::try_load(&settings);
+        Box::pin(async move {
+            let cfg = cfg.map_err(|_| io::Error::other("the proxy settings cannot be read"))?;
+            if !cfg.is_enabled() {
+                return Ok(None);
+            }
+            let dst = match host.trim_matches(['[', ']']).parse::<IpAddr>() {
+                Ok(ip) if cfg.should_bypass(ip) => return Ok(None),
+                Ok(ip) => Target::Address(SocketAddr::new(ip, port)),
+                Err(_) => Target::Name(host, port),
+            };
+            connect_to(&direct, &cfg, &dst).await.map(Some)
+        })
+    })
+}
+
 pub(crate) async fn connect_tcp(
     direct: &Connect,
     cfg: &ProxyConfig,
     dst: SocketAddr,
 ) -> io::Result<TcpStream> {
+    connect_to(direct, cfg, &Target::Address(dst)).await
+}
+
+async fn connect_to(direct: &Connect, cfg: &ProxyConfig, dst: &Target) -> io::Result<TcpStream> {
     let (mut stream, _) = connect_proxy(direct, cfg).await?;
     match cfg.mode {
         ProxyMode::Socks5 => {
@@ -206,15 +236,19 @@ async fn socks5_userpass_auth(stream: &mut TcpStream, cfg: &ProxyConfig) -> io::
     Ok(())
 }
 
-async fn socks5_connect(
-    stream: &mut TcpStream,
-    cfg: &ProxyConfig,
-    dst: SocketAddr,
-) -> io::Result<()> {
+async fn socks5_connect(stream: &mut TcpStream, cfg: &ProxyConfig, dst: &Target) -> io::Result<()> {
     socks5_handshake(stream, cfg).await?;
     let mut req = Vec::with_capacity(22);
     req.extend_from_slice(&[SOCKS_V5, CMD_CONNECT, 0x00]);
-    push_socks5_addr(&mut req, dst);
+    match dst {
+        Target::Address(address) => push_socks5_addr(&mut req, *address),
+        Target::Name(host, port) => {
+            let length = u8::try_from(host.len()).map_err(|_| io::ErrorKind::InvalidInput)?;
+            req.extend_from_slice(&[ATYP_DOMAIN, length]);
+            req.extend_from_slice(host.as_bytes());
+            req.extend_from_slice(&port.to_be_bytes());
+        }
+    }
     stream.write_all(&req).await?;
     let _bound = read_socks5_reply(stream).await?;
     Ok(())
@@ -391,14 +425,10 @@ pub(crate) fn decode_udp_datagram(packet: &[u8]) -> Option<(SocketAddr, &[u8])> 
     }
 }
 
-async fn http_connect(
-    stream: &mut TcpStream,
-    cfg: &ProxyConfig,
-    dst: SocketAddr,
-) -> io::Result<()> {
+async fn http_connect(stream: &mut TcpStream, cfg: &ProxyConfig, dst: &Target) -> io::Result<()> {
     let authority = match dst {
-        SocketAddr::V4(v4) => format!("{}:{}", v4.ip(), v4.port()),
-        SocketAddr::V6(v6) => format!("[{}]:{}", v6.ip(), v6.port()),
+        Target::Address(address) => address.to_string(),
+        Target::Name(host, port) => format!("{host}:{port}"),
     };
     let mut req = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
     if cfg.username.as_deref().is_some_and(|u| !u.is_empty())
@@ -564,6 +594,76 @@ mod tests {
         stream.read_exact(&mut reply).await.unwrap();
         assert_eq!(&reply, b"pong");
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_list_download_leaves_its_host_name_to_the_proxy() {
+        for mode in [ProxyMode::Socks5, ProxyMode::Http] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let cfg = ProxyConfig {
+                mode,
+                host: Some("127.0.0.1".into()),
+                port: listener.local_addr().unwrap().port(),
+                ..ProxyConfig::default()
+            };
+            let server = tokio::spawn(async move {
+                let (mut sock, _) = listener.accept().await.unwrap();
+                let mut asked = vec![0u8; 256];
+                if mode == ProxyMode::Socks5 {
+                    sock.read_exact(&mut asked[..3]).await.unwrap();
+                    sock.write_all(&[SOCKS_V5, AUTH_NONE]).await.unwrap();
+                }
+                let read = sock.read(&mut asked).await.unwrap();
+                asked.truncate(read);
+                let answer: &[u8] = if mode == ProxyMode::Socks5 {
+                    &[SOCKS_V5, 0, 0, ATYP_V4, 0, 0, 0, 0, 0, 0]
+                } else {
+                    b"HTTP/1.1 200 OK\r\n\r\n"
+                };
+                sock.write_all(answer).await.unwrap();
+                asked
+            });
+            let settings = tempfile::NamedTempFile::new().unwrap();
+            cfg.save(settings.path()).unwrap();
+            let dial = dial(local_direct(), settings.path().to_owned());
+            let stream = dial("lists.example".to_owned(), 8443).await.unwrap();
+            assert!(stream.is_some());
+            let asked = server.await.unwrap();
+            if mode == ProxyMode::Socks5 {
+                let mut request = vec![SOCKS_V5, CMD_CONNECT, 0, ATYP_DOMAIN, 13];
+                request.extend_from_slice(b"lists.example");
+                request.extend_from_slice(&8443u16.to_be_bytes());
+                assert_eq!(asked, request);
+            } else {
+                assert!(asked.starts_with(b"CONNECT lists.example:8443 HTTP/1.1\r\n"));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_list_download_follows_the_proxy_settings_as_they_change() {
+        let settings = tempfile::NamedTempFile::new().unwrap();
+        let dial = dial(local_direct(), settings.path().to_owned());
+        let ask = |host: &str| dial(host.to_owned(), 443);
+        assert!(ask("lists.example").await.unwrap().is_none());
+
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = closed.local_addr().unwrap().port();
+        drop(closed);
+        let cfg = ProxyConfig {
+            mode: ProxyMode::Socks5,
+            host: Some("127.0.0.1".into()),
+            port,
+            ..ProxyConfig::default()
+        };
+        cfg.save(settings.path()).unwrap();
+        assert!(ask("lists.example").await.is_err());
+        assert!(ask("93.184.216.34").await.is_err());
+        assert!(ask("127.0.0.1").await.unwrap().is_none());
+
+        std::fs::write(settings.path(), "bypass 192.168.10.0/99\n").unwrap();
+        let error = ask("lists.example").await.unwrap_err().to_string();
+        assert!(!error.contains("192.168"), "{error}");
     }
 
     #[tokio::test]

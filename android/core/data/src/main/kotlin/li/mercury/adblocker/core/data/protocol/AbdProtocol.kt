@@ -50,6 +50,7 @@ import li.mercury.adblocker.core.model.FilteredApp
 import li.mercury.adblocker.core.model.FilteringCoverage
 import li.mercury.adblocker.core.model.FilteringScope
 import li.mercury.adblocker.core.model.LevelReason
+import li.mercury.adblocker.core.model.ListFailure
 import li.mercury.adblocker.core.model.ListUpdateState
 import li.mercury.adblocker.core.model.LocalAction
 import li.mercury.adblocker.core.model.PassReason
@@ -75,6 +76,7 @@ import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.model.WatchEvent
 import java.time.Instant
+import java.util.Locale
 
 /*
  * What abd prints, read into the model. The formats are fixed by the files in
@@ -313,13 +315,17 @@ private class ListDto(
     val error: String? = null,
     @SerialName("using_previous_address") val usingPreviousAddress: Boolean = false,
     val loaded: Boolean? = null,
+    val failure: String? = null,
 )
 
 fun parseLists(text: String): List<FilterList> = reading("lists") {
     json.decodeFromString<List<ListDto>>(text).map(ListDto::toFilterList)
 }
 
-private fun ListDto.toFilterList() = FilterList(url, enabled, title, rules, updated.toInstant(), error, usingPreviousAddress, loaded)
+private fun ListDto.toFilterList(): FilterList {
+    val failure = ListFailure.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == failure }
+    return FilterList(url, enabled, title, rules, updated.toInstant(), error, usingPreviousAddress, loaded, failure)
+}
 
 @Serializable
 private class OverviewDto(val status: StatusDto, val stats: StatsDto, val lists: List<ListDto>)

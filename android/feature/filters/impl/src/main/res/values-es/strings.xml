@@ -52,6 +52,16 @@
     <string name="feature_filters_list_detail">%1$s reglas · %2$s</string>
     <string name="feature_filters_list_rules">%1$s reglas</string>
     <string name="feature_filters_list_last_error">Último error: %1$s</string>
+    <string name="feature_filters_failure_dns">No se pudo resolver la dirección del servidor de la lista.</string>
+    <string name="feature_filters_failure_connect">No se pudo conectar con el servidor de la lista.</string>
+    <string name="feature_filters_failure_tls">No se pudo establecer una conexión segura con el servidor de la lista.</string>
+    <string name="feature_filters_failure_timeout">La descarga tardó demasiado.</string>
+    <string name="feature_filters_failure_server">Hay un problema con el servidor de la lista. Vuelve a intentarlo más tarde.</string>
+    <string name="feature_filters_failure_missing">El servidor rechazó el envío de esta lista. Puede que la dirección de la lista haya cambiado.</string>
+    <string name="feature_filters_failure_content">El contenido descargado no es una lista de filtros válida.</string>
+    <string name="feature_filters_failure_size">La lista es demasiado grande.</string>
+    <string name="feature_filters_failure_hint_vpn">Si tu red bloquea el servidor, configura un proxy saliente en Ajustes o importa la lista desde un archivo.</string>
+    <string name="feature_filters_failure_hint">Si tu red bloquea el servidor, importa la lista desde un archivo.</string>
     <string name="feature_filters_remove_list">Cancelar suscripción</string>
     <string name="feature_filters_cosmetic_note">Las listas de esta categoría ocultan principalmente elementos de página. Para desactivar estas reglas, desactiva Ocultar elementos de página en Ajustes.</string>
     <string name="feature_filters_my_rules">Mis reglas</string>
