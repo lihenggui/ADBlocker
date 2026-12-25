@@ -69,7 +69,7 @@ ADBlocker 可以拦截 Android 应用里的广告和跟踪器，浏览器也包�
 
 ### 能和其他 VPN 或代理一起用吗？
 
-root 模式可以。它不占用系统 VPN，Clash Meta 等应用的分应用规则也照常生效。VPN 模式请在 **设置 › 出站代理** 中填写代理。
+root 模式可以。它不占用系统 VPN，Clash Meta 等应用的分应用规则也照常生效。如果 VPN 应用里有“系统代理”或 HTTP 代理选项，请把它关掉，否则 Chrome 等应用会直接连接设备上的这个代理，ADBlocker 无法过滤。VPN 模式请在 **设置 › 出站代理** 中填写代理。
 
 ### 需要 LSPosed 或 Vector 吗？
 
