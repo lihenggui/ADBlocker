@@ -281,14 +281,12 @@ fn validate_bypass(entry: &str) -> Result<()> {
         || entry.len() > MAX_HOST_LEN
         || entry.chars().any(|c| c.is_whitespace() || c.is_control())
     {
-        bail!(Malformed(format!("invalid proxy bypass entry: {entry:?}")));
+        bail!(Malformed("invalid proxy bypass entry".into()));
     }
     if parse_cidr(entry).is_some() || entry.parse::<IpAddr>().is_ok() {
         return Ok(());
     }
-    bail!(Malformed(format!(
-        "proxy bypass entry must be an IP or CIDR: {entry:?}"
-    )))
+    bail!(Malformed("proxy bypass entry must be an IP or CIDR".into()))
 }
 
 fn parse_cidr(entry: &str) -> Option<(IpAddr, u8)> {
@@ -427,6 +425,14 @@ mod tests {
         };
         all_spaces.save(&path).unwrap();
         assert_eq!(ProxyConfig::try_load(&path).unwrap(), all_spaces);
+    }
+
+    #[test]
+    fn an_invalid_bypass_entry_is_not_quoted_in_the_error() {
+        for entry in ["192.168.10.0/99", "proxy.example"] {
+            let error = parse(&format!("bypass {entry}\n")).unwrap_err();
+            assert!(!format!("{error:#}").contains(entry), "{error:#}");
+        }
     }
 
     #[test]
