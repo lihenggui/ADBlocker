@@ -303,6 +303,17 @@ class ActivityScreenScreenshotTests {
         composeTestRule.onNodeWithText(activity.getString(R.string.feature_activity_block_in_all_apps)).assertDoesNotExist()
     }
 
+    @Test
+    fun givenARuleFromAnImportedFile_whenTested_thenItsFileIsNamedBesideTheTitle() {
+        val event = DemoData.requests.first()
+        val rule = RuleCheckResult(blocked = true, rule = "||${event.host}^", source = RuleSource.List("local://ads-2.txt"))
+        composeTestRule.setContent {
+            RequestContent(event, RequestUiState(request = event, app = null, rule = rule, listTitle = "Ads"), requestActions)
+        }
+        composeTestRule.onNodeWithText("Ads").assertExists()
+        composeTestRule.onNodeWithText("ads-2.txt").assertExists()
+    }
+
     @Composable
     private fun AllowedRequest() {
         val event = allowedEvent

@@ -109,9 +109,10 @@ private fun TestResult(state: RequestUiState) {
                             is RuleSource.List -> FilterCatalog.title(source.url, state.listTitle)
                         }
                         Text(name, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (source is RuleSource.List && !source.url.startsWith("local://")) {
+                        val address = (source as? RuleSource.List)?.url?.removePrefix("local://")
+                        if (address != null && address != name) {
                             SelectionContainer {
-                                Text(source.url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
