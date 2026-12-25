@@ -19,13 +19,21 @@ package li.mercury.adblocker.ui
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.Posture
+import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
+import li.mercury.adblocker.core.navigation.Navigator
+import li.mercury.adblocker.core.navigation.rememberNavigationState
 import li.mercury.adblocker.core.ui.AppSnackbarHost
 import li.mercury.adblocker.core.ui.LocalHostsSnackbar
 import li.mercury.adblocker.core.ui.LocalMessageScope
@@ -33,6 +41,10 @@ import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import li.mercury.adblocker.core.ui.MessageEffect
 import li.mercury.adblocker.core.ui.MessageQueue
 import li.mercury.adblocker.core.ui.UiMessage
+import li.mercury.adblocker.feature.activity.api.navigation.ActivityNavKey
+import li.mercury.adblocker.feature.apps.api.navigation.AppsNavKey
+import li.mercury.adblocker.feature.filters.api.navigation.FiltersNavKey
+import li.mercury.adblocker.feature.overview.api.navigation.OverviewNavKey
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,6 +113,37 @@ class SnackbarLifetimeTest {
             assertEquals(1, actions)
             assertTrue(messages.pending.value.isEmpty())
         }
+    }
+
+    @OptIn(ExperimentalMaterial3AdaptiveApi::class)
+    @Test
+    fun givenAConfirmation_whenAnotherTabIsOpened_thenItStillLeavesOnTime() {
+        lateinit var navigator: Navigator
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ADBlockerTheme(useDynamicColor = false) {
+                val topLevelKeys = remember { TOP_LEVEL_DESTINATIONS.map { it.key }.toSet() }
+                val state = rememberNavigationState(startKey = OverviewNavKey, topLevelKeys = topLevelKeys)
+                navigator = remember(state) { Navigator(state) }
+                ADBlockerShell(state, navigator, WindowAdaptiveInfo(WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(412, 915), Posture())) {
+                    entry<OverviewNavKey> {
+                        MessageEffect(messages.pending, messages::onMessageShown)
+                        AppSnackbarHost()
+                    }
+                    entry<FiltersNavKey> { AppSnackbarHost() }
+                    entry<AppsNavKey> {}
+                    entry<ActivityNavKey> {}
+                }
+            }
+        }
+        messages.show(UiMessage(android.R.string.ok))
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.onNodeWithText(text).assertExists()
+        compose.runOnUiThread { navigator.navigate(FiltersNavKey) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText(text).assertExists()
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.onNodeWithText(text).assertDoesNotExist()
     }
 
     private fun showPanes(messagesOwnedByList: Boolean = false) {
