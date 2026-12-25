@@ -18,6 +18,7 @@ package li.mercury.adblocker.feature.filters.impl
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -216,6 +217,128 @@ class FiltersViewModelTest {
         assertFalse(saved.enabled)
         assertFalse(model.uiState.value.lists.single().enabled)
         assertEquals(0, downloads)
+    }
+
+    @Test
+    fun givenAListIsDownloading_whenUnsubscribedOrDisabled_thenItsDownloadStopsWithoutAFailure() = runTest {
+        for (unsubscribe in listOf(true, false)) {
+            val list = FilterList("https://lists.example/ads.txt", true, null, null, null, null)
+            var saved: FilterList? = list
+            var downloading = false
+            val lists = object : ListsRepository by unexpected() {
+                override val updateStatus = MutableStateFlow(ListUpdateStatus())
+                override suspend fun lists() = listOfNotNull(saved)
+
+                override suspend fun remove(url: String) {
+                    saved = null
+                }
+
+                override suspend fun setEnabled(url: String, enabled: Boolean) {
+                    saved = saved?.copy(enabled = enabled)
+                }
+
+                override fun updateList(url: String, force: Boolean) = flow<UpdateEvent> {
+                    downloading = true
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        downloading = false
+                    }
+                }
+            }
+            val model = newViewModel(lists)
+            val collect = backgroundScope.launch { model.uiState.collect {} }
+            runCurrent()
+            model.updateList(list.url)
+            runCurrent()
+            assertTrue(downloading)
+
+            if (unsubscribe) model.remove(list) else model.setEnabled(list, false)
+            runCurrent()
+
+            assertFalse(downloading)
+            assertEquals(listOfNotNull(saved), model.uiState.value.lists)
+            assertNull(model.uiState.value.updating)
+            val messages = if (unsubscribe) listOf(R.string.feature_filters_removed) else emptyList()
+            assertEquals(messages, model.pendingMessages.value.map { it.message.text })
+            collect.cancel()
+        }
+    }
+
+    @Test
+    fun givenAllListsAreUpdating_whenOneIsUnsubscribed_thenItLeavesAtOnceAndTheOthersGoOn() = runTest {
+        val first = FilterList("https://lists.example/first.txt", true, "First", 1, null, null)
+        val second = first.copy(url = "https://lists.example/second.txt", title = "Second")
+        val gate = CompletableDeferred<Unit>()
+        var saved = listOf(first, second)
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = saved
+
+            override suspend fun remove(url: String) {
+                saved = saved.filterNot { it.url == url }
+            }
+
+            override fun update() = flow {
+                emit(UpdateEvent.Started(2))
+                gate.await()
+                emit(UpdateEvent.Finished(updated = 1, unchanged = 0, failed = 0))
+            }
+        }
+        val model = newViewModel(lists)
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        model.updateLists()
+        runCurrent()
+
+        model.remove(first)
+        runCurrent()
+        assertEquals(listOf(second), model.uiState.value.lists)
+        assertNotNull(model.uiState.value.updating)
+
+        gate.complete(Unit)
+        runCurrent()
+        assertNull(model.uiState.value.updating)
+        assertEquals(listOf(second), model.uiState.value.lists)
+    }
+
+    @Test
+    fun givenAListIsBeingAdded_whenUnsubscribed_thenItIsRemovedAfterItWasAdded() = runTest {
+        val url = "https://lists.example/new.txt"
+        val add = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        var saved = emptyList<FilterList>()
+        val lists = object : ListsRepository by unexpected() {
+            override val updateStatus = MutableStateFlow(ListUpdateStatus())
+            override suspend fun lists() = saved
+
+            override suspend fun add(url: String) {
+                add.await()
+                calls += "add"
+                saved = listOf(FilterList(url, true, null, null, null, null))
+            }
+
+            override suspend fun remove(url: String) {
+                calls += "remove"
+                saved = emptyList()
+            }
+
+            override fun updateList(url: String, force: Boolean) = flow<UpdateEvent> { awaitCancellation() }
+        }
+        val model = newViewModel(lists)
+        backgroundScope.launch { model.uiState.collect {} }
+        runCurrent()
+        model.subscribe(url)
+        runCurrent()
+        model.remove(model.uiState.value.lists.single())
+        runCurrent()
+        assertEquals(emptyList(), calls)
+
+        add.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("add", "remove"), calls)
+        assertEquals(emptyList(), model.uiState.value.lists)
+        assertNull(model.uiState.value.updating)
     }
 
     @Test
