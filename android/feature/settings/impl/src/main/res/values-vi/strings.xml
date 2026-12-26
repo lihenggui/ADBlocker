@@ -110,7 +110,7 @@
     <string name="feature_settings_cosmetic">Ẩn phần tử trang</string>
     <string name="feature_settings_cosmetic_text">Sửa đổi các trang đã giải mã để ẩn các phần tử mà quy tắc lọc chỉ định, chẳng hạn như khung quảng cáo trống.</string>
     <string name="feature_settings_cosmetic_security">Ảnh hưởng đến bảo mật</string>
-    <string name="feature_settings_pinned_text">Các ứng dụng này tự kiểm tra chứng chỉ của các tên miền này, nên kết nối chỉ được lọc theo tên miền. Sau khi quên một tên miền, ADBlocker sẽ thử giải mã lại vào lần kết nối tiếp theo tới tên miền đó.</string>
+    <string name="feature_settings_pinned_text">Các kết nối này chỉ được lọc theo tên miền. Quên một tên miền để thử giải mã lại.</string>
     <string name="feature_settings_forget">Quên</string>
     <string name="feature_settings_forget_all">Quên tất cả</string>
     <string name="feature_settings_forget_all_title">Quên tất cả tên miền?</string>

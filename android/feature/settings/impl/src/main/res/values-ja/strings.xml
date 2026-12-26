@@ -110,7 +110,7 @@
     <string name="feature_settings_cosmetic">ページ要素を非表示</string>
     <string name="feature_settings_cosmetic_text">復号したページの内容を変更し、フィルタルールで指定された空の広告枠などの要素を非表示にします。</string>
     <string name="feature_settings_cosmetic_security">セキュリティへの影響</string>
-    <string name="feature_settings_pinned_text">これらのアプリは、該当するドメインの証明書を独自に検証するため、接続はドメインのみでフィルタリングされます。ドメインの記録を消去すると、そのドメインへの次回接続時にもう一度復号を試みます。</string>
+    <string name="feature_settings_pinned_text">これらの接続はドメインのみでフィルタリングされます。記録を消去すると、もう一度復号を試みます。</string>
     <string name="feature_settings_forget">記録を消去</string>
     <string name="feature_settings_forget_all">すべての記録を消去</string>
     <string name="feature_settings_forget_all_title">すべてのドメインの記録を消去しますか？</string>

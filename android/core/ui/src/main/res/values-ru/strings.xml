@@ -104,4 +104,15 @@
     <string name="core_ui_bundled_source_android">Android</string>
     <string name="core_ui_bundled_source_firefox">Firefox</string>
     <string name="core_ui_bundled_source_issues">Совместимость</string>
+    <string name="core_ui_certificate_accept">Разрешить приложению принимать сертификат</string>
+    <string name="core_ui_certificate_still_rejected">Приложение по-прежнему отклоняет сертификат</string>
+    <string name="core_ui_certificate_waiting">Ожидание разрешения</string>
+    <string name="core_ui_certificate_waiting_text">Нажмите «Разрешить» в уведомлении от %1$s.</string>
+    <string name="core_ui_certificate_refused">Не разрешено</string>
+    <string name="core_ui_certificate_refused_text">Также можно выбрать «%1$s» для ADBlocker в %2$s.</string>
+    <string name="core_ui_certificate_after_restart">Вступит в силу после перезапуска приложения</string>
+    <string name="core_ui_certificate_next_start">Вступит в силу при следующем запуске приложения</string>
+    <string name="core_ui_force_stop">Остановить</string>
+    <string name="core_ui_force_stopped">Приложение остановлено</string>
+    <string name="core_ui_ok">ОК</string>
 </resources>

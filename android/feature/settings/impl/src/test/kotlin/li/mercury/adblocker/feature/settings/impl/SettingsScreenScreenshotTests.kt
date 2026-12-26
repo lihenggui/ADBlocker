@@ -29,6 +29,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
+import li.mercury.adblocker.core.model.CertificateOption
+import li.mercury.adblocker.core.model.CertificateRequest
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
 import li.mercury.adblocker.core.model.FilterMethod
@@ -222,7 +224,27 @@ class SettingsScreenScreenshotTests {
 
     @Test
     fun givenPinnedHosts_whenOpened_thenListsThemByApp() {
-        capturePhone("SettingsPinnedSheet") { PinnedSheet(DemoData.pinned, emptyMap(), onForget = { _, _ -> }, onForgetAll = {}, onDismiss = {}) }
+        capturePhone("SettingsPinnedSheet") { Pinned(emptyMap()) }
+    }
+
+    @Test
+    fun givenAConnectedFramework_whenPinnedHostsAreOpened_thenEachAppHasASwitch() {
+        val certificates = mapOf(
+            DemoApp.Bank.packageName to CertificateOption(accepts = false),
+            DemoApp.Video.packageName to CertificateOption(accepts = true, stillRejects = true),
+        )
+        capturePhone("SettingsPinnedSheetSwitches") { Pinned(certificates) }
+    }
+
+    @Test
+    fun givenTheUserIsAsked_whenShown_thenSaysWhereToAllowIt() {
+        val asked = state.copy(service = state.service.copy(certificateRequest = CertificateRequest(DemoApp.Bank.packageName, "Vector")))
+        capturePhone("SettingsCertificateWaiting") { Settings(asked) }
+    }
+
+    @Composable
+    private fun Pinned(certificates: Map<String, CertificateOption>) {
+        PinnedSheet(DemoData.pinned, emptyMap(), certificates, onForget = { _, _ -> }, onCertificateChange = { _, _ -> }, onForgetAll = {}, onDismiss = {})
     }
 
     @Test

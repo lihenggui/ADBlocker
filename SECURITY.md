@@ -144,8 +144,9 @@ The filtering method determines which apps can see or trust the local CA.
   accepted when it chains to any CA Android trusts. Chains that end in
   any other CA meet the app's checks unchanged. A check that fails
   because the certificate does not name the site keeps failing. The
-  module runs only in the apps you enable in LSPosed/Vector, and accepts
-  the local CA only where the module has mounted it into the app.
+  module runs only in the apps you enable in LSPosed/Vector, there or with
+  the switch in ADBlocker, which LSPosed/Vector asks you to confirm. It
+  accepts the local CA only where the module has mounted it into the app.
 
 Connections to hosts on the exclusion lists for banks, payment services
 and other sensitive sites stay encrypted, as do connections to servers

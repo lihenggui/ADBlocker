@@ -36,6 +36,7 @@ import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
 import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
+import li.mercury.adblocker.core.data.repository.CertificateSwitch
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.HttpsRepository
 import li.mercury.adblocker.core.data.repository.PauseMutations
@@ -45,13 +46,17 @@ import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.toLoadFailure
 import li.mercury.adblocker.core.model.AppCount
 import li.mercury.adblocker.core.model.AppEntry
+import li.mercury.adblocker.core.model.CertificateOption
+import li.mercury.adblocker.core.model.CertificateRequest
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.MessageQueue
 import li.mercury.adblocker.core.ui.UiMessage
+import li.mercury.adblocker.core.ui.certificateMessage
 import li.mercury.adblocker.feature.activity.api.ActivityFilter
+import li.mercury.adblocker.core.ui.R as UiR
 
 data class AppDetailUiState(
     val loading: Boolean = true,
@@ -68,6 +73,9 @@ data class AppDetailUiState(
     val method: FilterMethod = FilterMethod.Root,
     /** Without root: whether the certificate is in the user store, which full filtering needs. */
     val certificateInstalled: Boolean = false,
+    /** Whether the LSPosed module lets this app accept our certificate; null where that is of no use, or not possible. */
+    val certificate: CertificateOption? = null,
+    val certificateRequest: CertificateRequest? = null,
 )
 
 /** How long "pause this app" lasts. */
@@ -84,6 +92,7 @@ class AppDetailViewModel @AssistedInject constructor(
     private val activityFilter: ActivityFilter,
     private val userData: UserDataRepository,
     private val https: HttpsRepository,
+    private val certificate: CertificateSwitch,
     private val changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
@@ -93,8 +102,9 @@ class AppDetailViewModel @AssistedInject constructor(
     private val loaded = MutableStateFlow(LoadedDetail())
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val uiState: StateFlow<AppDetailUiState> = loaded
-        .refreshWhileCollected(merge(changes.appChanges, reload), ::load)
+        .refreshWhileCollected(merge(changes.appChanges, certificate.changes, reload), ::load)
         .combine(pauseMutations.appPauses, ::applyPendingPause)
+        .combine(certificate.request) { state, request -> state.copy(certificateRequest = request) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppDetailUiState())
 
     fun refresh() {
@@ -128,10 +138,22 @@ class AppDetailViewModel @AssistedInject constructor(
                     appVersion = appVersion,
                 )
             }
+            readCertificate(entry, pinned.valueOrNull.orEmpty())
         }.onFailure { e ->
             loaded.update { current ->
                 LoadedDetail(current.state.copy(loading = false, failure = e.toLoadFailure()), appVersion)
             }
+        }
+    }
+
+    /** Read after the page, as it can take a root command. */
+    private suspend fun readCertificate(entry: AppEntry?, pinned: List<PinnedHost>) {
+        val personal = entry?.takeIf { it.isFiltered && it.app.profileSerial == null && !it.app.isSharedGroup }
+        val option = personal?.let { certificate.options(setOf(it.packageName), pinned)[it.packageName] }
+        loaded.update { current ->
+            // Once shown, the switch stays while the page is open, so that turning it off can be undone.
+            val shown = option?.takeIf { it.accepts || pinned.isNotEmpty() || current.state.certificate != null }
+            current.copy(state = current.state.copy(certificate = shown))
         }
     }
 
@@ -184,6 +206,19 @@ class AppDetailViewModel @AssistedInject constructor(
     fun forget(host: String?) = act {
         apps.forgetPinned(target(), host)
         messages.show(UiMessage(R.string.feature_appdetail_forgotten))
+    }
+
+    /** Has this app accept our certificate through the LSPosed module, or no longer. */
+    fun setCertificateAccepted(accept: Boolean) = act {
+        val target = target()
+        certificate.set(target, accept)?.let { effect -> messages.show(certificateMessage(effect) { forceStop(target) }) }
+    }
+
+    fun dismissCertificateRequest() = certificate.dismiss()
+
+    private fun forceStop(target: String) = act {
+        certificate.forceStop(target)
+        messages.show(UiMessage(UiR.string.core_ui_force_stopped))
     }
 
     /** Has the Activity page show this app's requests only. */

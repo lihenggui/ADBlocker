@@ -92,4 +92,15 @@
     <string name="core_ui_bundled_source_android">Android</string>
     <string name="core_ui_bundled_source_firefox">Firefox</string>
     <string name="core_ui_bundled_source_issues">兼容性</string>
+    <string name="core_ui_certificate_accept">让此应用接受证书</string>
+    <string name="core_ui_certificate_still_rejected">此应用仍不接受证书</string>
+    <string name="core_ui_certificate_waiting">等待授权</string>
+    <string name="core_ui_certificate_waiting_text">请在 %1$s 的通知中点按“允许”。</string>
+    <string name="core_ui_certificate_refused">未获得允许</string>
+    <string name="core_ui_certificate_refused_text">也可以在 %2$s 中为 ADBlocker 勾选“%1$s”。</string>
+    <string name="core_ui_certificate_after_restart">重启应用后生效</string>
+    <string name="core_ui_certificate_next_start">下次启动应用时生效</string>
+    <string name="core_ui_force_stop">强行停止</string>
+    <string name="core_ui_force_stopped">已强行停止应用</string>
+    <string name="core_ui_ok">确定</string>
 </resources>

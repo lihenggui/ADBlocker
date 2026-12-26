@@ -110,7 +110,7 @@
     <string name="feature_settings_cosmetic">隐藏页面元素</string>
     <string name="feature_settings_cosmetic_text">修改已解密的网页，隐藏过滤规则指定的元素，例如空白广告位。</string>
     <string name="feature_settings_cosmetic_security">对安全的影响</string>
-    <string name="feature_settings_pinned_text">这些应用自行校验这些域名的证书，因此相关连接仅按域名过滤。忘记某个域名后，下次连接时将重新尝试解密。</string>
+    <string name="feature_settings_pinned_text">这些连接仅按域名过滤。忘记后将重新尝试解密。</string>
     <string name="feature_settings_forget">忘记</string>
     <string name="feature_settings_forget_all">全部忘记</string>
     <string name="feature_settings_forget_all_title">忘记所有域名？</string>

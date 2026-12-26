@@ -114,7 +114,7 @@
     <string name="feature_settings_cosmetic">Ocultar elementos da página</string>
     <string name="feature_settings_cosmetic_text">Modifica páginas descriptografadas para ocultar os elementos indicados pelas regras de filtragem, como espaços vazios reservados para anúncios.</string>
     <string name="feature_settings_cosmetic_security">Impacto na segurança</string>
-    <string name="feature_settings_pinned_text">Esses apps verificam por conta própria os certificados desses domínios, por isso as conexões são filtradas só por domínio. Ao esquecer um domínio, o ADBlocker tenta descriptografar o tráfego dele de novo na próxima conexão.</string>
+    <string name="feature_settings_pinned_text">Essas conexões são filtradas só por domínio. Esqueça um domínio para tentar descriptografar de novo.</string>
     <string name="feature_settings_forget">Esquecer</string>
     <string name="feature_settings_forget_all">Esquecer todos</string>
     <string name="feature_settings_forget_all_title">Esquecer todos os domínios?</string>

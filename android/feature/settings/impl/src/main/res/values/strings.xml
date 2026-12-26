@@ -125,7 +125,7 @@
     <string name="feature_settings_cosmetic_text">Modifies decrypted pages to hide elements named by filter rules, such as empty ad frames.</string>
     <string name="feature_settings_cosmetic_security">Security implications</string>
     <!-- Security: Explains why the affected HTTPS connections remain encrypted. -->
-    <string name="feature_settings_pinned_text">These apps check the certificates of these domains themselves, so the connections are filtered by domain only. After a domain is forgotten, decryption is retried at its next connection.</string>
+    <string name="feature_settings_pinned_text">These connections are filtered by domain only. Forget a domain to retry decryption.</string>
     <!-- Clears the remembered certificate refusal for one domain. -->
     <string name="feature_settings_forget">Forget</string>
     <string name="feature_settings_forget_all">Forget all</string>

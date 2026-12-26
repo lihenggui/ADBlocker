@@ -110,7 +110,7 @@
     <string name="feature_settings_cosmetic">페이지 요소 숨기기</string>
     <string name="feature_settings_cosmetic_text">복호화된 페이지를 수정하여 빈 광고 프레임 등 필터 규칙에서 지정한 요소를 숨깁니다.</string>
     <string name="feature_settings_cosmetic_security">보안에 미치는 영향</string>
-    <string name="feature_settings_pinned_text">이 앱들은 이 도메인들의 인증서를 직접 확인하므로 연결을 도메인 기준으로만 필터링합니다. 도메인의 거부 기록을 지우면 해당 도메인에 다음번 연결할 때 복호화를 다시 시도합니다.</string>
+    <string name="feature_settings_pinned_text">이 연결은 도메인 기준으로만 필터링합니다. 기록을 지우면 복호화를 다시 시도합니다.</string>
     <string name="feature_settings_forget">기록 지우기</string>
     <string name="feature_settings_forget_all">모든 기록 지우기</string>
     <string name="feature_settings_forget_all_title">모든 도메인의 기록을 지우시겠습니까?</string>

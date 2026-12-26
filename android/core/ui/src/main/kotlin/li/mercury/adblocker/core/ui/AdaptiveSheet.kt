@@ -17,6 +17,7 @@
 package li.mercury.adblocker.core.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -47,7 +49,8 @@ import androidx.compose.ui.window.DialogProperties
  * Supplementary content over the screen: a modal bottom sheet in compact and
  * medium windows, a dialog in expanded and wider ones, where M3 swaps bottom
  * sheets out. The sheet opens fully, slides rather than fades, and has the
- * drag handle; both close on a tap outside and on back.
+ * drag handle; both close on a tap outside and on back. [snackbarHost] shows
+ * the messages of a sheet that stays open over the screen's own host.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,15 +59,19 @@ fun AdaptiveSheet(
     title: String,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
+    snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // One body for both containers, so that what it remembers survives the
     // window crossing the expanded breakpoint while it is open.
-    val body = remember(content) {
+    val body = remember(content, snackbarHost) {
         movableContentOf { modifier: Modifier, heading: String ->
-            Column(modifier) {
-                Text(heading, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp))
-                content()
+            Box {
+                Column(modifier) {
+                    Text(heading, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp))
+                    content()
+                }
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { snackbarHost() }
             }
         }
     }

@@ -112,7 +112,7 @@
     <string name="feature_settings_cosmetic">Seitenelemente ausblenden</string>
     <string name="feature_settings_cosmetic_text">Verändert entschlüsselte Seiten, um in Filterregeln angegebene Elemente auszublenden, etwa leere Werberahmen.</string>
     <string name="feature_settings_cosmetic_security">Auswirkungen auf die Sicherheit</string>
-    <string name="feature_settings_pinned_text">Diese Apps prüfen die Zertifikate dieser Domains selbst. Deshalb werden die Verbindungen nur nach Domain gefiltert. Wenn du eine Domain aus der Liste entfernst, wird beim nächsten Verbindungsaufbau erneut versucht, die Verbindung zu entschlüsseln.</string>
+    <string name="feature_settings_pinned_text">Diese Verbindungen werden nur nach Domain gefiltert. Entferne eine Domain, um die Entschlüsselung erneut zu versuchen.</string>
     <string name="feature_settings_forget">Entfernen</string>
     <string name="feature_settings_forget_all">Alle entfernen</string>
     <string name="feature_settings_forget_all_title">Alle Domains entfernen?</string>

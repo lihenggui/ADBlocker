@@ -114,7 +114,7 @@
     <string name="feature_settings_cosmetic">Ocultar elementos de página</string>
     <string name="feature_settings_cosmetic_text">Modifica las páginas descifradas para ocultar los elementos que indican las reglas de filtrado, como los marcos publicitarios vacíos.</string>
     <string name="feature_settings_cosmetic_security">Efectos en la seguridad</string>
-    <string name="feature_settings_pinned_text">Estas aplicaciones comprueban por su cuenta los certificados de estos dominios, así que las conexiones solo se filtran por dominio. Si olvidas un dominio, se volverá a intentar descifrar el tráfico en la siguiente conexión a ese dominio.</string>
+    <string name="feature_settings_pinned_text">Estas conexiones solo se filtran por dominio. Olvida un dominio para volver a intentar el descifrado.</string>
     <string name="feature_settings_forget">Olvidar</string>
     <string name="feature_settings_forget_all">Olvidar todos</string>
     <string name="feature_settings_forget_all_title">¿Olvidar todos los dominios?</string>

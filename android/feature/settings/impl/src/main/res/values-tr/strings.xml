@@ -112,7 +112,7 @@
     <string name="feature_settings_cosmetic">Sayfa öğelerini gizle</string>
     <string name="feature_settings_cosmetic_text">Filtre kurallarında belirtilen öğeleri (örneğin boş reklam çerçevelerini) gizlemek için şifresi çözülen sayfaları değiştirir.</string>
     <string name="feature_settings_cosmetic_security">Güvenliğe etkileri</string>
-    <string name="feature_settings_pinned_text">Bu uygulamalar, bu alan adlarının sertifikalarını kendileri kontrol eder. Bu yüzden bağlantılar yalnızca alan adına göre filtrelenir. Bir alan adı unutulduğunda, o alan adına sonraki bağlantıda şifre çözme yeniden denenir.</string>
+    <string name="feature_settings_pinned_text">Bu bağlantılar yalnızca alan adına göre filtrelenir. Şifre çözmeyi yeniden denemek için alan adını unutun.</string>
     <string name="feature_settings_forget">Unut</string>
     <string name="feature_settings_forget_all">Tümünü unut</string>
     <string name="feature_settings_forget_all_title">Tüm alan adları unutulsun mu?</string>

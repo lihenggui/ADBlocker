@@ -59,6 +59,7 @@ import li.mercury.adblocker.core.model.ProxyPasswordUpdate
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.model.UpdateInterval
 import li.mercury.adblocker.core.ui.AppSnackbarHost
+import li.mercury.adblocker.core.ui.CertificateRequestDialog
 import li.mercury.adblocker.core.ui.LocalCompactWindow
 import li.mercury.adblocker.core.ui.MaxContentWidth
 import li.mercury.adblocker.core.ui.MessageEffect
@@ -109,6 +110,8 @@ fun SettingsScreen(
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
         onForgetPin = viewModel::forgetPinned,
+        onCertificateChange = viewModel::setCertificateAccepted,
+        onDismissCertificateRequest = viewModel::dismissCertificateRequest,
         rootActions = RootActions(
             onRestart = viewModel::restartService,
             onTurnOnAgain = viewModel::turnOnAgain,
@@ -151,6 +154,8 @@ internal fun SettingsScreen(
     onFilteringScope: (FilteringScope) -> Unit = {},
     onCosmetic: (Boolean) -> Unit = {},
     onForgetPin: (packageName: String, host: String?) -> Unit = { _, _ -> },
+    onCertificateChange: (packageName: String, accept: Boolean) -> Unit = { _, _ -> },
+    onDismissCertificateRequest: () -> Unit = {},
     rootActions: RootActions = RootActions(),
     vpnActions: VpnActions = VpnActions(),
 ) {
@@ -161,10 +166,12 @@ internal fun SettingsScreen(
     val openCosmeticSecurity = { context.openLink(context.securityUrl()) }
     val data = state.userData
     val service = state.service
+    val pinnedShown = activeSheet == SettingsSheet.Pinned && !service.pinned.valueOrNull.isNullOrEmpty()
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = { SettingsBar(scrollBehavior, onBack) },
-        snackbarHost = { AppSnackbarHost() },
+        // The sheet shows the messages while it covers this one.
+        snackbarHost = { if (!pinnedShown) AppSnackbarHost() },
     ) { padding ->
         Column(
             Modifier.padding(padding).fillMaxSize().wrapContentWidth().widthIn(max = MaxContentWidth)
@@ -207,7 +214,8 @@ internal fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
         }
     }
-    SettingsModalSheet(activeSheet, state, onForgetPin, onForgetAllPins, onSaveProxy) { activeSheet = null }
+    SettingsModalSheet(activeSheet, state, onForgetPin, onCertificateChange, onForgetAllPins, onSaveProxy) { activeSheet = null }
+    service.certificateRequest?.let { CertificateRequestDialog(it, service.pinnedLabels[it.packageName] ?: it.packageName, onDismissCertificateRequest) }
 }
 
 @Composable
@@ -215,6 +223,7 @@ private fun SettingsModalSheet(
     sheet: SettingsSheet?,
     state: SettingsUiState,
     onForgetPin: (packageName: String, host: String?) -> Unit,
+    onCertificateChange: (packageName: String, accept: Boolean) -> Unit,
     onForgetAllPins: () -> Unit,
     onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit,
     onDismiss: () -> Unit,
@@ -222,7 +231,7 @@ private fun SettingsModalSheet(
     val service = state.service
     when (sheet) {
         SettingsSheet.Pinned -> service.pinned.valueOrNull?.takeIf { it.isNotEmpty() }?.let { pinned ->
-            PinnedSheet(pinned, service.pinnedLabels, onForget = onForgetPin, onForgetAll = onForgetAllPins, onDismiss = onDismiss)
+            PinnedSheet(pinned, service.pinnedLabels, service.certificates, onForgetPin, onCertificateChange, onForgetAllPins, onDismiss)
         }
 
         SettingsSheet.Proxy -> service.proxyConfig.valueOrNull?.let { proxy ->

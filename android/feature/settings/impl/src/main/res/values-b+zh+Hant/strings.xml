@@ -110,7 +110,7 @@
     <string name="feature_settings_cosmetic">隱藏網頁元素</string>
     <string name="feature_settings_cosmetic_text">修改已解密的網頁，隱藏過濾規則所指定的元素，例如空白的廣告框。</string>
     <string name="feature_settings_cosmetic_security">對安全性的影響</string>
-    <string name="feature_settings_pinned_text">這些應用程式會自行檢查這些網域的憑證，因此連線只會依網域過濾。清除某個網域的拒絕記錄後，下次連線到該網域時會再嘗試解密。</string>
+    <string name="feature_settings_pinned_text">這些連線只會依網域過濾。清除記錄後會再嘗試解密。</string>
     <string name="feature_settings_forget">清除記錄</string>
     <string name="feature_settings_forget_all">清除所有記錄</string>
     <string name="feature_settings_forget_all_title">要清除所有網域的拒絕記錄嗎？</string>

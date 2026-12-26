@@ -110,7 +110,7 @@
     <string name="feature_settings_cosmetic">Sembunyikan elemen halaman</string>
     <string name="feature_settings_cosmetic_text">Mengubah halaman yang sudah didekripsi untuk menyembunyikan elemen yang ditentukan oleh aturan filter, seperti bingkai iklan kosong.</string>
     <string name="feature_settings_cosmetic_security">Dampak keamanan</string>
-    <string name="feature_settings_pinned_text">Aplikasi ini memeriksa sendiri sertifikat domain tersebut, sehingga koneksinya hanya disaring berdasarkan domain. Setelah domain dilupakan, dekripsi dicoba lagi pada koneksi berikutnya ke domain itu.</string>
+    <string name="feature_settings_pinned_text">Koneksi ini hanya disaring berdasarkan domain. Lupakan domain untuk mencoba dekripsi lagi.</string>
     <string name="feature_settings_forget">Lupakan</string>
     <string name="feature_settings_forget_all">Lupakan semua</string>
     <string name="feature_settings_forget_all_title">Lupakan semua domain?</string>

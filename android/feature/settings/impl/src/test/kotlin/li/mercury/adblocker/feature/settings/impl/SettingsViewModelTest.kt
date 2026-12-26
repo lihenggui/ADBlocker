@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.apps.AppPlatformInfo
 import li.mercury.adblocker.core.data.repository.AppsRepository
+import li.mercury.adblocker.core.data.repository.CertificateSwitch
 import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.DiagnosticsRepository
@@ -57,6 +58,7 @@ import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.model.VpnStatus
 import li.mercury.adblocker.core.model.VpnTransferPart
 import li.mercury.adblocker.core.testing.MainDispatcherRule
+import li.mercury.adblocker.core.testing.TestHookScopeRepository
 import li.mercury.adblocker.core.testing.TestUserDataRepository
 import li.mercury.adblocker.core.testing.unexpected
 import org.junit.Rule
@@ -285,6 +287,7 @@ class SettingsViewModelTest {
                 userData = userData,
                 appScope = CoroutineScope(SupervisorJob() + main.testDispatcher),
             ),
+            certificate = CertificateSwitch(TestHookScopeRepository()),
             changes = changes,
         )
     }

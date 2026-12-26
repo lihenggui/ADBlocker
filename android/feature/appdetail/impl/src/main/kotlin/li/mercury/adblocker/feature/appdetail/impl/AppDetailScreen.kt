@@ -85,6 +85,7 @@ import li.mercury.adblocker.core.model.LevelReason
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.ui.AppIcon
 import li.mercury.adblocker.core.ui.AppSnackbarHost
+import li.mercury.adblocker.core.ui.CertificateRequestDialog
 import li.mercury.adblocker.core.ui.ContentKind
 import li.mercury.adblocker.core.ui.FadeThrough
 import li.mercury.adblocker.core.ui.FailureView
@@ -136,6 +137,8 @@ fun AppDetailScreen(
         modifier = modifier,
         onOpenHttps = onOpenHttps,
         onOpenWorkHttps = onOpenWorkHttps,
+        onCertificateChange = viewModel::setCertificateAccepted,
+        onDismissCertificateRequest = viewModel::dismissCertificateRequest,
     )
 }
 
@@ -156,6 +159,8 @@ internal fun AppDetailScreen(
     onOpenWorkHttps: () -> Unit = {},
     onHttpsChange: (Boolean) -> Unit = {},
     onCosmeticChange: (Boolean) -> Unit = {},
+    onCertificateChange: (Boolean) -> Unit = {},
+    onDismissCertificateRequest: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -196,10 +201,11 @@ internal fun AppDetailScreen(
                 state.loading -> LoadingIndicator()
                 state.failure != null -> FailureView(state.failure, onRetry)
                 state.entry == null -> Placeholder(AdbIcons.Apps, stringResource(R.string.feature_appdetail_not_installed))
-                else -> Details(state, state.entry, onFilterChange, onHttpsChange, onCosmeticChange, onPause, onResume, onTogglePins, onForget, onOpenActivity, onOpenHttps, onOpenWorkHttps)
+                else -> Details(state, state.entry, onFilterChange, onHttpsChange, onCosmeticChange, onCertificateChange, onPause, onResume, onTogglePins, onForget, onOpenActivity, onOpenHttps, onOpenWorkHttps)
             }
         }
     }
+    state.certificateRequest?.let { CertificateRequestDialog(it, state.entry?.app?.label ?: it.packageName, onDismissCertificateRequest) }
 }
 
 @Composable
@@ -209,6 +215,7 @@ private fun Details(
     onFilterChange: (Boolean) -> Unit,
     onHttpsChange: (Boolean) -> Unit,
     onCosmeticChange: (Boolean) -> Unit,
+    onCertificateChange: (Boolean) -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onTogglePins: () -> Unit,
@@ -260,7 +267,7 @@ private fun Details(
             // Turning filtering on or off brings what limits it, or takes it away.
             RevealNotNull(levelNote(state, entry, onOpenHttps, onOpenWorkHttps)) { Note(it.icon, it.text, it.action, it.onAction) }
             RevealNotNull(entry.filter.takeIf { entry.isFiltered }) { filter ->
-                Column { AppOverrides(filter, onHttpsChange, onCosmeticChange) }
+                Column { AppOverrides(filter, state.certificate, onHttpsChange, onCosmeticChange, onCertificateChange) }
             }
         }
         SectionHeader(stringResource(R.string.feature_appdetail_blocked))

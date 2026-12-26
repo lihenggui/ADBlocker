@@ -114,7 +114,7 @@
     <string name="feature_settings_cosmetic">Masquer les éléments de page</string>
     <string name="feature_settings_cosmetic_text">Modifie les pages déchiffrées pour masquer les éléments désignés par les règles de filtrage, comme les cadres publicitaires vides.</string>
     <string name="feature_settings_cosmetic_security">Conséquences pour la sécurité</string>
-    <string name="feature_settings_pinned_text">Ces applications vérifient elles-mêmes les certificats de ces domaines. Les connexions sont donc filtrées uniquement par domaine. Une fois un domaine oublié, le déchiffrement est retenté à sa prochaine connexion.</string>
+    <string name="feature_settings_pinned_text">Ces connexions sont filtrées uniquement par domaine. Oubliez un domaine pour retenter le déchiffrement.</string>
     <string name="feature_settings_forget">Oublier</string>
     <string name="feature_settings_forget_all">Tout oublier</string>
     <string name="feature_settings_forget_all_title">Oublier tous les domaines ?</string>

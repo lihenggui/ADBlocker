@@ -39,6 +39,7 @@ import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.apps.AppPlatformInfo
 import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
+import li.mercury.adblocker.core.data.repository.CertificateSwitch
 import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DataChanges
 import li.mercury.adblocker.core.data.repository.DiagnosticsRepository
@@ -52,6 +53,8 @@ import li.mercury.adblocker.core.data.repository.ModuleUpdate
 import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.repository.UserDataRepository
 import li.mercury.adblocker.core.data.vpn.VpnController
+import li.mercury.adblocker.core.model.CertificateOption
+import li.mercury.adblocker.core.model.CertificateRequest
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterMethod
@@ -69,9 +72,11 @@ import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.model.VpnStatus
 import li.mercury.adblocker.core.ui.MessageQueue
 import li.mercury.adblocker.core.ui.UiMessage
+import li.mercury.adblocker.core.ui.certificateMessage
 import li.mercury.adblocker.core.ui.vpnTransferMessages
 import javax.inject.Inject
 import kotlin.reflect.KProperty1
+import li.mercury.adblocker.core.ui.R as UiR
 
 /** Work the page does on root mode: under way, or failed the last time it was tried, until it is tried again. */
 enum class RootTask { Idle, Running, Failed }
@@ -105,6 +110,9 @@ data class ServiceInfo(
     /** Whether the app may show notifications: the VPN's, with its pause action. */
     val notificationsAllowed: Boolean = true,
     val pinnedLabels: Map<String, String> = emptyMap(),
+    /** The personal apps in [pinned] that the LSPosed module can let accept our certificate, by package. */
+    val certificates: Map<String, CertificateOption> = emptyMap(),
+    val certificateRequest: CertificateRequest? = null,
     val dnsConfig: ReadState<DnsConfig> = ReadState.Pending,
     val proxyConfig: ReadState<ProxyConfig> = ReadState.Pending,
     val stealthConfig: ReadState<StealthConfig> = ReadState.Pending,
@@ -135,6 +143,7 @@ class SettingsViewModel @Inject constructor(
     private val vpn: VpnController,
     private val scheduler: ListUpdateScheduler,
     private val mutations: AdvancedSettingsMutations,
+    private val certificate: CertificateSwitch,
     changes: DataChanges,
 ) : ViewModel() {
     private val messages = MessageQueue()
@@ -152,11 +161,12 @@ class SettingsViewModel @Inject constructor(
     private var statusRevision = 0L
 
     private val reload = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val uiState: StateFlow<SettingsUiState> = combine(userData.userData, service, vpn.status, appVersion, updater.state) { data, info, vpnStatus, version, update ->
+    private val shownService = service.combine(certificate.request) { info, request -> info.copy(certificateRequest = request) }
+    val uiState: StateFlow<SettingsUiState> = combine(userData.userData, shownService, vpn.status, appVersion, updater.state) { data, info, vpnStatus, version, update ->
         SettingsUiState(data, info, version, vpnStatus, update)
     }
         // An update, asked for here or not, changes what is installed.
-        .refreshWhileCollected(merge(changes.changes, reload, updater.state.drop(1).map {}), ::load)
+        .refreshWhileCollected(merge(changes.changes, certificate.changes, reload, updater.state.drop(1).map {}), ::load)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
     fun refresh() {
@@ -185,6 +195,8 @@ class SettingsViewModel @Inject constructor(
                 pinnedLabels = labels,
             )
         }
+        val certificates = pinned.valueOrNull?.let { certificate.options(personalPackages(it), it) }.orEmpty()
+        service.update { it.copy(certificates = certificates) }
         val dns = readSection { daemon.dnsConfig() }
         dns.valueOrNull?.let { mutations.rememberDns(FilterMethod.Root, it) }
         service.update { it.copy(dnsConfig = dns) }
@@ -256,13 +268,12 @@ class SettingsViewModel @Inject constructor(
         if (it is AbdException.NoRoot) ModuleState.NoRoot else ModuleState.Unavailable
     }
 
-    private suspend fun pinnedLabels(pinned: List<PinnedHost>): Map<String, String> {
-        val packages = pinned.asSequence()
-            .filter { it.profileSerial == null && !it.packageName.startsWith('@') }
-            .map(PinnedHost::packageName)
-            .toSet()
-        return platform.personalAppLabels(packages)
-    }
+    private suspend fun pinnedLabels(pinned: List<PinnedHost>): Map<String, String> = platform.personalAppLabels(personalPackages(pinned))
+
+    private fun personalPackages(pinned: List<PinnedHost>): Set<String> = pinned.asSequence()
+        .filter { it.profileSerial == null && !it.packageName.startsWith('@') }
+        .map(PinnedHost::packageName)
+        .toSet()
 
     /** Asks whether root is granted, as the root mode needs; said so if it is not, when asked for. */
     fun checkRoot() {
@@ -506,6 +517,18 @@ class SettingsViewModel @Inject constructor(
         val pinned = service.value.pinned.valueOrNull?.takeIf { it.isNotEmpty() } ?: return@busy
         pinned.map(PinnedHost::appKey).distinct().forEach { apps.forgetPinned(it, null) }
         messages.show(UiMessage(R.string.feature_settings_pinned_forgotten))
+    }
+
+    /** Has an app accept our certificate through the LSPosed module, or no longer. */
+    fun setCertificateAccepted(packageName: String, accept: Boolean) = launch {
+        certificate.set(packageName, accept)?.let { effect -> messages.show(certificateMessage(effect) { forceStop(packageName) }) }
+    }
+
+    fun dismissCertificateRequest() = certificate.dismiss()
+
+    private fun forceStop(packageName: String) = launch {
+        certificate.forceStop(packageName)
+        messages.show(UiMessage(UiR.string.core_ui_force_stopped))
     }
 
     fun exportLogs(uri: Uri) = busy {

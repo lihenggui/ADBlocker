@@ -105,4 +105,15 @@
     <string name="core_ui_bundled_source_android">Android</string>
     <string name="core_ui_bundled_source_firefox">Firefox</string>
     <string name="core_ui_bundled_source_issues">Compatibility</string>
+    <string name="core_ui_certificate_accept">Let this app accept the certificate</string>
+    <string name="core_ui_certificate_still_rejected">This app still rejects the certificate</string>
+    <string name="core_ui_certificate_waiting">Waiting for approval</string>
+    <string name="core_ui_certificate_waiting_text">Tap Allow in the notification from %1$s.</string>
+    <string name="core_ui_certificate_refused">Not allowed</string>
+    <string name="core_ui_certificate_refused_text">You can also select %1$s for ADBlocker in %2$s.</string>
+    <string name="core_ui_certificate_after_restart">Takes effect after the app restarts</string>
+    <string name="core_ui_certificate_next_start">Takes effect the next time the app starts</string>
+    <string name="core_ui_force_stop">Force stop</string>
+    <string name="core_ui_force_stopped">App force stopped</string>
+    <string name="core_ui_ok">OK</string>
 </resources>

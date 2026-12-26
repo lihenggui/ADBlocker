@@ -24,8 +24,9 @@ archive, where root managers look for them.
   `./gradlew :benchmarks:connectedBenchmarkReleaseAndroidTest` on a physical
   device to compare startup with and without precompilation.
 - `hook/`: the LSPosed module (libxposed API 102, `META-INF/xposed/`, no
-  fixed scope), loaded only into the apps the user enables it for in
-  LSPosed. It lets their own certificate checks accept a chain that ends
+  fixed scope), loaded only into the apps the user enables it for, in
+  LSPosed or with the switch in the app (`CertificateSwitch`, which reaches
+  the framework through `core/data`'s `hook/`). It lets their own certificate checks accept a chain that ends
   in the root module's local root (`PinPolicy`), and runs each check as
   the app wrote it first (`relaxed`). Its tests make certificates as
   `abd-engine/src/ca.rs` does.

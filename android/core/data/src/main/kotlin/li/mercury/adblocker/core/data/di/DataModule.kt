@@ -25,6 +25,8 @@ import li.mercury.adblocker.core.data.AbdClient
 import li.mercury.adblocker.core.data.DefaultAbdClient
 import li.mercury.adblocker.core.data.apps.AndroidAppPlatformInfo
 import li.mercury.adblocker.core.data.apps.AppPlatformInfo
+import li.mercury.adblocker.core.data.hook.HookFrameworkSource
+import li.mercury.adblocker.core.data.hook.XposedFrameworkSource
 import li.mercury.adblocker.core.data.repository.AbdActivityRepository
 import li.mercury.adblocker.core.data.repository.AbdDaemonRepository
 import li.mercury.adblocker.core.data.repository.AbdListsRepository
@@ -39,12 +41,14 @@ import li.mercury.adblocker.core.data.repository.DaemonRepository
 import li.mercury.adblocker.core.data.repository.DataStoreUserDataRepository
 import li.mercury.adblocker.core.data.repository.DefaultAppsRepository
 import li.mercury.adblocker.core.data.repository.DefaultFilterMethodRepository
+import li.mercury.adblocker.core.data.repository.DefaultHookScopeRepository
 import li.mercury.adblocker.core.data.repository.DefaultHttpsRepository
 import li.mercury.adblocker.core.data.repository.DeviceRepository
 import li.mercury.adblocker.core.data.repository.DiagnosticsRepository
 import li.mercury.adblocker.core.data.repository.DocumentWriter
 import li.mercury.adblocker.core.data.repository.FileRuleDraftStore
 import li.mercury.adblocker.core.data.repository.FilterMethodRepository
+import li.mercury.adblocker.core.data.repository.HookScopeRepository
 import li.mercury.adblocker.core.data.repository.HttpsRepository
 import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.ModuleRepository
@@ -71,6 +75,10 @@ internal abstract class DataModule {
     @Binds abstract fun filterMethod(impl: DefaultFilterMethodRepository): FilterMethodRepository
 
     @Binds abstract fun https(impl: DefaultHttpsRepository): HttpsRepository
+
+    @Binds abstract fun hookFrameworkSource(impl: XposedFrameworkSource): HookFrameworkSource
+
+    @Binds abstract fun hookScopeRepository(impl: DefaultHookScopeRepository): HookScopeRepository
 
     @Binds abstract fun documentWriter(impl: ContentDocumentWriter): DocumentWriter
 

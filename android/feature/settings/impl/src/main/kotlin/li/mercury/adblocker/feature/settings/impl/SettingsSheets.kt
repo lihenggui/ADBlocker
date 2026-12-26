@@ -38,8 +38,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.CertificateOption
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.ui.AdaptiveSheet
+import li.mercury.adblocker.core.ui.AppSnackbarHost
+import li.mercury.adblocker.core.ui.CertificateItem
 import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedItem
@@ -48,12 +51,21 @@ import li.mercury.adblocker.core.ui.profileAppLabel
 /**
  * The hosts that apps would not accept our certificate for, by app, each to
  * be forgotten on its own, or all at once after a confirmation. They are read
- * from the daemon when shown, and never kept.
+ * from the daemon when shown, and never kept. An app in [certificates] has the
+ * switch that lets it accept our certificate.
  */
 @Composable
-internal fun PinnedSheet(pinned: List<PinnedHost>, labels: Map<String, String>, onForget: (String, String?) -> Unit, onForgetAll: () -> Unit, onDismiss: () -> Unit) {
+internal fun PinnedSheet(
+    pinned: List<PinnedHost>,
+    labels: Map<String, String>,
+    certificates: Map<String, CertificateOption>,
+    onForget: (String, String?) -> Unit,
+    onCertificateChange: (packageName: String, accept: Boolean) -> Unit,
+    onForgetAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var confirming by rememberSaveable { mutableStateOf(false) }
-    AdaptiveSheet(onDismiss = onDismiss, title = stringResource(R.string.feature_settings_pinned)) {
+    AdaptiveSheet(onDismiss = onDismiss, title = stringResource(R.string.feature_settings_pinned), snackbarHost = { AppSnackbarHost() }) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(
                 stringResource(R.string.feature_settings_pinned_text),
@@ -69,15 +81,21 @@ internal fun PinnedSheet(pinned: List<PinnedHost>, labels: Map<String, String>, 
                     else -> labels[app.packageName] ?: app.packageName
                 }
                 SectionHeader(label, trailing = hosts.size.toString())
-                SegmentedGroup(hosts.size) { index ->
-                    val host = hosts[index].host
-                    SegmentedItem(
-                        index = index,
-                        count = hosts.size,
-                        headline = host,
-                        headlineStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                        trailing = { TextButton(onClick = { onForget(appKey, host) }) { Text(stringResource(R.string.feature_settings_forget)) } },
-                    )
+                val certificate = certificates[appKey]
+                val count = if (certificate == null) hosts.size else hosts.size + 1
+                SegmentedGroup(count) { index ->
+                    val host = hosts.getOrNull(index)?.host
+                    if (host != null) {
+                        SegmentedItem(
+                            index = index,
+                            count = count,
+                            headline = host,
+                            headlineStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                            trailing = { TextButton(onClick = { onForget(appKey, host) }) { Text(stringResource(R.string.feature_settings_forget)) } },
+                        )
+                    } else if (certificate != null) {
+                        CertificateItem(index, count, certificate, onChange = { onCertificateChange(app.packageName, it) })
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {

@@ -26,7 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import li.mercury.adblocker.core.designsystem.icon.AdbIcons
+import li.mercury.adblocker.core.model.CertificateOption
 import li.mercury.adblocker.core.model.FilteredApp
+import li.mercury.adblocker.core.ui.CertificateItem
 import li.mercury.adblocker.core.ui.SectionHeader
 import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedToggleItem
@@ -35,29 +37,34 @@ import li.mercury.adblocker.core.ui.SegmentedToggleItem
 @Composable
 internal fun AppOverrides(
     filter: FilteredApp,
+    certificate: CertificateOption?,
     onHttpsChange: (Boolean) -> Unit,
     onCosmeticChange: (Boolean) -> Unit,
+    onCertificateChange: (Boolean) -> Unit,
 ) {
     SectionHeader(stringResource(R.string.feature_appdetail_filtering_options))
-    SegmentedGroup(2) { index ->
-        if (index == 0) {
-            OverrideRow(
+    val count = if (certificate == null) 2 else 3
+    SegmentedGroup(count) { index ->
+        when (index) {
+            0 -> OverrideRow(
                 index = 0,
-                count = 2,
+                count = count,
                 title = R.string.feature_appdetail_https_filtering,
                 summary = R.string.feature_appdetail_https_filtering_text,
                 checked = filter.httpsEnabled,
                 onChange = onHttpsChange,
             )
-        } else {
-            OverrideRow(
+
+            1 -> OverrideRow(
                 index = 1,
-                count = 2,
+                count = count,
                 title = R.string.feature_appdetail_cosmetic,
                 summary = R.string.feature_appdetail_cosmetic_text,
                 checked = filter.cosmeticEnabled,
                 onChange = onCosmeticChange,
             )
+
+            else -> certificate?.let { CertificateItem(index, count, it, onCertificateChange) }
         }
     }
 }

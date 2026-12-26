@@ -32,6 +32,8 @@ internal fun Project.configureLicensee() {
         allowUrl("https://opensource.org/licenses/MIT")
         allowUrl("https://opensource.org/license/mit")
         allowUrl("http://opensource.org/licenses/BSD-2-Clause")
+        // libxposed, Apache-2.0.
+        allowUrl("https://github.com/libxposed/service/blob/master/LICENSE")
         // The Android SDK's own artifacts.
         allowUrl("https://developer.android.com/studio/terms.html")
         // Published through JitPack without license metadata; Apache-2.0

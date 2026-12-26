@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.AppEntry
 import li.mercury.adblocker.core.model.AppUnavailableReason
+import li.mercury.adblocker.core.model.CertificateOption
+import li.mercury.adblocker.core.model.CertificateRequest
 import li.mercury.adblocker.core.model.FilterLevel
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteredApp
@@ -164,6 +166,17 @@ class AppDetailScreenScreenshotTests {
     @Test
     fun givenBankFilteredByDomain_whenShown_thenExplainsWhy() {
         capturePhone("AppDetailBank") { Detail(state(DemoApp.Bank).copy(pinnedExpanded = true)) }
+    }
+
+    @Test
+    fun givenTheModuleDoesNotHelp_whenShown_thenTheSwitchSaysSo() {
+        capturePhone("AppDetailCertificate") { Detail(state(DemoApp.Bank).copy(certificate = CertificateOption(accepts = true, stillRejects = true))) }
+    }
+
+    @Test
+    fun givenTheUserDidNotAllowIt_whenShown_thenSaysHowToSelectTheApp() {
+        val refused = CertificateRequest(DemoApp.Bank.packageName, "Vector", refused = true)
+        capturePhone("AppDetailCertificateRefused") { Detail(state(DemoApp.Bank).copy(certificate = CertificateOption(accepts = false), certificateRequest = refused)) }
     }
 
     @Test

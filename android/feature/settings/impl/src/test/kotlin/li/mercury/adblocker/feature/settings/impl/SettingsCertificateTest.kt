@@ -1,0 +1,147 @@
+/*
+ * Copyright (C) 2026 Mercury Li
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package li.mercury.adblocker.feature.settings.impl
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import li.mercury.adblocker.core.data.apps.AppPlatformInfo
+import li.mercury.adblocker.core.data.repository.AppsRepository
+import li.mercury.adblocker.core.data.repository.CertificateSwitch
+import li.mercury.adblocker.core.data.repository.DataChanges
+import li.mercury.adblocker.core.data.repository.ModuleRepository
+import li.mercury.adblocker.core.data.repository.ModuleUpdater
+import li.mercury.adblocker.core.data.vpn.VpnController
+import li.mercury.adblocker.core.model.CertificateOption
+import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.PinnedHost
+import li.mercury.adblocker.core.model.UserData
+import li.mercury.adblocker.core.model.VpnStatus
+import li.mercury.adblocker.core.testing.MainDispatcherRule
+import li.mercury.adblocker.core.testing.TestHookScopeRepository
+import li.mercury.adblocker.core.testing.TestUserDataRepository
+import li.mercury.adblocker.core.testing.unexpected
+import org.junit.Rule
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import li.mercury.adblocker.core.ui.R as UiR
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsCertificateTest {
+    @get:Rule
+    val main = MainDispatcherRule()
+
+    private val news = "com.example.news"
+    private val hook = TestHookScopeRepository()
+    private val userData = TestUserDataRepository(UserData(filterMethod = FilterMethod.Root))
+    private val pin = PinnedHost(news, "news.example", Instant.EPOCH)
+
+    private fun viewModel(pinned: List<PinnedHost>): SettingsViewModel {
+        val module = unexpected<ModuleRepository>()
+        return SettingsViewModel(
+            platform = object : AppPlatformInfo by unexpected() {
+                override suspend fun personalAppLabels(packages: Set<String>) = packages.associateWith { "News" }
+            },
+            userData = userData,
+            daemon = unexpected(),
+            module = module,
+            updater = ModuleUpdater(userData, module),
+            apps = object : AppsRepository by unexpected() {
+                override suspend fun pinned(packageName: String?) = pinned
+            },
+            diagnostics = unexpected(),
+            methods = unexpected(),
+            https = unexpected(),
+            vpn = object : VpnController by unexpected() {
+                override val status = MutableStateFlow(VpnStatus())
+            },
+            scheduler = unexpected(),
+            mutations = AdvancedSettingsMutations(unexpected(), unexpected(), userData, CoroutineScope(SupervisorJob() + main.testDispatcher)),
+            certificate = CertificateSwitch(hook),
+            changes = DataChanges(),
+        )
+    }
+
+    private fun TestScope.show(viewModel: SettingsViewModel) {
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+    }
+
+    @Test
+    fun givenRefusedHosts_whenShown_thenOnlyPersonalAppsHaveASwitch() = runTest {
+        hook.connect()
+        val viewModel = viewModel(listOf(pin, pin.copy(packageName = "com.example.work", profileSerial = 37), pin.copy(packageName = "@com.example.suite")))
+        show(viewModel)
+
+        assertEquals(mapOf(news to CertificateOption(accepts = false)), viewModel.uiState.value.service.certificates)
+    }
+
+    @Test
+    fun givenNoFramework_whenOneConnects_thenTheSwitchAppears() = runTest {
+        val viewModel = viewModel(listOf(pin))
+        show(viewModel)
+        assertEquals(emptyMap(), viewModel.uiState.value.service.certificates)
+
+        hook.connect(news)
+        runCurrent()
+
+        assertEquals(mapOf(news to CertificateOption(accepts = true)), viewModel.uiState.value.service.certificates)
+    }
+
+    @Test
+    fun givenARunningApp_whenSwitchedOff_thenTheRestartIsOffered() = runTest {
+        hook.connect(news)
+        hook.running = setOf(news)
+        val viewModel = viewModel(listOf(pin))
+        show(viewModel)
+
+        viewModel.setCertificateAccepted(news, false)
+        runCurrent()
+
+        assertEquals(mapOf(news to CertificateOption(accepts = false)), viewModel.uiState.value.service.certificates)
+        val message = viewModel.pendingMessages.value.single().message
+        assertEquals(UiR.string.core_ui_certificate_after_restart, message.text)
+        requireNotNull(message.onAction).invoke()
+        runCurrent()
+        assertEquals(listOf(news), hook.forceStopped)
+    }
+
+    @Test
+    fun givenARequest_whenDeniedAndDismissed_thenTheSwitchStaysOff() = runTest {
+        hook.connect()
+        val viewModel = viewModel(listOf(pin))
+        show(viewModel)
+        viewModel.setCertificateAccepted(news, true)
+        runCurrent()
+
+        hook.answer(approved = false)
+        runCurrent()
+        assertEquals(true, viewModel.uiState.value.service.certificateRequest?.refused)
+        viewModel.dismissCertificateRequest()
+        runCurrent()
+
+        assertEquals(null, viewModel.uiState.value.service.certificateRequest)
+        assertEquals(mapOf(news to CertificateOption(accepts = false)), viewModel.uiState.value.service.certificates)
+        assertEquals(emptyList(), viewModel.pendingMessages.value)
+    }
+}

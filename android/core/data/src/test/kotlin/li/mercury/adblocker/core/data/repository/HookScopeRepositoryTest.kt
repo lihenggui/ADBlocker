@@ -1,0 +1,238 @@
+/*
+ * Copyright (C) 2026 Mercury Li
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package li.mercury.adblocker.core.data.repository
+
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import li.mercury.adblocker.core.data.AbdException
+import li.mercury.adblocker.core.data.apps.AppProcesses
+import li.mercury.adblocker.core.data.hook.HookFramework
+import li.mercury.adblocker.core.data.hook.HookFrameworkSource
+import li.mercury.adblocker.core.data.root.CommandResult
+import li.mercury.adblocker.core.data.root.RootShell
+import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.HookScope
+import li.mercury.adblocker.core.model.UserData
+import li.mercury.adblocker.core.testing.TestUserDataRepository
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE)
+@OptIn(ExperimentalCoroutinesApi::class)
+class HookScopeRepositoryTest {
+    private val news = "com.example.news"
+    private val now = Instant.parse("2026-12-26T12:00:00Z")
+    private val userData = TestUserDataRepository(UserData(filterMethod = FilterMethod.Root))
+    private val framework = FakeFramework()
+    private val source = object : HookFrameworkSource {
+        override val framework = MutableStateFlow<HookFramework?>(this@HookScopeRepositoryTest.framework)
+    }
+    private val commands = mutableListOf<String>()
+    private var processes = CommandResult(true, 0, "", "")
+
+    private class FakeFramework : HookFramework {
+        var packages = emptySet<String>()
+        var hooked: Set<Int>? = emptySet()
+        var failure: RuntimeException? = null
+        var onAnswer: ((Boolean) -> Unit)? = null
+
+        override val name = "Vector"
+
+        override fun scope(): Set<String> {
+            failure?.let { throw it }
+            return packages
+        }
+
+        override fun requestScope(packageName: String, onAnswer: (Boolean) -> Unit) {
+            this.onAnswer = onAnswer
+        }
+
+        override fun removeScope(packageName: String) {
+            packages = packages - packageName
+        }
+
+        override fun hookedProcesses(): Set<Int>? = hooked
+    }
+
+    private fun TestScope.repository(): HookScopeRepository {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val shell = object : RootShell(dispatcher) {
+            override suspend fun run(command: String, label: String, timeoutSeconds: Int): CommandResult {
+                commands += command
+                return processes
+            }
+        }
+        val application = RuntimeEnvironment.getApplication()
+        return DefaultHookScopeRepository(source, AppProcesses(application, shell, { Clock.fixed(now, ZoneOffset.UTC) }), userData, dispatcher)
+    }
+
+    private fun install(name: String, uid: Int) = shadowOf(RuntimeEnvironment.getApplication().packageManager).installPackage(
+        PackageInfo().apply {
+            packageName = name
+            applicationInfo = ApplicationInfo().apply {
+                packageName = name
+                this.uid = uid
+            }
+        },
+    )
+
+    private fun running(vararg lines: String) {
+        processes = CommandResult(true, 0, (listOf("  UID   PID     ELAPSED") + lines).joinToString("\n"), "")
+    }
+
+    @Test
+    fun givenAConnectedFramework_whenTheScopeIsRead_thenItsNameAndAppsAreGiven() = runTest {
+        framework.packages = setOf(news)
+
+        assertEquals(HookScope("Vector", setOf(news)), repository().scope())
+    }
+
+    @Test
+    fun givenVpnMode_whenTheScopeIsRead_thenThereIsNone() = runTest {
+        userData.userData.value = UserData(filterMethod = FilterMethod.Vpn)
+
+        assertNull(repository().scope())
+    }
+
+    @Test
+    fun givenAFrameworkThatIsGone_whenTheScopeIsRead_thenThereIsNone() = runTest {
+        framework.failure = IllegalStateException("dead")
+        assertNull(repository().scope())
+
+        source.framework.value = null
+        assertNull(repository().scope())
+    }
+
+    @Test
+    fun givenEveryProcessHooked_whenLoadedSinceIsRead_thenItIsTheStartOfTheOldest() = runTest {
+        install(news, uid = 10_123)
+        framework.hooked = setOf(41, 42)
+        running("10123    41       02:05", "10123    42 1-00:00:10", "10999    43       00:01")
+
+        assertEquals(mapOf(news to now.minusSeconds(86_410)), repository().loadedSince(setOf(news, "com.example.missing")))
+    }
+
+    @Test
+    fun givenAProcessFromBeforeTheModule_whenLoadedSinceIsRead_thenTheAppIsLeftOut() = runTest {
+        install(news, uid = 10_123)
+        framework.hooked = setOf(41)
+        running("10123    41       02:05", "10123    42    01:00:00")
+
+        assertEquals(emptyMap(), repository().loadedSince(setOf(news)))
+    }
+
+    @Test
+    fun givenAFrameworkThatCannotTell_whenLoadedSinceIsRead_thenNoCommandIsRun() = runTest {
+        framework.hooked = null
+
+        assertEquals(emptyMap(), repository().loadedSince(setOf(news)))
+        assertEquals(emptyList(), commands)
+    }
+
+    @Test
+    fun givenARequest_whenAllowed_thenTheChangeIsTold() = runTest {
+        val repository = repository()
+        var changes = 0
+        backgroundScope.launch { repository.changes.collect { changes++ } }
+        val approved = async { repository.request(news) }
+        runCurrent()
+        assertEquals(0, changes)
+
+        framework.onAnswer!!(true)
+        framework.onAnswer!!(false)
+        runCurrent()
+
+        assertTrue(approved.await())
+        assertEquals(1, changes)
+    }
+
+    @Test
+    fun givenARequest_whenNobodyAnswers_thenItEndsAfterTwoMinutes() = runTest {
+        val approved = async { repository().request(news) }
+        advanceTimeBy(2.minutes)
+        assertTrue(approved.isActive)
+        runCurrent()
+
+        assertFalse(approved.await())
+    }
+
+    @Test
+    fun givenNoFramework_whenChanged_thenItFails() = runTest {
+        source.framework.value = null
+
+        assertFailsWith<AbdException.CommandFailed> { repository().request(news) }
+        assertFailsWith<AbdException.CommandFailed> { repository().remove(news) }
+    }
+
+    @Test
+    fun givenAnEnabledApp_whenRemoved_thenTheChangeIsTold() = runTest {
+        framework.packages = setOf(news)
+        val repository = repository()
+        var changes = 0
+        backgroundScope.launch { repository.changes.collect { changes++ } }
+        runCurrent()
+
+        repository.remove(news)
+        runCurrent()
+
+        assertEquals(HookScope("Vector", emptySet()), repository.scope())
+        assertEquals(1, changes)
+    }
+
+    @Test
+    fun givenAnApp_whenItsProcessesAreRead_thenItRunsOnlyWithOneOfItsOwn() = runTest {
+        install(news, uid = 10_123)
+        val repository = repository()
+        running("10999    43       00:01")
+        assertFalse(repository.isRunning(news))
+
+        running("10123    41       00:01")
+        assertTrue(repository.isRunning(news))
+    }
+
+    @Test
+    fun givenAnApp_whenForceStopped_thenOnlyThatPersonalAppIsNamed() = runTest {
+        repository().forceStop(news)
+        assertEquals(listOf("am force-stop --user 0 'com.example.news'"), commands)
+
+        processes = CommandResult(false, 1, "", "")
+        assertFailsWith<AbdException.CommandFailed> { repository().forceStop(news) }
+    }
+}

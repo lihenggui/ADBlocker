@@ -100,4 +100,15 @@
     <string name="core_ui_bundled_source_android">Android</string>
     <string name="core_ui_bundled_source_firefox">Firefox</string>
     <string name="core_ui_bundled_source_issues">Compatibilidad</string>
+    <string name="core_ui_certificate_accept">Permitir que esta aplicación acepte el certificado</string>
+    <string name="core_ui_certificate_still_rejected">Esta aplicación sigue rechazando el certificado</string>
+    <string name="core_ui_certificate_waiting">Esperando autorización</string>
+    <string name="core_ui_certificate_waiting_text">Toca «Permitir» en la notificación de %1$s.</string>
+    <string name="core_ui_certificate_refused">No permitido</string>
+    <string name="core_ui_certificate_refused_text">También puedes seleccionar %1$s para ADBlocker en %2$s.</string>
+    <string name="core_ui_certificate_after_restart">Se aplicará al reiniciar la aplicación</string>
+    <string name="core_ui_certificate_next_start">Se aplicará la próxima vez que se inicie la aplicación</string>
+    <string name="core_ui_force_stop">Forzar detención</string>
+    <string name="core_ui_force_stopped">Aplicación detenida</string>
+    <string name="core_ui_ok">Aceptar</string>
 </resources>

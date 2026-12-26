@@ -116,7 +116,7 @@
     <string name="feature_settings_cosmetic">Скрывать элементы страниц</string>
     <string name="feature_settings_cosmetic_text">Изменяет расшифрованные страницы, чтобы скрыть указанные в правилах фильтрации элементы, например пустые рекламные блоки.</string>
     <string name="feature_settings_cosmetic_security">Влияние на безопасность</string>
-    <string name="feature_settings_pinned_text">Указанные приложения сами проверяют сертификаты этих доменов, поэтому соединения фильтруются только по домену. Если забыть домен, при следующем подключении расшифровка повторится.</string>
+    <string name="feature_settings_pinned_text">Эти соединения фильтруются только по домену. Забудьте домен, чтобы повторить расшифровку.</string>
     <string name="feature_settings_forget">Забыть</string>
     <string name="feature_settings_forget_all">Забыть все</string>
     <string name="feature_settings_forget_all_title">Забыть все домены?</string>
