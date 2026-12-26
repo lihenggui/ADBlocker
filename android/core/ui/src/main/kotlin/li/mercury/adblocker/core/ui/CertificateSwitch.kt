@@ -72,7 +72,7 @@ fun CertificateRequestDialog(request: CertificateRequest, appLabel: String, onDi
                 if (request.refused) {
                     stringResource(R.string.core_ui_certificate_refused_text, appLabel, request.framework)
                 } else {
-                    stringResource(R.string.core_ui_certificate_waiting_text, request.framework)
+                    stringResource(R.string.core_ui_certificate_waiting_text)
                 },
             )
         },

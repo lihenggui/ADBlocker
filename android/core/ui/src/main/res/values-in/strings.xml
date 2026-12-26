@@ -95,7 +95,7 @@
     <string name="core_ui_certificate_accept">Izinkan aplikasi ini menerima sertifikat</string>
     <string name="core_ui_certificate_still_rejected">Aplikasi ini masih menolak sertifikat</string>
     <string name="core_ui_certificate_waiting">Menunggu persetujuan</string>
-    <string name="core_ui_certificate_waiting_text">Izinkan permintaan di notifikasi dari %1$s.</string>
+    <string name="core_ui_certificate_waiting_text">Setujui permintaan cakupan dari ADBlocker di panel notifikasi.</string>
     <string name="core_ui_certificate_refused">Tidak diizinkan</string>
     <string name="core_ui_certificate_refused_text">%1$s juga dapat dipilih untuk ADBlocker di %2$s.</string>
     <string name="core_ui_certificate_after_restart">Berlaku setelah %1$s dimulai ulang</string>

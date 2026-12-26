@@ -103,7 +103,7 @@
     <string name="core_ui_certificate_accept">Permitir que esta aplicación acepte el certificado</string>
     <string name="core_ui_certificate_still_rejected">Esta aplicación sigue rechazando el certificado</string>
     <string name="core_ui_certificate_waiting">Esperando autorización</string>
-    <string name="core_ui_certificate_waiting_text">Autoriza la solicitud en la notificación de %1$s.</string>
+    <string name="core_ui_certificate_waiting_text">Aprueba la solicitud de alcance de ADBlocker en el panel de notificaciones.</string>
     <string name="core_ui_certificate_refused">No permitido</string>
     <string name="core_ui_certificate_refused_text">También puedes seleccionar %1$s para ADBlocker en %2$s.</string>
     <string name="core_ui_certificate_after_restart">Se aplicará al reiniciar %1$s</string>

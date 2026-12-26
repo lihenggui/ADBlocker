@@ -95,7 +95,7 @@
     <string name="core_ui_certificate_accept">Cho phép ứng dụng này chấp nhận chứng chỉ</string>
     <string name="core_ui_certificate_still_rejected">Ứng dụng này vẫn từ chối chứng chỉ</string>
     <string name="core_ui_certificate_waiting">Đang chờ cho phép</string>
-    <string name="core_ui_certificate_waiting_text">Hãy cho phép yêu cầu trong thông báo của %1$s.</string>
+    <string name="core_ui_certificate_waiting_text">Hãy chấp thuận yêu cầu phạm vi của ADBlocker trong ngăn thông báo.</string>
     <string name="core_ui_certificate_refused">Chưa được cho phép</string>
     <string name="core_ui_certificate_refused_text">Bạn cũng có thể chọn %1$s cho ADBlocker trong %2$s.</string>
     <string name="core_ui_certificate_after_restart">Có hiệu lực sau khi %1$s khởi động lại</string>

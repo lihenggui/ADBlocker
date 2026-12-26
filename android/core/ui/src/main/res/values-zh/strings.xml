@@ -95,7 +95,7 @@
     <string name="core_ui_certificate_accept">让此应用接受证书</string>
     <string name="core_ui_certificate_still_rejected">此应用仍不接受证书</string>
     <string name="core_ui_certificate_waiting">等待授权</string>
-    <string name="core_ui_certificate_waiting_text">请在 %1$s 的通知中允许此请求。</string>
+    <string name="core_ui_certificate_waiting_text">请在通知栏中允许 ADBlocker 的作用域请求。</string>
     <string name="core_ui_certificate_refused">未获得允许</string>
     <string name="core_ui_certificate_refused_text">也可以在 %2$s 中为 ADBlocker 勾选“%1$s”。</string>
     <string name="core_ui_certificate_after_restart">重启“%1$s”后生效</string>
