@@ -110,8 +110,13 @@ background, tap **Allow background use** in **Overview**, or turn on **Settings
 ### Can I use another VPN or a proxy?
 
 In root mode, yes. ADBlocker leaves Android's VPN free, and the rules of apps
-such as Clash Meta still see which app each connection belongs to. In VPN mode,
-set your proxy in **Settings › Outbound proxy**.
+such as Clash Meta still see which app each connection belongs to. If the VPN
+app adds an HTTP proxy of its own, turn that proxy off. Otherwise Chrome and
+other apps connect to it directly, and ADBlocker cannot filter what goes
+through it. In Clash Meta for Android, stop Clash first, then turn off **System
+Proxy** in **Settings › Network**.
+
+In VPN mode, set your proxy in ADBlocker under **Settings › Outbound proxy**.
 
 ### Do I need LSPosed or Vector?
 
