@@ -59,8 +59,10 @@ whom, and whether it is one to carry at all (`capture::admitted`,
   give `conduct` another way to reach the network.
 - A handshake the client ends with an alert about our certificate pins the
   host at once; one that just ends counts towards `SILENT_LIMIT`.
-- IPv6 is left alone only after connections found *no way* (`mitm::no_way`)
-  and a probe of a server reached before fails too (`daemon/ipv6.rs`). Anything
+- IPv6 is left alone only after connections in a row found *no way*
+  (`mitm::no_way`) or three /64 networks in a row did not answer a SYN that
+  left the device (`capture::left_the_device`), and a probe of a server
+  reached before, if there is one, fails too (`daemon/ipv6.rs`). Anything
   less lets an app turn filtering off for every app.
 
 ## A lookup

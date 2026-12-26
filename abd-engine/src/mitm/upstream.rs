@@ -12,9 +12,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::collections::BTreeSet;
 use std::future::Future;
+use std::net::IpAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::task::{Context as TaskContext, Poll};
 use std::time::Duration;
 
@@ -31,23 +32,47 @@ use crate::relay;
 
 /// What a connection can tell the main loop.
 pub enum Event {
-    /// Several IPv6 connections in a row found no way to their server.
+    /// Several IPv6 connections in a row found no way to their server, or
+    /// no answer from different networks.
     /// That is how a network without IPv6 looks, and also an app
     /// connecting to addresses it knows lead nowhere: for the main loop
     /// to find out which.
     V6Suspect,
 }
 
-/// Connections in a row that found no way, with no success between,
-/// before IPv6 is doubted.
+/// Connections in a row that found no way, or /64 networks in a row that
+/// did not answer, with no success between, before IPv6 is doubted.
 const V6_FAILURES: u32 = 3;
 
 #[derive(Default)]
-pub struct Ipv6Health {
+struct Ipv6Record {
     /// IPv6 connections in a row that found no way to the server.
-    failures: AtomicU32,
+    failures: u32,
+    silent: BTreeSet<u64>,
+    successes: u32,
     /// An IPv6 server that was reached, to try again when it seems none can.
-    reached: std::sync::Mutex<Option<Origin>>,
+    reached: Option<Origin>,
+}
+
+impl Ipv6Record {
+    fn doubted(&self) -> bool {
+        self.failures >= V6_FAILURES || self.silent.len() >= V6_FAILURES as usize
+    }
+
+    fn clear(&mut self) {
+        self.failures = 0;
+        self.silent.clear();
+    }
+}
+
+pub struct Ipv6Doubt {
+    pub reached: Option<Origin>,
+    successes: u32,
+}
+
+#[derive(Default)]
+pub struct Ipv6Health {
+    record: std::sync::Mutex<Ipv6Record>,
     events: Option<mpsc::UnboundedSender<Event>>,
 }
 
@@ -59,32 +84,50 @@ impl Ipv6Health {
         }
     }
 
-    pub fn last_reached(&self) -> Option<Origin> {
-        *self.reached.lock().unwrap()
+    pub fn doubt(&self) -> Option<Ipv6Doubt> {
+        let record = self.record.lock().unwrap();
+        record.doubted().then(|| Ipv6Doubt {
+            reached: record.reached,
+            successes: record.successes,
+        })
+    }
+
+    pub fn settle(&self, doubt: &Ipv6Doubt) -> bool {
+        let mut record = self.record.lock().unwrap();
+        let unanswered = record.successes == doubt.successes;
+        if unanswered {
+            record.clear();
+        }
+        unanswered
     }
 
     pub fn reset(&self) {
-        self.failures.store(0, Relaxed);
+        self.record.lock().unwrap().clear();
     }
 
     fn observed(&self, origin: Origin, result: &std::io::Result<TcpStream>) {
         let Some(events) = &self.events else { return };
-        if !origin.dst.is_ipv6() {
+        let IpAddr::V6(ip) = origin.dst.ip() else {
             return;
-        }
+        };
+        let mut record = self.record.lock().unwrap();
+        let doubted = record.doubted();
         match result {
             Ok(_) => {
-                self.reset();
-                *self.reached.lock().unwrap() = Some(origin);
+                record.clear();
+                record.successes = record.successes.wrapping_add(1);
+                record.reached = Some(origin);
             }
-            // A server that refuses, or does not answer, says nothing
-            // about the network.
-            Err(e) if no_way(e) => {
-                if self.failures.fetch_add(1, Relaxed) + 1 == V6_FAILURES {
-                    let _ = events.send(Event::V6Suspect);
-                }
+            Err(_) if doubted => {}
+            Err(e) if no_way(e) => record.failures += 1,
+            Err(e) if e.kind() == std::io::ErrorKind::TimedOut && e.raw_os_error().is_none() => {
+                record.silent.insert((ip.to_bits() >> 64) as u64);
             }
+            // A server that refuses says nothing about the network.
             Err(_) => {}
+        }
+        if !doubted && record.doubted() {
+            let _ = events.send(Event::V6Suspect);
         }
     }
 }
@@ -212,4 +255,99 @@ impl Body for ReqBody {
 pub(super) enum Upstream {
     H1(Mutex<hyper::client::conn::http1::SendRequest<ReqBody>>),
     H2(hyper::client::conn::http2::SendRequest<ReqBody>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn health() -> (Ipv6Health, mpsc::UnboundedReceiver<Event>) {
+        let (events, suspects) = mpsc::unbounded_channel();
+        (Ipv6Health::new(events), suspects)
+    }
+
+    fn timed_out(health: &Ipv6Health, server: &str) {
+        let origin = Origin::of(server.parse().unwrap(), 0x64, Some(10145)).unwrap();
+        health.observed(origin, &Err(std::io::ErrorKind::TimedOut.into()));
+    }
+
+    async fn answered(health: &Ipv6Health, server: &str) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stream = TcpStream::connect(listener.local_addr().unwrap()).await;
+        let origin = Origin::of(server.parse().unwrap(), 0x64, Some(10145)).unwrap();
+        health.observed(origin, &stream);
+    }
+
+    #[test]
+    fn ipv6_is_doubted_once_three_networks_in_a_row_do_not_answer() {
+        let (health, mut suspects) = health();
+        timed_out(&health, "[2001:db8:1::1]:443");
+        timed_out(&health, "[2001:db8:2::1]:443");
+        assert!(suspects.try_recv().is_err());
+        timed_out(&health, "[2001:db8:3::1]:443");
+        timed_out(&health, "[2001:db8:4::1]:443");
+        assert!(suspects.try_recv().is_ok());
+        assert!(suspects.try_recv().is_err());
+    }
+
+    #[test]
+    fn one_silent_network_ipv4_or_other_errors_do_not_cast_doubt_on_ipv6() {
+        let (health, mut suspects) = health();
+        for server in [
+            "[2001:db8:1::1]:443",
+            "[2001:db8:1::2]:443",
+            "[2001:db8:1::3]:80",
+            "192.0.2.1:443",
+            "198.51.100.1:443",
+            "203.0.113.1:443",
+        ] {
+            timed_out(&health, server);
+        }
+        for server in ["[2001:db8:2::1]:443", "[2001:db8:3::1]:443"] {
+            let origin = Origin::of(server.parse().unwrap(), 0x64, Some(10145)).unwrap();
+            for error in [libc::ETIMEDOUT, libc::EPERM, libc::ECONNREFUSED] {
+                health.observed(origin, &Err(std::io::Error::from_raw_os_error(error)));
+            }
+        }
+        assert!(suspects.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn an_answer_over_ipv6_clears_the_doubt() {
+        let (health, mut suspects) = health();
+        for server in ["[2001:db8:1::1]:443", "[2001:db8:2::1]:443"] {
+            timed_out(&health, server);
+        }
+        answered(&health, "[2001:db8:f::1]:443").await;
+        timed_out(&health, "[2001:db8:3::1]:443");
+        timed_out(&health, "[2001:db8:4::1]:443");
+        assert!(suspects.try_recv().is_err());
+        timed_out(&health, "[2001:db8:5::1]:443");
+        assert!(suspects.try_recv().is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_answer_during_a_probe_overrules_it_and_later_silence_is_kept() {
+        let (health, _suspects) = health();
+        let silence = |networks: [u8; 3]| {
+            for network in networks {
+                timed_out(&health, &format!("[2001:db8:{network}::1]:443"));
+            }
+        };
+        answered(&health, "[2001:db8:a::1]:443").await;
+        assert!(health.doubt().is_none());
+        silence([1, 2, 3]);
+        let first = health.doubt().unwrap();
+
+        answered(&health, "[2001:db8:b::1]:443").await;
+        assert!(health.doubt().is_none());
+        silence([4, 5, 6]);
+        assert!(!health.settle(&first));
+
+        let second = health.doubt().unwrap();
+        let reached = second.reached.unwrap().dst();
+        assert_eq!(reached, "[2001:db8:b::1]:443".parse().unwrap());
+        assert!(health.settle(&second));
+        assert!(health.doubt().is_none());
+    }
 }

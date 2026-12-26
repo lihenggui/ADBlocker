@@ -12,10 +12,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::io::ErrorKind;
 use std::pin::Pin;
 use std::time::Duration;
 
-use abd_engine::mitm::{Event, Ipv6Health};
+use abd_engine::mitm::{Event, Ipv6Doubt, Ipv6Health};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, Sleep};
 
@@ -31,7 +32,7 @@ pub(super) struct Ipv6 {
     pub(super) probe: mpsc::UnboundedReceiver<bool>,
     pub(super) retry: Pin<Box<Sleep>>,
     probed: mpsc::UnboundedSender<bool>,
-    probing: bool,
+    doubt: Option<Ipv6Doubt>,
 }
 
 impl Ipv6 {
@@ -44,22 +45,26 @@ impl Ipv6 {
             probe,
             retry,
             probed,
-            probing: false,
+            doubt: None,
         }
     }
 
     pub(super) fn on_suspect(&mut self, health: &Ipv6Health) {
-        if !self.on || self.probing {
+        if !self.on || self.doubt.is_some() {
             return;
         }
+        let Some(doubt) = health.doubt() else { return };
         // Only a previously reachable server can distinguish a network
         // failure from an app connecting to addresses that lead nowhere.
-        let known = health.last_reached();
-        self.probing = true;
+        let known = doubt.reached;
+        self.doubt = Some(doubt);
         let probed = self.probed.clone();
         tokio::spawn(async move {
             let reachable = match known {
-                Some(o) => capture::probe(o.dst(), o.mark(), o.uid()).await.is_ok(),
+                Some(o) => match capture::probe(o.dst(), o.mark(), o.uid()).await {
+                    Ok(()) => true,
+                    Err(e) => e.kind() == ErrorKind::ConnectionRefused,
+                },
                 None => false,
             };
             let _ = probed.send(reachable);
@@ -72,9 +77,12 @@ impl Ipv6 {
         reconcile: &mut Reconciler<'_>,
         reachable: bool,
     ) {
-        self.probing = false;
-        health.reset();
-        if !reachable && self.on {
+        let Some(doubt) = self.doubt.take() else {
+            return;
+        };
+        if !health.settle(&doubt) {
+            self.on_suspect(health);
+        } else if !reachable {
             eprintln!("IPv6 leads nowhere here; leaving it alone for {V6_RETRY:?}");
             self.on = false;
             reconcile.reapply(self.on);
