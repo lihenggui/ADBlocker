@@ -34,8 +34,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import li.mercury.adblocker.core.common.result.launchCatching
 import li.mercury.adblocker.core.common.result.suspendRunCatching
+import li.mercury.adblocker.core.data.FilterCatalog
 import li.mercury.adblocker.core.data.readSection
 import li.mercury.adblocker.core.data.repository.AppsRepository
+import li.mercury.adblocker.core.data.repository.ListsRepository
 import li.mercury.adblocker.core.data.repository.RulesRepository
 import li.mercury.adblocker.core.data.repository.allowRule
 import li.mercury.adblocker.core.data.repository.blockRule
@@ -82,6 +84,7 @@ data class RequestUiState(
     val ruleCheckUnavailable: Boolean = false,
     val done: Boolean = false,
     val userAllowRule: String? = null,
+    val listTitle: String? = null,
 ) {
     internal val canCheck: Boolean = request != null && request.canTargetHost && !request.incomplete &&
         when (request.verdict) {
@@ -145,6 +148,7 @@ class RequestViewModel @AssistedInject constructor(
     recorder: ActivityRecorder,
     private val apps: AppsRepository,
     private val rules: RulesRepository,
+    private val lists: ListsRepository,
     activityMessages: ActivityMessages = ActivityMessages(),
     private val filter: ActivityFilter = ActivityFilter(),
 ) : ViewModel() {
@@ -170,7 +174,7 @@ class RequestViewModel @AssistedInject constructor(
             revision.collect { version ->
                 if (version > 0) {
                     emit(withApp.copy(ruleCheckPending = true))
-                    val checked = checkRule(request, withApp)
+                    val checked = withListTitle(checkRule(request, withApp))
                     if (version == revision.value) emit(checked)
                 }
             }
@@ -201,6 +205,13 @@ class RequestViewModel @AssistedInject constructor(
         // A host exception is absent from diagnostics when there was no block to override.
         val allowance = suspendRunCatching("read request allow rule") { findUserAllowRule(request.host, checked.rulePackage) }
         return checked.copy(userAllowRule = allowance.getOrNull(), ruleCheckUnavailable = allowance.isFailure)
+    }
+
+    private suspend fun withListTitle(state: RequestUiState): RequestUiState {
+        val url = (state.displayedRuleSource as? RuleSource.List)?.url ?: return state
+        if (FilterCatalog.byUrl(url) != null) return state
+        val subscriptions = suspendRunCatching("rule list title") { lists.lists() }.getOrNull()
+        return state.copy(listTitle = subscriptions?.firstOrNull { it.url == url }?.title)
     }
 
     private suspend fun findUserAllowRule(host: String, app: String?): String? {

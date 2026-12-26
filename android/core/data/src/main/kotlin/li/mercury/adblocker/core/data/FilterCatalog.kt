@@ -90,6 +90,8 @@ object FilterCatalog {
 
     fun byUrl(url: String): CatalogEntry? = entries.firstOrNull { it.url == url }
 
+    fun title(url: String, declared: String?): String = byUrl(url)?.title ?: declared ?: url.removePrefix("local://").substringAfter("://").substringBefore('/')
+
     /** The root module can be older than the app and use an earlier default address. */
     internal fun canBeDefault(url: String): Boolean = when (url) {
         "https://filters.adtidy.org/extension/ublock/filters/11.txt",
