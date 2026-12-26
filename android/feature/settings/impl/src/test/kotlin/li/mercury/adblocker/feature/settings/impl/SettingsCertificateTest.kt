@@ -109,6 +109,37 @@ class SettingsCertificateTest {
     }
 
     @Test
+    fun givenADismissedRequest_whenAllowedLater_thenTheSwitchTurnsOn() = runTest {
+        hook.connect()
+        val viewModel = viewModel(listOf(pin))
+        show(viewModel)
+        viewModel.setCertificateAccepted(news, true)
+        runCurrent()
+        viewModel.dismissCertificateRequest()
+        runCurrent()
+
+        hook.answer(approved = true)
+        runCurrent()
+
+        assertEquals(mapOf(news to CertificateOption(accepts = true)), viewModel.uiState.value.service.certificates)
+        assertEquals(emptyList(), viewModel.pendingMessages.value)
+    }
+
+    @Test
+    fun givenSwitchesShown_whenTheVpnIsUsedInstead_thenTheyAreGone() = runTest {
+        hook.connect(news)
+        val viewModel = viewModel(listOf(pin))
+        show(viewModel)
+        assertEquals(setOf(news), viewModel.uiState.value.service.certificates.keys)
+
+        userData.userData.value = UserData(filterMethod = FilterMethod.Vpn)
+        viewModel.refresh()
+        runCurrent()
+
+        assertEquals(emptyMap(), viewModel.uiState.value.service.certificates)
+    }
+
+    @Test
     fun givenARunningApp_whenSwitchedOff_thenTheRestartIsOffered() = runTest {
         hook.connect(news)
         hook.running = setOf(news)
@@ -121,6 +152,7 @@ class SettingsCertificateTest {
         assertEquals(mapOf(news to CertificateOption(accepts = false)), viewModel.uiState.value.service.certificates)
         val message = viewModel.pendingMessages.value.single().message
         assertEquals(UiR.string.core_ui_certificate_after_restart, message.text)
+        assertEquals(listOf<Any>("News"), message.args)
         requireNotNull(message.onAction).invoke()
         runCurrent()
         assertEquals(listOf(news), hook.forceStopped)

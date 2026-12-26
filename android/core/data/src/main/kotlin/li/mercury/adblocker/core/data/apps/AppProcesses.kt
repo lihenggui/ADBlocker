@@ -37,11 +37,11 @@ internal class AppProcesses @Inject constructor(
     private val shell: RootShell,
     private val clock: Provider<Clock>,
 ) {
-    /** The running processes of each of [packages]; an app that is not running or not installed is left out. */
+    /** The processes of each of [packages], none for an app that is not running. An app that Android does not show us is left out. */
     suspend fun running(packages: Set<String>): Map<String, List<AppProcess>> {
         val output = shell.run("ps -A -o UID,PID,ETIME", label = "processes").orThrow("ps").output
         val byUid = parseProcesses(output, clock.get().instant())
-        return packages.mapNotNull { name -> uid(name)?.let(byUid::get)?.let { name to it } }.toMap()
+        return packages.mapNotNull { name -> uid(name)?.let { name to byUid[it].orEmpty() } }.toMap()
     }
 
     suspend fun forceStop(packageName: String) {

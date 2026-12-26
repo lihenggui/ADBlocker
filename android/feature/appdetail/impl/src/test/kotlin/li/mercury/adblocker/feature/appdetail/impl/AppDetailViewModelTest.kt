@@ -412,6 +412,7 @@ class AppDetailViewModelTest {
         assertEquals(null, viewModel.uiState.value.certificateRequest)
         val message = viewModel.pendingMessages.value.single().message
         assertEquals(UiR.string.core_ui_certificate_after_restart, message.text)
+        assertEquals(listOf<Any>("News"), message.args)
         requireNotNull(message.onAction).invoke()
         runCurrent()
         assertEquals(listOf(news.packageName), hook.forceStopped)

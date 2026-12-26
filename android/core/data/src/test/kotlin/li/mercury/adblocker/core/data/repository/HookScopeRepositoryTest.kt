@@ -20,6 +20,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -49,6 +50,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
@@ -91,7 +93,7 @@ class HookScopeRepositoryTest {
         override fun hookedProcesses(): Set<Int>? = hooked
     }
 
-    private fun TestScope.repository(): HookScopeRepository {
+    private fun TestScope.repository(userId: Int = 0): HookScopeRepository {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val shell = object : RootShell(dispatcher) {
             override suspend fun run(command: String, label: String, timeoutSeconds: Int): CommandResult {
@@ -100,7 +102,7 @@ class HookScopeRepositoryTest {
             }
         }
         val application = RuntimeEnvironment.getApplication()
-        return DefaultHookScopeRepository(source, AppProcesses(application, shell, { Clock.fixed(now, ZoneOffset.UTC) }), userData, dispatcher)
+        return DefaultHookScopeRepository(source, AppProcesses(application, shell, { Clock.fixed(now, ZoneOffset.UTC) }), userData, userId, dispatcher)
     }
 
     private fun install(name: String, uid: Int) = shadowOf(RuntimeEnvironment.getApplication().packageManager).installPackage(
@@ -132,6 +134,11 @@ class HookScopeRepositoryTest {
     }
 
     @Test
+    fun givenASecondaryUser_whenTheScopeIsRead_thenThereIsNone() = runTest {
+        assertNull(repository(userId = 10).scope())
+    }
+
+    @Test
     fun givenAFrameworkThatIsGone_whenTheScopeIsRead_thenThereIsNone() = runTest {
         framework.failure = IllegalStateException("dead")
         assertNull(repository().scope())
@@ -141,12 +148,12 @@ class HookScopeRepositoryTest {
     }
 
     @Test
-    fun givenEveryProcessHooked_whenLoadedSinceIsRead_thenItIsTheStartOfTheOldest() = runTest {
+    fun givenEveryProcessHooked_whenLoadedSinceIsRead_thenItIsTheStartOfTheNewest() = runTest {
         install(news, uid = 10_123)
         framework.hooked = setOf(41, 42)
         running("10123    41       02:05", "10123    42 1-00:00:10", "10999    43       00:01")
 
-        assertEquals(mapOf(news to now.minusSeconds(86_410)), repository().loadedSince(setOf(news, "com.example.missing")))
+        assertEquals(mapOf(news to now.minusSeconds(125)), repository().loadedSince(setOf(news, "com.example.missing")))
     }
 
     @Test
@@ -194,6 +201,33 @@ class HookScopeRepositoryTest {
     }
 
     @Test
+    fun givenARequestNobodyWaitsFor_whenAllowed_thenTheChangeIsStillTold() = runTest {
+        val repository = repository()
+        var changes = 0
+        backgroundScope.launch { repository.changes.collect { changes++ } }
+        val dismissed = launch { repository.request(news) }
+        runCurrent()
+        dismissed.cancelAndJoin()
+
+        framework.onAnswer!!(true)
+        runCurrent()
+
+        assertEquals(1, changes)
+    }
+
+    @Test
+    fun givenARequest_whenTheFrameworkLeaves_thenItFailsAtOnce() = runTest {
+        val approved = async { runCatching { repository().request(news) } }
+        runCurrent()
+
+        source.framework.value = null
+        runCurrent()
+
+        assertTrue(approved.isCompleted)
+        assertIs<AbdException.CommandFailed>(approved.await().exceptionOrNull())
+    }
+
+    @Test
     fun givenNoFramework_whenChanged_thenItFails() = runTest {
         source.framework.value = null
 
@@ -225,6 +259,7 @@ class HookScopeRepositoryTest {
 
         running("10123    41       00:01")
         assertTrue(repository.isRunning(news))
+        assertTrue(repository.isRunning("com.example.hidden"))
     }
 
     @Test

@@ -36,8 +36,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -62,16 +64,18 @@ fun AdaptiveSheet(
     snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val currentContent by rememberUpdatedState(content)
+    val currentSnackbarHost by rememberUpdatedState(snackbarHost)
     // One body for both containers, so that what it remembers survives the
     // window crossing the expanded breakpoint while it is open.
-    val body = remember(content, snackbarHost) {
+    val body = remember {
         movableContentOf { modifier: Modifier, heading: String ->
             Box {
                 Column(modifier) {
                     Text(heading, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp))
-                    content()
+                    currentContent()
                 }
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { snackbarHost() }
+                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { currentSnackbarHost() }
             }
         }
     }

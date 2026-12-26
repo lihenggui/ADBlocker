@@ -244,7 +244,7 @@ class SettingsScreenScreenshotTests {
 
     @Composable
     private fun Pinned(certificates: Map<String, CertificateOption>) {
-        PinnedSheet(DemoData.pinned, emptyMap(), certificates, onForget = { _, _ -> }, onCertificateChange = { _, _ -> }, onForgetAll = {}, onDismiss = {})
+        PinnedSheet(DemoData.pinned, emptyMap(), certificates, PinnedActions(), onDismiss = {})
     }
 
     @Test
@@ -437,7 +437,6 @@ class SettingsScreenScreenshotTests {
             onShowSystemApps = {},
             onUrlFiltering = {},
             onCosmetic = onCosmetic,
-            onForgetAllPins = {},
             onExportLogs = {},
             rootActions = RootActions(onSetUp = {}, onRemove = {}),
         )

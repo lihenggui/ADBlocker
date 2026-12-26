@@ -83,7 +83,7 @@ fun CertificateRequestDialog(request: CertificateRequest, appLabel: String, onDi
 }
 
 /** Says when a changed switch takes effect, and offers [onForceStop] if the app has to restart for it. */
-fun certificateMessage(effect: HookEffect, onForceStop: () -> Unit): UiMessage = when (effect) {
-    HookEffect.AfterRestart -> UiMessage(R.string.core_ui_certificate_after_restart, actionLabel = R.string.core_ui_force_stop) { onForceStop() }
-    HookEffect.NextStart -> UiMessage(R.string.core_ui_certificate_next_start)
+fun certificateMessage(effect: HookEffect, appLabel: String, onForceStop: () -> Unit): UiMessage = when (effect) {
+    HookEffect.AfterRestart -> UiMessage(R.string.core_ui_certificate_after_restart, listOf(appLabel), actionLabel = R.string.core_ui_force_stop) { onForceStop() }
+    HookEffect.NextStart -> UiMessage(R.string.core_ui_certificate_next_start, listOf(appLabel))
 }

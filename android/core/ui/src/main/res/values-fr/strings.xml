@@ -106,8 +106,8 @@
     <string name="core_ui_certificate_waiting_text">Appuyez sur « Autoriser » dans la notification de %1$s.</string>
     <string name="core_ui_certificate_refused">Non autorisé</string>
     <string name="core_ui_certificate_refused_text">Vous pouvez aussi sélectionner %1$s pour ADBlocker dans %2$s.</string>
-    <string name="core_ui_certificate_after_restart">Prend effet après le redémarrage de l’application</string>
-    <string name="core_ui_certificate_next_start">Prend effet au prochain démarrage de l’application</string>
+    <string name="core_ui_certificate_after_restart">Prend effet après le redémarrage de %1$s</string>
+    <string name="core_ui_certificate_next_start">Prend effet au prochain démarrage de %1$s</string>
     <string name="core_ui_force_stop">Forcer l’arrêt</string>
     <string name="core_ui_force_stopped">Arrêt forcé de l’application</string>
     <string name="core_ui_ok">OK</string>

@@ -99,7 +99,6 @@ fun SettingsScreen(
         onShowSystemApps = viewModel::setShowSystemApps,
         onFilteringScope = viewModel::setFilteringScope,
         onUrlFiltering = viewModel::setUrlFiltering,
-        onForgetAllPins = viewModel::forgetAllPinned,
         onExportLogs = { logs.launch("adblocker-log.txt") },
         onExportBackup = { backupExport.launch("adblocker-backup.json") },
         onImportBackup = { backupImport.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -109,9 +108,12 @@ fun SettingsScreen(
         onSaveProxy = viewModel::saveProxyConfig,
         modifier = modifier,
         onCosmetic = viewModel::setCosmetic,
-        onForgetPin = viewModel::forgetPinned,
-        onCertificateChange = viewModel::setCertificateAccepted,
-        onDismissCertificateRequest = viewModel::dismissCertificateRequest,
+        pinnedActions = PinnedActions(
+            onForget = viewModel::forgetPinned,
+            onForgetAll = viewModel::forgetAllPinned,
+            onCertificateChange = viewModel::setCertificateAccepted,
+            onDismissCertificateRequest = viewModel::dismissCertificateRequest,
+        ),
         rootActions = RootActions(
             onRestart = viewModel::restartService,
             onTurnOnAgain = viewModel::turnOnAgain,
@@ -142,7 +144,6 @@ internal fun SettingsScreen(
     onWifiOnly: (Boolean) -> Unit,
     onShowSystemApps: (Boolean) -> Unit,
     onUrlFiltering: (Boolean) -> Unit,
-    onForgetAllPins: () -> Unit,
     onExportLogs: () -> Unit,
     modifier: Modifier = Modifier,
     onExportBackup: () -> Unit = {},
@@ -153,9 +154,7 @@ internal fun SettingsScreen(
     onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit = { _, _ -> },
     onFilteringScope: (FilteringScope) -> Unit = {},
     onCosmetic: (Boolean) -> Unit = {},
-    onForgetPin: (packageName: String, host: String?) -> Unit = { _, _ -> },
-    onCertificateChange: (packageName: String, accept: Boolean) -> Unit = { _, _ -> },
-    onDismissCertificateRequest: () -> Unit = {},
+    pinnedActions: PinnedActions = PinnedActions(),
     rootActions: RootActions = RootActions(),
     vpnActions: VpnActions = VpnActions(),
 ) {
@@ -214,24 +213,21 @@ internal fun SettingsScreen(
             Spacer(Modifier.height(32.dp))
         }
     }
-    SettingsModalSheet(activeSheet, state, onForgetPin, onCertificateChange, onForgetAllPins, onSaveProxy) { activeSheet = null }
-    service.certificateRequest?.let { CertificateRequestDialog(it, service.pinnedLabels[it.packageName] ?: it.packageName, onDismissCertificateRequest) }
+    SettingsModalSheet(activeSheet, state, pinnedActions, onSaveProxy) { activeSheet = null }
 }
 
 @Composable
 private fun SettingsModalSheet(
     sheet: SettingsSheet?,
     state: SettingsUiState,
-    onForgetPin: (packageName: String, host: String?) -> Unit,
-    onCertificateChange: (packageName: String, accept: Boolean) -> Unit,
-    onForgetAllPins: () -> Unit,
+    pinnedActions: PinnedActions,
     onSaveProxy: (ProxyConfig, ProxyPasswordUpdate) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val service = state.service
     when (sheet) {
         SettingsSheet.Pinned -> service.pinned.valueOrNull?.takeIf { it.isNotEmpty() }?.let { pinned ->
-            PinnedSheet(pinned, service.pinnedLabels, service.certificates, onForgetPin, onCertificateChange, onForgetAllPins, onDismiss)
+            PinnedSheet(pinned, service.pinnedLabels, service.certificates, pinnedActions, onDismiss)
         }
 
         SettingsSheet.Proxy -> service.proxyConfig.valueOrNull?.let { proxy ->
@@ -239,6 +235,9 @@ private fun SettingsModalSheet(
         }
 
         null -> Unit
+    }
+    service.certificateRequest?.let { request ->
+        CertificateRequestDialog(request, service.pinnedLabels[request.packageName] ?: request.packageName, pinnedActions.onDismissCertificateRequest)
     }
 }
 

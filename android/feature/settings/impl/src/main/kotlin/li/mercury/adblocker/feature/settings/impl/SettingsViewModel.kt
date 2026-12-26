@@ -246,6 +246,7 @@ class SettingsViewModel @Inject constructor(
                 status = statusAfterRead(it.status, status, revision),
                 rootManager = rootManager,
                 pinned = pinned,
+                certificates = emptyMap(),
                 certificateInstalled = installed,
                 notificationsAllowed = notifications,
                 pinnedLabels = labels,
@@ -521,7 +522,8 @@ class SettingsViewModel @Inject constructor(
 
     /** Has an app accept our certificate through the LSPosed module, or no longer. */
     fun setCertificateAccepted(packageName: String, accept: Boolean) = launch {
-        certificate.set(packageName, accept)?.let { effect -> messages.show(certificateMessage(effect) { forceStop(packageName) }) }
+        val label = service.value.pinnedLabels[packageName] ?: packageName
+        certificate.set(packageName, accept)?.let { effect -> messages.show(certificateMessage(effect, label) { forceStop(packageName) }) }
     }
 
     fun dismissCertificateRequest() = certificate.dismiss()

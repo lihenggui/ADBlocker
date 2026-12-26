@@ -211,7 +211,8 @@ class AppDetailViewModel @AssistedInject constructor(
     /** Has this app accept our certificate through the LSPosed module, or no longer. */
     fun setCertificateAccepted(accept: Boolean) = act {
         val target = target()
-        certificate.set(target, accept)?.let { effect -> messages.show(certificateMessage(effect) { forceStop(target) }) }
+        val label = loaded.value.state.entry?.app?.label ?: target
+        certificate.set(target, accept)?.let { effect -> messages.show(certificateMessage(effect, label) { forceStop(target) }) }
     }
 
     fun dismissCertificateRequest() = certificate.dismiss()

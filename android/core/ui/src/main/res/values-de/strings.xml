@@ -102,8 +102,8 @@
     <string name="core_ui_certificate_waiting_text">Tippe in der Benachrichtigung von %1$s auf „Zulassen“.</string>
     <string name="core_ui_certificate_refused">Nicht zugelassen</string>
     <string name="core_ui_certificate_refused_text">Du kannst %1$s auch in %2$s für ADBlocker auswählen.</string>
-    <string name="core_ui_certificate_after_restart">Wirksam nach dem Neustart der App</string>
-    <string name="core_ui_certificate_next_start">Wirksam beim nächsten Start der App</string>
+    <string name="core_ui_certificate_after_restart">Wirksam nach dem Neustart von %1$s</string>
+    <string name="core_ui_certificate_next_start">Wirksam beim nächsten Start von %1$s</string>
     <string name="core_ui_force_stop">Beenden erzwingen</string>
     <string name="core_ui_force_stopped">Beenden der App erzwungen</string>
     <string name="core_ui_ok">OK</string>

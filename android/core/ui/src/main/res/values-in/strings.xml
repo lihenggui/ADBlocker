@@ -98,8 +98,8 @@
     <string name="core_ui_certificate_waiting_text">Ketuk “Izinkan” di notifikasi dari %1$s.</string>
     <string name="core_ui_certificate_refused">Tidak diizinkan</string>
     <string name="core_ui_certificate_refused_text">%1$s juga dapat dipilih untuk ADBlocker di %2$s.</string>
-    <string name="core_ui_certificate_after_restart">Berlaku setelah aplikasi dimulai ulang</string>
-    <string name="core_ui_certificate_next_start">Berlaku saat aplikasi dimulai berikutnya</string>
+    <string name="core_ui_certificate_after_restart">Berlaku setelah %1$s dimulai ulang</string>
+    <string name="core_ui_certificate_next_start">Berlaku saat %1$s dimulai berikutnya</string>
     <string name="core_ui_force_stop">Paksa berhenti</string>
     <string name="core_ui_force_stopped">Aplikasi dihentikan paksa</string>
     <string name="core_ui_ok">Oke</string>

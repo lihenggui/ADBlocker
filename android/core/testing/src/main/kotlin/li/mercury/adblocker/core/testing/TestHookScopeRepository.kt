@@ -26,7 +26,7 @@ import li.mercury.adblocker.core.data.repository.HookScopeRepository
 import li.mercury.adblocker.core.model.HookScope
 import java.time.Instant
 
-/** A framework in memory, not connected until [connect]; a request waits for [answer]. */
+/** A framework in memory, not connected until [connect]. As in a real one, [answer] changes the scope whether or not anyone waits for it. */
 class TestHookScopeRepository : HookScopeRepository {
     private val scope = MutableStateFlow<HookScope?>(null)
     private var question: CompletableDeferred<Boolean>? = null
@@ -43,7 +43,9 @@ class TestHookScopeRepository : HookScopeRepository {
     }
 
     fun answer(approved: Boolean) {
-        checkNotNull(question) { "Nothing was asked" }.complete(approved)
+        val packageName = checkNotNull(requested.lastOrNull()) { "Nothing was asked" }
+        if (approved) scope.update { it?.copy(packages = it.packages + packageName) }
+        question?.complete(approved)
     }
 
     override suspend fun scope(): HookScope? = scope.value
@@ -52,9 +54,7 @@ class TestHookScopeRepository : HookScopeRepository {
 
     override suspend fun request(packageName: String): Boolean {
         requested += packageName
-        val approved = CompletableDeferred<Boolean>().also { question = it }.await()
-        if (approved) scope.update { it?.copy(packages = it.packages + packageName) }
-        return approved
+        return CompletableDeferred<Boolean>().also { question = it }.await()
     }
 
     override suspend fun remove(packageName: String) = scope.update { it?.copy(packages = it.packages - packageName) }

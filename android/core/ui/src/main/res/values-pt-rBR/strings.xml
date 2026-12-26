@@ -106,8 +106,8 @@
     <string name="core_ui_certificate_waiting_text">Toque em “Permitir” na notificação do %1$s.</string>
     <string name="core_ui_certificate_refused">Não permitido</string>
     <string name="core_ui_certificate_refused_text">Você também pode selecionar %1$s para o ADBlocker no %2$s.</string>
-    <string name="core_ui_certificate_after_restart">Entra em vigor após reiniciar o app</string>
-    <string name="core_ui_certificate_next_start">Entra em vigor na próxima vez que o app for iniciado</string>
+    <string name="core_ui_certificate_after_restart">Entra em vigor após reiniciar o app %1$s</string>
+    <string name="core_ui_certificate_next_start">Entra em vigor na próxima vez que o app %1$s for iniciado</string>
     <string name="core_ui_force_stop">Forçar parada</string>
     <string name="core_ui_force_stopped">Parada forçada do app concluída</string>
     <string name="core_ui_ok">OK</string>

@@ -98,8 +98,8 @@
     <string name="core_ui_certificate_waiting_text">請在 %1$s 的通知中輕觸「允許」。</string>
     <string name="core_ui_certificate_refused">未獲允許</string>
     <string name="core_ui_certificate_refused_text">也可以在 %2$s 中為 ADBlocker 勾選「%1$s」。</string>
-    <string name="core_ui_certificate_after_restart">重新啟動應用程式後生效</string>
-    <string name="core_ui_certificate_next_start">下次啟動應用程式時生效</string>
+    <string name="core_ui_certificate_after_restart">重新啟動「%1$s」後生效</string>
+    <string name="core_ui_certificate_next_start">下次啟動「%1$s」時生效</string>
     <string name="core_ui_force_stop">強制停止</string>
     <string name="core_ui_force_stopped">已強制停止應用程式</string>
     <string name="core_ui_ok">確定</string>

@@ -321,9 +321,10 @@ The APK is also a module for LSPosed/Vector (`android/hook`, Xposed API
 102), which the user enables for the apps of their choice, in
 LSPosed/Vector or with the switch on the app's page. The switch asks the
 framework, which asks the user in a notification. The framework hands its
-connection to the app through an exported provider that only root and the
-system can open. In the chosen apps the module hooks the certificate checks
-an app adds to Android's own:
+connection to the app through an exported provider, protected by a
+permission that Android does not grant to the apps a user installs. In the
+chosen apps the module hooks the certificate checks an app adds to
+Android's own:
 
 - Network Security Config pin sets
   (`NetworkSecurityTrustManager.checkPins`);

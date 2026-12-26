@@ -118,9 +118,9 @@ In root mode with LSPosed or Vector, enable the ADBlocker module there once. The
 turn on **Let this app accept the certificate** on the app's page, allow it in
 the notification, and restart the app. ADBlocker tries those sites again and
 filters them by URL if the app now accepts the certificate. This does not work
-for every app, nor for work apps. The app must also be filtered in **Apps**. If a
-site still appears in the list, wait a minute and restart the app once more.
-Read the [limits of HTTPS
+for every app. The switch is not shown for work apps, nor for apps that share one
+Android identity. The app must also be filtered in **Apps**. If a site still
+appears in the list, wait a minute and restart the app once more. Read the [limits of HTTPS
 inspection](../SECURITY.md#limits-of-https-inspection) before you do this for an
 app that handles sensitive data.
 

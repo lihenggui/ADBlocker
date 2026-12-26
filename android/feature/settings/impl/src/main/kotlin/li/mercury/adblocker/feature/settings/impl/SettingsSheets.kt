@@ -48,6 +48,15 @@ import li.mercury.adblocker.core.ui.SegmentedGroup
 import li.mercury.adblocker.core.ui.SegmentedItem
 import li.mercury.adblocker.core.ui.profileAppLabel
 
+/** What the sheet of the refused hosts does. */
+data class PinnedActions(
+    /** Forgets one host of an app, or all of them. */
+    val onForget: (packageName: String, host: String?) -> Unit = { _, _ -> },
+    val onForgetAll: () -> Unit = {},
+    val onCertificateChange: (packageName: String, accept: Boolean) -> Unit = { _, _ -> },
+    val onDismissCertificateRequest: () -> Unit = {},
+)
+
 /**
  * The hosts that apps would not accept our certificate for, by app, each to
  * be forgotten on its own, or all at once after a confirmation. They are read
@@ -59,9 +68,7 @@ internal fun PinnedSheet(
     pinned: List<PinnedHost>,
     labels: Map<String, String>,
     certificates: Map<String, CertificateOption>,
-    onForget: (String, String?) -> Unit,
-    onCertificateChange: (packageName: String, accept: Boolean) -> Unit,
-    onForgetAll: () -> Unit,
+    actions: PinnedActions,
     onDismiss: () -> Unit,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -91,10 +98,10 @@ internal fun PinnedSheet(
                             count = count,
                             headline = host,
                             headlineStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                            trailing = { TextButton(onClick = { onForget(appKey, host) }) { Text(stringResource(R.string.feature_settings_forget)) } },
+                            trailing = { TextButton(onClick = { actions.onForget(appKey, host) }) { Text(stringResource(R.string.feature_settings_forget)) } },
                         )
                     } else if (certificate != null) {
-                        CertificateItem(index, count, certificate, onChange = { onCertificateChange(app.packageName, it) })
+                        CertificateItem(index, count, certificate, onChange = { actions.onCertificateChange(app.packageName, it) })
                     }
                 }
             }
@@ -111,7 +118,7 @@ internal fun PinnedSheet(
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
-                    onForgetAll()
+                    actions.onForgetAll()
                     onDismiss()
                 }) { Text(stringResource(R.string.feature_settings_forget_all)) }
             },

@@ -21,12 +21,15 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import li.mercury.adblocker.core.common.di.CurrentUserId
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.common.result.suspendRunCatching
@@ -49,7 +52,7 @@ interface HookScopeRepository {
     /** Told when a framework connects or leaves, and when the scope is changed from here. */
     val changes: Flow<Unit>
 
-    /** Null in VPN mode, where the module does nothing, and without a connected framework. */
+    /** Null in VPN mode, where the module does nothing, for a secondary user, and without a connected framework. */
     suspend fun scope(): HookScope?
 
     /**
@@ -59,11 +62,12 @@ interface HookScopeRepository {
      */
     suspend fun loadedSince(packages: Set<String>): Map<String, Instant>
 
-    /** Has the framework ask the user to enable the module for an app. False if they did not allow it in time. */
+    /** Has the framework ask the user to enable the module for an app. False if they did not allow it in time; a later answer still counts. */
     suspend fun request(packageName: String): Boolean
 
     suspend fun remove(packageName: String)
 
+    /** Also true if Android does not show us the app. */
     suspend fun isRunning(packageName: String): Boolean
 
     suspend fun forceStop(packageName: String)
@@ -74,6 +78,7 @@ internal class DefaultHookScopeRepository @Inject constructor(
     private val source: HookFrameworkSource,
     private val processes: AppProcesses,
     private val userData: UserDataRepository,
+    @CurrentUserId private val userId: Int,
     @Dispatcher(IO) private val io: CoroutineDispatcher,
 ) : HookScopeRepository {
     private val revision = MutableStateFlow(0)
@@ -81,7 +86,7 @@ internal class DefaultHookScopeRepository @Inject constructor(
     override val changes: Flow<Unit> = merge(source.framework.drop(1).map {}, revision.drop(1).map {})
 
     override suspend fun scope(): HookScope? = withContext(io) {
-        if (!userData.userData.first().capabilities.managesModule) return@withContext null
+        if (userId != 0 || !userData.userData.first().capabilities.managesModule) return@withContext null
         val framework = source.framework.value ?: return@withContext null
         suspendRunCatching("hook scope") { HookScope(framework.name, framework.scope()) }.getOrNull()
     }
@@ -90,16 +95,20 @@ internal class DefaultHookScopeRepository @Inject constructor(
         if (packages.isEmpty()) return@withContext emptyMap()
         val hooked = source.framework.value?.hookedProcesses().orEmpty()
         if (hooked.isEmpty()) return@withContext emptyMap()
-        processes.running(packages).filterValues { running -> running.all { it.pid in hooked } }
-            .mapValues { (_, running) -> running.minOf(AppProcess::startedAt) }
+        processes.running(packages).filterValues { running -> running.isNotEmpty() && running.all { it.pid in hooked } }
+            .mapValues { (_, running) -> running.maxOf(AppProcess::startedAt) }
     }
 
     override suspend fun request(packageName: String): Boolean = withContext(io) {
+        val framework = connected()
         val answer = CompletableDeferred<Boolean>()
-        connected().requestScope(packageName) { answer.complete(it) }
-        val approved = withTimeoutOrNull(REQUEST_TIMEOUT) { answer.await() } ?: false
-        if (approved) revision.update { it + 1 }
-        approved
+        framework.requestScope(packageName) { approved ->
+            // Told from here, as the user can answer when nobody waits any longer.
+            if (approved) revision.update { it + 1 }
+            answer.complete(approved)
+        }
+        val left = source.framework.filter { it != framework }.map<_, Boolean> { throw AbdException.CommandFailed("the hook framework left") }
+        withTimeoutOrNull(REQUEST_TIMEOUT) { merge(flow { emit(answer.await()) }, left).first() } ?: false
     }
 
     override suspend fun remove(packageName: String) = withContext(io) {
@@ -107,7 +116,9 @@ internal class DefaultHookScopeRepository @Inject constructor(
         revision.update { it + 1 }
     }
 
-    override suspend fun isRunning(packageName: String): Boolean = processes.running(setOf(packageName)).isNotEmpty()
+    override suspend fun isRunning(packageName: String): Boolean = withContext(io) {
+        processes.running(setOf(packageName))[packageName]?.isNotEmpty() ?: true
+    }
 
     override suspend fun forceStop(packageName: String) = processes.forceStop(packageName)
 

@@ -102,8 +102,8 @@
     <string name="core_ui_certificate_waiting_text">%1$s bildiriminde “İzin ver” seçeneğine dokunun.</string>
     <string name="core_ui_certificate_refused">İzin verilmedi</string>
     <string name="core_ui_certificate_refused_text">%1$s uygulamasını %2$s içinde de ADBlocker için seçebilirsiniz.</string>
-    <string name="core_ui_certificate_after_restart">Uygulama yeniden başlatıldığında geçerli olur</string>
-    <string name="core_ui_certificate_next_start">Uygulama bir sonraki başlatılışında geçerli olur</string>
+    <string name="core_ui_certificate_after_restart">%1$s yeniden başlatıldığında geçerli olur</string>
+    <string name="core_ui_certificate_next_start">%1$s bir sonraki sefer başlatıldığında geçerli olur</string>
     <string name="core_ui_force_stop">Durmaya zorla</string>
     <string name="core_ui_force_stopped">Uygulama durmaya zorlandı</string>
     <string name="core_ui_ok">Tamam</string>

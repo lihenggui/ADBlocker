@@ -98,8 +98,8 @@
     <string name="core_ui_certificate_waiting_text">Nhấn vào “Cho phép” trong thông báo của %1$s.</string>
     <string name="core_ui_certificate_refused">Chưa được cho phép</string>
     <string name="core_ui_certificate_refused_text">Bạn cũng có thể chọn %1$s cho ADBlocker trong %2$s.</string>
-    <string name="core_ui_certificate_after_restart">Có hiệu lực sau khi ứng dụng khởi động lại</string>
-    <string name="core_ui_certificate_next_start">Có hiệu lực vào lần khởi động ứng dụng tiếp theo</string>
+    <string name="core_ui_certificate_after_restart">Có hiệu lực sau khi %1$s khởi động lại</string>
+    <string name="core_ui_certificate_next_start">Có hiệu lực vào lần khởi động %1$s tiếp theo</string>
     <string name="core_ui_force_stop">Buộc dừng</string>
     <string name="core_ui_force_stopped">Đã buộc dừng ứng dụng</string>
     <string name="core_ui_ok">OK</string>

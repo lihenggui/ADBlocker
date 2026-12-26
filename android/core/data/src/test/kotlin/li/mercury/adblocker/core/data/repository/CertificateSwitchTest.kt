@@ -97,6 +97,8 @@ class CertificateSwitchTest {
 
         assertNull(first.await())
         assertNull(certificate.request.value)
+        hook.answer(approved = true)
+        assertTrue(certificate.options(setOf(news), emptyList()).getValue(news).accepts)
 
         val second = async { certificate.set(bank, accept = true) }
         runCurrent()
