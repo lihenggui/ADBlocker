@@ -120,9 +120,13 @@ the notification, and restart the app. ADBlocker tries those sites again and
 filters them by URL if the app now accepts the certificate. This does not work
 for every app. The switch is not shown for work apps, nor for apps that share one
 Android identity. The app must also be filtered in **Apps**. If a site still
-appears in the list, wait a minute and restart the app once more. Read the [limits of HTTPS
-inspection](../SECURITY.md#limits-of-https-inspection) before you do this for an
-app that handles sensitive data.
+appears in the list, wait a minute and restart the app once more. Read the
+[limits of HTTPS inspection](../SECURITY.md#limits-of-https-inspection) before
+you do this for an app that handles sensitive data.
+
+While an app has such domains, the switch is also in **Settings** under **Domains
+that reject the certificate**. To undo this later, turn it off on the app's page
+and restart the app.
 
 ## Pages, privacy and userscripts
 

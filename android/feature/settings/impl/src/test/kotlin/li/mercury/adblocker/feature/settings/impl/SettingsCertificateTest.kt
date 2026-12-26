@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -28,6 +29,8 @@ import li.mercury.adblocker.core.data.apps.AppPlatformInfo
 import li.mercury.adblocker.core.data.repository.AppsRepository
 import li.mercury.adblocker.core.data.repository.CertificateSwitch
 import li.mercury.adblocker.core.data.repository.DataChanges
+import li.mercury.adblocker.core.data.repository.HookScopeRepository
+import li.mercury.adblocker.core.data.repository.HttpsRepository
 import li.mercury.adblocker.core.data.repository.ModuleRepository
 import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.vpn.VpnController
@@ -56,10 +59,12 @@ class SettingsCertificateTest {
     private val userData = TestUserDataRepository(UserData(filterMethod = FilterMethod.Root))
     private val pin = PinnedHost(news, "news.example", Instant.EPOCH)
 
-    private fun viewModel(pinned: List<PinnedHost>): SettingsViewModel {
+    private fun viewModel(pinned: List<PinnedHost>, hook: HookScopeRepository = this.hook): SettingsViewModel {
         val module = unexpected<ModuleRepository>()
         return SettingsViewModel(
             platform = object : AppPlatformInfo by unexpected() {
+                override suspend fun notificationsAllowed() = true
+
                 override suspend fun personalAppLabels(packages: Set<String>) = packages.associateWith { "News" }
             },
             userData = userData,
@@ -71,7 +76,9 @@ class SettingsCertificateTest {
             },
             diagnostics = unexpected(),
             methods = unexpected(),
-            https = unexpected(),
+            https = object : HttpsRepository by unexpected() {
+                override suspend fun certificateInstalled() = true
+            },
             vpn = object : VpnController by unexpected() {
                 override val status = MutableStateFlow(VpnStatus())
             },
@@ -123,6 +130,42 @@ class SettingsCertificateTest {
 
         assertEquals(mapOf(news to CertificateOption(accepts = true)), viewModel.uiState.value.service.certificates)
         assertEquals(emptyList(), viewModel.pendingMessages.value)
+    }
+
+    @Test
+    fun givenAnAppEnabledInTheFramework_whenItsRequestIsRefused_thenOnlyTheSwitchIsLeft() = runTest {
+        hook.connect()
+        val silent = object : HookScopeRepository by hook {
+            override val changes = emptyFlow<Unit>()
+        }
+        val viewModel = viewModel(listOf(pin), silent)
+        show(viewModel)
+        viewModel.setCertificateAccepted(news, true)
+        runCurrent()
+
+        hook.connect(news)
+        hook.answer(approved = false)
+        runCurrent()
+
+        assertEquals(null, viewModel.uiState.value.service.certificateRequest)
+        assertEquals(mapOf(news to CertificateOption(accepts = true)), viewModel.uiState.value.service.certificates)
+    }
+
+    @Test
+    fun givenARefusal_whenAllowedLater_thenOnlyTheSwitchIsLeft() = runTest {
+        hook.connect()
+        val viewModel = viewModel(listOf(pin))
+        show(viewModel)
+        viewModel.setCertificateAccepted(news, true)
+        runCurrent()
+        hook.answer(approved = false)
+        runCurrent()
+
+        hook.answer(approved = true)
+        runCurrent()
+
+        assertEquals(null, viewModel.uiState.value.service.certificateRequest)
+        assertEquals(mapOf(news to CertificateOption(accepts = true)), viewModel.uiState.value.service.certificates)
     }
 
     @Test

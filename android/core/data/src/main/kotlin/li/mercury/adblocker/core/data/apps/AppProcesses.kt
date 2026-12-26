@@ -26,6 +26,7 @@ import li.mercury.adblocker.core.data.root.shellQuoted
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -40,7 +41,8 @@ internal class AppProcesses @Inject constructor(
     /** The processes of each of [packages], none for an app that is not running. An app that Android does not show us is left out. */
     suspend fun running(packages: Set<String>): Map<String, List<AppProcess>> {
         val output = shell.run("ps -A -o UID,PID,ETIME", label = "processes").orThrow("ps").output
-        val byUid = parseProcesses(output, clock.get().instant())
+        // In whole seconds, as `ps` counts and the daemon records refusals.
+        val byUid = parseProcesses(output, clock.get().instant().truncatedTo(ChronoUnit.SECONDS))
         return packages.mapNotNull { name -> uid(name)?.let { name to byUid[it].orEmpty() } }.toMap()
     }
 

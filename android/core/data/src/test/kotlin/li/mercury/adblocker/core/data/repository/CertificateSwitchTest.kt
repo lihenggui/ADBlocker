@@ -16,10 +16,14 @@
 
 package li.mercury.adblocker.core.data.repository
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.model.CertificateOption
 import li.mercury.adblocker.core.model.CertificateRequest
 import li.mercury.adblocker.core.model.HookEffect
@@ -47,12 +51,12 @@ class CertificateSwitchTest {
         hook.running = setOf(news)
         val effect = async { certificate.set(news, accept = true) }
         runCurrent()
-        assertEquals(CertificateRequest(news, "Vector"), certificate.request.value)
+        assertEquals(CertificateRequest(news, "Vector"), certificate.request.first())
 
         hook.answer(approved = true)
 
         assertEquals(HookEffect.AfterRestart, effect.await())
-        assertNull(certificate.request.value)
+        assertNull(certificate.request.first())
         assertTrue(certificate.options(setOf(news), emptyList()).getValue(news).accepts)
     }
 
@@ -82,10 +86,10 @@ class CertificateSwitchTest {
         hook.answer(approved = false)
 
         assertNull(effect.await())
-        assertEquals(CertificateRequest(news, "Vector", refused = true), certificate.request.value)
+        assertEquals(CertificateRequest(news, "Vector", refused = true), certificate.request.first())
 
         certificate.dismiss()
-        assertNull(certificate.request.value)
+        assertNull(certificate.request.first())
     }
 
     @Test
@@ -96,7 +100,7 @@ class CertificateSwitchTest {
         certificate.dismiss()
 
         assertNull(first.await())
-        assertNull(certificate.request.value)
+        assertNull(certificate.request.first())
         hook.answer(approved = true)
         assertTrue(certificate.options(setOf(news), emptyList()).getValue(news).accepts)
 
@@ -105,6 +109,45 @@ class CertificateSwitchTest {
         hook.answer(approved = true)
         assertEquals(HookEffect.NextStart, second.await())
         assertEquals(listOf(news, bank), hook.requested)
+    }
+
+    @Test
+    fun givenADismissedCallThatHasNotReturned_whenTheAppIsAskedAboutAgain_thenTheNewQuestionStays() = runTest {
+        hook.connect()
+        val calls = mutableListOf<CompletableDeferred<Boolean>>()
+        val certificate = CertificateSwitch(object : HookScopeRepository by hook {
+            // A binder call does not return early.
+            override suspend fun request(packageName: String) = withContext(NonCancellable) { CompletableDeferred<Boolean>().also(calls::add).await() }
+        })
+        val first = async { certificate.set(news, accept = true) }
+        runCurrent()
+        certificate.dismiss()
+        runCurrent()
+        val second = async { certificate.set(news, accept = true) }
+        runCurrent()
+
+        calls[0].complete(false)
+        assertNull(first.await())
+        assertEquals(CertificateRequest(news, "Vector"), certificate.request.first())
+
+        calls[1].complete(true)
+        assertEquals(HookEffect.NextStart, second.await())
+    }
+
+    @Test
+    fun givenARefusal_whenTheAppIsEnabledAfterAll_thenTheRefusalIsGone() = runTest {
+        hook.connect()
+        val effect = async { certificate.set(news, accept = true) }
+        runCurrent()
+        hook.answer(approved = false)
+        assertNull(effect.await())
+        certificate.options(setOf(news), emptyList())
+        assertEquals(CertificateRequest(news, "Vector", refused = true), certificate.request.first())
+
+        hook.answer(approved = true)
+        certificate.options(setOf(news), emptyList())
+
+        assertNull(certificate.request.first())
     }
 
     @Test

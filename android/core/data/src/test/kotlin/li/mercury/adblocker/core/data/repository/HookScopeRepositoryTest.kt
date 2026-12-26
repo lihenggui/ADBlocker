@@ -53,14 +53,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.toJavaDuration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 @OptIn(ExperimentalCoroutinesApi::class)
 class HookScopeRepositoryTest {
     private val news = "com.example.news"
-    private val now = Instant.parse("2026-12-26T12:00:00Z")
+    private var now = Instant.parse("2026-12-26T12:00:00Z")
     private val userData = TestUserDataRepository(UserData(filterMethod = FilterMethod.Root))
     private val framework = FakeFramework()
     private val source = object : HookFrameworkSource {
@@ -157,6 +159,17 @@ class HookScopeRepositoryTest {
     }
 
     @Test
+    fun givenAClockWithinASecond_whenLoadedSinceIsRead_thenItIsInWholeSeconds() = runTest {
+        install(news, uid = 10_123)
+        framework.hooked = setOf(41)
+        running("10123    41       00:05")
+        val second = now
+        now += 600.milliseconds.toJavaDuration()
+
+        assertEquals(mapOf(news to second.minusSeconds(5)), repository().loadedSince(setOf(news)))
+    }
+
+    @Test
     fun givenAProcessFromBeforeTheModule_whenLoadedSinceIsRead_thenTheAppIsLeftOut() = runTest {
         install(news, uid = 10_123)
         framework.hooked = setOf(41)
@@ -197,6 +210,7 @@ class HookScopeRepositoryTest {
         assertTrue(approved.isActive)
         runCurrent()
 
+        assertTrue(approved.isCompleted)
         assertFalse(approved.await())
     }
 
