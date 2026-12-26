@@ -95,7 +95,7 @@
     <string name="core_ui_certificate_accept">このアプリに証明書を受け入れさせる</string>
     <string name="core_ui_certificate_still_rejected">このアプリは引き続き証明書を拒否しています</string>
     <string name="core_ui_certificate_waiting">許可を待っています</string>
-    <string name="core_ui_certificate_waiting_text">%1$s の通知で「許可」をタップしてください。</string>
+    <string name="core_ui_certificate_waiting_text">%1$s の通知でリクエストを許可してください。</string>
     <string name="core_ui_certificate_refused">許可されませんでした</string>
     <string name="core_ui_certificate_refused_text">%2$s で ADBlocker の対象に「%1$s」を選択することもできます。</string>
     <string name="core_ui_certificate_after_restart">「%1$s」の再起動後に反映されます</string>
