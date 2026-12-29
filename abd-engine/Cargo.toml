@@ -10,7 +10,7 @@ publish.workspace = true
 fuzzing = []
 
 [dependencies]
-adblock = { version = "0.13.6", default-features = false, features = ["css-validation", "full-regex-handling"] }
+adblock = { version = "0.14.0", default-features = false, features = ["css-validation", "full-regex-handling"] }
 anyhow = { workspace = true, default-features = true }
 base64 = "0.23.1"
 brotli-decompressor = "6.4.0"
