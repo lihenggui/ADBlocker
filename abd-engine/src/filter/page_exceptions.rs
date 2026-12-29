@@ -232,7 +232,8 @@ fn document(url: &RequestUrl, method: &str) -> Request {
 fn compile(text: String, options: ParseOptions) -> Engine {
     let mut set = FilterSet::new(false);
     set.add_filter_list(text, options);
-    Engine::new_with_filter_set(set)
+    // As in `MatcherLists::compile`.
+    Engine::new_with_filter_set_no_optimize(set)
 }
 
 fn generic_rules<'a>(lists: impl Iterator<Item = &'a str>) -> String {

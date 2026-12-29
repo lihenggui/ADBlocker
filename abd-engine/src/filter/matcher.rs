@@ -151,12 +151,10 @@ impl<'a> MatcherLists<'a> {
 
     pub(crate) fn compile(self) -> (Engine, OriginalLines) {
         drop(self.anchors);
-        // The optimizer can combine rules and erase their source locations.
-        let engine = if self.originals.0.is_empty() {
-            Engine::new_with_filter_set(self.set)
-        } else {
-            Engine::new_with_filter_set_no_optimize(self.set)
-        };
+        // The optimizer joins the patterns of rules into one expression, in
+        // which a flag or a group of one is also for the others, and their
+        // source locations are lost.
+        let engine = Engine::new_with_filter_set_no_optimize(self.set);
         (engine, self.originals)
     }
 }

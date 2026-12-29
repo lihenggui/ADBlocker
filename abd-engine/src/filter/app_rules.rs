@@ -17,25 +17,32 @@
 //! They are kept apart from the web rules, in engines where the source of
 //! a request is the app that made it: the option is rewritten as the
 //! source condition those engines index. The page a request came from is
-//! not a source there, so a rule that also needs one is left out.
+//! not a source there, so a rule that also needs one is left out. An app
+//! can be several sources (`app_patterns.rs`), and a rule is for it when
+//! the rule matches with any of them.
 //!
 //! The members of a shared UID are not told apart, so none of these rules
 //! is applied to them: which app a rule would need to know is not known.
 //! An exception for one app that allows every address, as lists have them,
 //! would otherwise allow it to every such group.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use adblock::Engine;
+use adblock::blocker::BlockerResult;
+use adblock::filters::network::{NetworkFilter, NetworkFilterMask as Mask};
 use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;
 use adblock::sourcemap::FilterRuleDebugInfo;
+use serde::{Deserialize, Serialize};
 
 use super::Check;
-use super::app_patterns::{Patterns, Scope};
+use super::app_patterns::{EVERY_PACKAGE, Patterns};
 use super::host_rules::{GuardCoverage, can_guard, write_guards};
 use super::matcher::{MatcherList, MatcherLists, OriginalLines};
+use super::numbered::Numbered;
 use super::redirects::RedirectProjections;
+use super::removeparam;
 use crate::rule::{self, AppRule, Code, RuleReason, SourcePermissions, whole_pattern};
 
 /// An exception for every address, as a guard: the exception it stands
@@ -56,26 +63,32 @@ pub(crate) struct AppRules {
     pub(crate) hosts: Engine,
     /// Where an exception may apply, for a host refused before a request.
     guards: Engine,
+    /// A policy found with one source of the app can have its exception
+    /// with another.
+    policies: Option<Numbered<Policy>>,
 }
 
-impl Scope<'_> {
-    /// Test a guard whose source condition names apps rather than pages.
-    pub(super) fn unguarded(&self, req: &mut Request, guards: &Engine) -> bool {
-        self.with_source(req, |req| super::unguarded(guards, req))
-    }
+/// A policy for the pages of an app, or an exception to the one it names
+/// or to all of them.
+#[derive(Deserialize, Serialize)]
+struct Policy {
+    exception: bool,
+    directive: Option<String>,
+}
 
-    pub(super) fn with_source<T>(&self, req: &mut Request, f: impl FnOnce(&Request) -> T) -> T {
-        let previous = req.source_hostname_hashes.replace(self.hashes.to_vec());
-        let result = f(req);
-        req.source_hostname_hashes = previous;
-        result
+impl Policy {
+    fn compile(lines: &[String]) -> Option<Numbered<Self>> {
+        Numbered::compile(lines, |rule| Self {
+            exception: rule.mask.contains(Mask::IS_EXCEPTION),
+            directive: rule.modifier_option.map(str::to_owned),
+        })
     }
 }
 
 struct Scoped<'a> {
     pattern: &'a str,
     unscoped: String,
-    /// As in the rule, in lower case: adblock-rust hashes what it is given.
+    /// The apps as sources for adblock-rust.
     apps: String,
 }
 
@@ -103,12 +116,19 @@ fn scoped<'a>(rule: &AppRule<'a>, patterns: &mut Patterns) -> Result<Projected<'
         separator = ',';
     }
     let unscoped = rule::canonical_host_options(&unscoped).into_owned();
+    let sources = patterns.sources(&prepared.condition);
+    let widened = sources.is_none();
+    // Where there is no name left for its apps, an exception is for all.
+    let sources = sources.or_else(|| {
+        let exception = condition.pattern.starts_with("@@");
+        exception.then(|| EVERY_PACKAGE.to_owned())
+    });
     let rule = Scoped {
         pattern: condition.pattern,
         unscoped,
-        apps: prepared.encoded.clone(),
+        apps: sources.ok_or(Code::AppPattern)?,
     };
-    let line = rule.for_apps(&rule.unscoped, rule.pattern != rule.unscoped);
+    let line = rule.for_sources(&rule.apps);
     let source = rule::read(&line);
     let parsed = source.network().ok_or_else(|| {
         source
@@ -116,7 +136,13 @@ fn scoped<'a>(rule: &AppRule<'a>, patterns: &mut Patterns) -> Result<Projected<'
             .err()
             .unwrap_or_else(|| Code::NetworkSyntax.into())
     })?;
-    patterns.keep(prepared);
+    if widened && parsed.is_badfilter() {
+        // It would take back the exceptions for other apps.
+        return Err(Code::AppPattern.into());
+    }
+    let named = prepared.condition.negates_patterns() && !widened;
+    let line = named.then(|| rule.without_index(&parsed)).flatten();
+    patterns.keep_named(prepared);
     Ok(Projected {
         rule,
         id: parsed.get_id(),
@@ -125,7 +151,7 @@ fn scoped<'a>(rule: &AppRule<'a>, patterns: &mut Patterns) -> Result<Projected<'
         is_csp: parsed.is_csp(),
         is_removeparam: parsed.is_removeparam(),
         redirect_exception: source.redirect_exception,
-        line: source.normalized().into_owned(),
+        line: line.unwrap_or_else(|| source.normalized().into_owned()),
         original,
     })
 }
@@ -135,16 +161,39 @@ impl Scoped<'_> {
         self.pattern.starts_with("@@")
     }
 
-    fn for_apps(&self, rule: &str, has_options: bool) -> String {
+    /// The whole rule, for these sources.
+    fn for_sources(&self, sources: &str) -> String {
+        let has_options = self.pattern != self.unscoped;
         let separator = if has_options { ',' } else { '$' };
-        format!("{rule}{separator}{SOURCE}{}", self.apps)
+        format!("{}{separator}{SOURCE}{sources}", self.unscoped)
+    }
+
+    /// `rule`, which has no options, for the apps of this one.
+    fn for_apps(&self, rule: &str) -> String {
+        format!("{rule}${SOURCE}{}", self.apps)
+    }
+
+    /// The rule as adblock-rust would have it without a name for its apps,
+    /// if it leaves that out, as one it could find by its destinations
+    /// alone. The name would be a way to find it.
+    fn without_index(&self, parsed: &NetworkFilter<'_>) -> Option<String> {
+        if parsed.opt_to_domains.is_none() && parsed.opt_not_to_domains.is_none() {
+            return None;
+        }
+        let line = self.for_sources(EVERY_PACKAGE);
+        let source = rule::read(&line);
+        let line = source.normalized();
+        let found = source
+            .network()
+            .is_some_and(|rule| rule::denyallow_matcher_applies(&line, rule));
+        (!found).then(|| line.into_owned())
     }
 
     fn whole_host(&self) -> Option<(String, &str)> {
         (self.pattern == self.unscoped)
             .then(|| whole_pattern(self.pattern))
             .flatten()
-            .map(|(rule, host)| (self.for_apps(&rule, false), host))
+            .map(|(rule, host)| (self.for_apps(&rule), host))
     }
 
     fn guards(&self, out: &mut String) {
@@ -161,26 +210,10 @@ impl Scoped<'_> {
                 )
             });
         for guard in found.lines().chain(any_host.then_some(ANY_HOST)) {
-            out.push_str(&self.for_apps(guard, false));
+            out.push_str(&self.for_apps(guard));
             out.push('\n');
         }
     }
-}
-
-/// The rule that an engine names, with its app entries restored.
-fn shown(rule: String, patterns: &Patterns) -> String {
-    match rule.rsplit_once(SOURCE) {
-        Some((rest, apps)) => format!("{rest}app={}", patterns.show(apps)),
-        None => rule,
-    }
-}
-
-/// How a rule for apps is named when it matched.
-#[cfg(test)]
-fn name(rule: &AppRule<'_>) -> Option<String> {
-    let mut patterns = Patterns::default();
-    let projected = scoped(rule, &mut patterns).ok()?;
-    Some(shown(projected.line, &patterns))
 }
 
 pub(crate) fn validate(rule: &AppRule<'_>, patterns: &mut Patterns) -> Result<(), RuleReason> {
@@ -234,6 +267,7 @@ impl<'a> AppProjections<'a> {
         let mut exceptions = MatcherList::with_capacity(0);
         let mut hosts = MatcherList::with_capacity(0);
         let [mut guards, mut parameters] = [const { String::new() }; 2];
+        let mut policies = Vec::new();
         for Projected {
             rule,
             id,
@@ -250,15 +284,14 @@ impl<'a> AppProjections<'a> {
                 continue;
             }
             if is_redirect && let Some(redirects) = &mut redirects {
-                redirects.add_app(&line, redirect_exception, &rule.apps);
+                redirects.add_app(&line, redirect_exception);
             }
             if redirect_exception {
                 continue;
             }
-            // The CSP matcher resolves its own exceptions alongside policies.
             let original = debug.then_some(original);
             if is_csp {
-                blocks.push(&line, original);
+                policies.push(line);
             } else if rule.exception() {
                 rule.guards(&mut guards);
                 exceptions.push(&line, original);
@@ -297,26 +330,30 @@ impl<'a> AppProjections<'a> {
             hosts,
             host_originals,
             guards: engine(guards, false),
+            policies: Policy::compile(&policies),
         })
     }
 }
 
 impl AppRules {
+    pub(crate) const PARTS: usize = 6;
+
     /// The engines as they are kept, each to be read back by
     /// [`AppRules::compiled`] in this order.
-    pub(crate) fn serialized(&self) -> [Vec<u8>; 5] {
+    pub(crate) fn serialized(&self) -> [Vec<u8>; Self::PARTS] {
         [
             self.blocks.serialize(),
             self.exceptions.serialize(),
             self.hosts.serialize(),
             self.guards.serialize(),
             self.parameters.serialize(),
+            Numbered::serialized(self.policies.as_ref()),
         ]
     }
 
     /// What [`AppRules::serialized`] kept, if it is whole.
-    pub(crate) fn compiled(kept: [&[u8]; 5]) -> Option<Self> {
-        let [blocks, exceptions, hosts, guards, parameters] = kept;
+    pub(crate) fn compiled(kept: [&[u8]; Self::PARTS]) -> Option<Self> {
+        let [blocks, exceptions, hosts, guards, parameters, policies] = kept;
         let engine = |compiled: &[u8]| {
             let mut engine = Engine::default();
             // Checked by the engine against its own checksum.
@@ -332,24 +369,29 @@ impl AppRules {
             exceptions: engine(exceptions)?,
             hosts: engine(hosts)?,
             guards: engine(guards)?,
+            policies: Numbered::cached(policies)?,
         })
     }
 
     /// Judges `req` by the rules of `web` and those of the app together:
     /// a block of either is taken back by an exception of either, and an
     /// `$important` block by none. `blocks` is the engine of this that
-    /// stands beside `web`.
+    /// stands beside `web`, and `own` is `req` as the app's
+    /// (`Scope::requests`).
     pub(crate) fn check(
         &self,
         web: &Engine,
         blocks: (&Engine, &OriginalLines),
-        req: &mut Request,
-        scope: &Scope<'_>,
+        req: &Request,
+        own: &[Request],
         web_originals: Option<&OriginalLines>,
     ) -> Check {
         let found = web.check_network_request(req);
         let web_rule = found.filter.is_some();
-        let show_web = |rule| shown_web(rule, web_originals);
+        let show_web = |rule: FilterRuleDebugInfo| match web_originals {
+            Some(originals) => originals.shown(rule),
+            None => rule.raw_line,
+        };
         let mut check = Check {
             blocked: found.should_block(),
             rule: found.filter.and_then(show_web),
@@ -360,31 +402,21 @@ impl AppRules {
         if found.important {
             return check;
         }
-        let own = scope.with_source(req, |req| {
-            let own = blocks.0.check_network_request_subset(req, false, false);
-            let exception = (!own.important && (web_rule || own.filter.is_some()))
-                .then(|| {
-                    self.exceptions
-                        .check_network_request_subset(req, true, true)
-                        .exception
-                })
-                .flatten();
-            (own, exception)
-        });
-        let (own, exception) = own;
-        if !own.important {
-            check.rewritten_url = match (check.rewritten_url, own.rewritten_url) {
-                (Some(web), Some(app)) => super::removeparam::merge(&req.url, web, app),
-                (web, app) => web.or(app),
-            };
+        let blocked = blocked(blocks.0, own);
+        let exception = (!blocked.important && (web_rule || blocked.filter.is_some()))
+            .then(|| self.exception(own))
+            .flatten();
+        if !blocked.important {
+            check.rewritten_url =
+                removeparam::merge(&req.url, check.rewritten_url, blocked.rewritten_url);
         }
-        if own.important {
+        if blocked.important {
             check.blocked = true;
             check.exception = None;
         } else if let Some(exception) = exception {
             check.blocked = false;
-            check.exception = shown_app(exception, &self.exception_originals, scope.patterns);
-        } else if !web_rule && own.filter.is_some() {
+            check.exception = self.exception_originals.shown(exception);
+        } else if !web_rule && blocked.filter.is_some() {
             // The web rules had no block to look for an exception to.
             let exception = web.check_network_request_subset(req, true, true).exception;
             check.blocked = exception.is_none();
@@ -392,53 +424,71 @@ impl AppRules {
         }
         // The rule that decided: the app's where no web rule matched, and
         // where its `$important` block stands against a web exception.
-        if !web_rule || own.important {
-            check.rule = own
-                .filter
-                .and_then(|rule| shown_app(rule, blocks.1, scope.patterns));
+        if !web_rule || blocked.important {
+            check.rule = blocked.filter.and_then(|rule| blocks.1.shown(rule));
         }
         check
     }
 
-    /// Whether no exception of the app could apply to a request of `req`'s
-    /// host.
-    pub(super) fn unguarded(
-        &self,
-        req: &mut Request,
-        scope: &Scope<'_>,
-        web: Option<&Engine>,
-    ) -> bool {
-        scope.with_source(req, |req| {
+    fn exception(&self, own: &[Request]) -> Option<FilterRuleDebugInfo> {
+        own.iter().find_map(|req| {
+            self.exceptions
+                .check_network_request_subset(req, true, true)
+                .exception
+        })
+    }
+
+    /// Whether no exception of the app could apply to a request of the host
+    /// that `own` is for.
+    pub(super) fn unguarded(&self, own: &[Request], web: Option<&Engine>) -> bool {
+        own.iter().all(|req| {
             super::unguarded(&self.guards, req)
                 && web.is_none_or(|guards| super::unguarded(guards, req))
         })
     }
-}
 
-fn shown_web(rule: FilterRuleDebugInfo, originals: Option<&OriginalLines>) -> Option<String> {
-    match originals {
-        Some(originals) => originals.shown(rule),
-        None => rule.raw_line,
+    /// The URL without the parameters that the app's rules remove.
+    pub(super) fn rewritten_url(&self, own: &[Request]) -> Option<String> {
+        own.iter().fold(None, |rewritten, req| {
+            let next = self.parameters.check_network_request(req).rewritten_url;
+            removeparam::merge(&req.url, rewritten, next)
+        })
+    }
+
+    /// The policies of the app's rules for a page.
+    pub(super) fn csp(&self, own: &[Request]) -> Option<String> {
+        let rules = self.policies.as_ref()?;
+        let found: BTreeMap<_, _> = own.iter().flat_map(|req| rules.matching(req)).collect();
+        let mut excepted = HashSet::new();
+        for policy in found.values().filter(|policy| policy.exception) {
+            excepted.insert(policy.directive.as_deref()?);
+        }
+        // Each once: a directive already taken is left out like an excepted one.
+        let mut left_out = excepted;
+        let directives: Vec<_> = found
+            .values()
+            .filter(|policy| !policy.exception)
+            .filter_map(|policy| policy.directive.as_deref())
+            .filter(|directive| left_out.insert(*directive))
+            .collect();
+        (!directives.is_empty()).then(|| directives.join(","))
     }
 }
 
-fn shown_app(
-    rule: FilterRuleDebugInfo,
-    originals: &OriginalLines,
-    patterns: &Patterns,
-) -> Option<String> {
-    originals
-        .get(&rule)
-        .map(str::to_owned)
-        .or_else(|| rule.raw_line.map(|rule| shown(rule, patterns)))
-}
-
-#[cfg(test)]
-fn named(line: &str) -> Option<String> {
-    match rule::read(line).kind {
-        rule::Kind::App(app) => name(&app),
-        _ => None,
+/// What the rules of `engine` say of the app's request: an `$important` one
+/// before the others, and the parameters that any of them removes.
+fn blocked(engine: &Engine, own: &[Request]) -> BlockerResult {
+    let mut found = BlockerResult::default();
+    for req in own {
+        let next = engine.check_network_request_subset(req, false, false);
+        found.rewritten_url =
+            removeparam::merge(&req.url, found.rewritten_url.take(), next.rewritten_url);
+        if found.filter.is_none() || (next.important && !found.important) {
+            found.filter = next.filter;
+            found.important = next.important;
+        }
     }
+    found
 }
 
 #[cfg(test)]
@@ -597,12 +647,7 @@ mod tests {
 
     #[test]
     fn the_rule_that_matched_is_named_with_its_apps() {
-        let rule = "||shop.example^$script,app=com.reader";
         let f = filters("||shop.example^$app=com.Reader,script\n");
-        assert_eq!(
-            super::named("||shop.example^$app=com.Reader,script").as_deref(),
-            Some(rule)
-        );
         let check = f.for_app("com.reader").check_with_page(
             "https://shop.example/a.js",
             Page::NONE,
@@ -754,6 +799,73 @@ mod tests {
     }
 
     #[test]
+    fn a_negated_list_with_a_pattern_is_for_the_apps_that_none_of_it_matches() {
+        let f = filters(
+            "||block.example^$app=~com.v*|~com.reader\n\
+             ||exempt.example^\n@@||exempt.example^$app=~/^com\\.v/|~com.reader\n\
+             ||undone.example^$app=~com.v*|~com.reader\n\
+             ||undone.example^$app=~com.Reader|~com.V*|~com.v*,badfilter\n",
+        );
+        for (app, others) in [
+            ("com.viewer", false),
+            ("com.reader", false),
+            ("com.reader.lite", true),
+            ("org.game", true),
+        ] {
+            assert_eq!(blocked(&f, app, "https://block.example/"), others, "{app}");
+            assert_eq!(f.for_app(app).blocks_host("block.example"), others, "{app}");
+            assert_eq!(
+                blocked(&f, app, "https://exempt.example/"),
+                !others,
+                "{app}"
+            );
+            assert_eq!(
+                f.for_app(app).blocks_host("exempt.example"),
+                !others,
+                "{app}"
+            );
+            assert!(!blocked(&f, app, "https://undone.example/"), "{app}");
+        }
+        for app in ["@com.shared", "@com.viewer"] {
+            assert!(!blocked(&f, app, "https://block.example/"));
+            assert!(blocked(&f, app, "https://exempt.example/"));
+        }
+    }
+
+    #[test]
+    fn a_name_for_a_negated_list_does_not_index_a_rule_by_it() {
+        // Neither is found by adblock-rust with `~com.viewer`.
+        let f = filters(
+            "*$app=~com.v*,to=~safe.example\n/needle^$app=~com.v*\n\
+             ||other.example^$app=~com.v*,to=~safe.example,empty\n",
+        );
+        assert!(!blocked(&f, "com.reader", "https://any.example/"));
+        assert!(!blocked(&f, "com.reader", "https://any.example/needle*"));
+        assert!(blocked(&f, "com.reader", "https://any.example/needle/"));
+        assert!(blocked(&f, "com.reader", "https://other.example/"));
+    }
+
+    #[test]
+    fn past_the_limit_on_negated_lists_an_exception_is_for_every_app() {
+        use crate::limits::MAX_APP_PATTERNS;
+
+        let mut text: String = (0..MAX_APP_PATTERNS)
+            .map(|n| format!("@@||other.example^$app=~com.v*|~com.p{n}\n"))
+            .collect();
+        text.push_str(
+            "||exempt.example^\n@@||exempt.example^$app=~com.v*|~com.last\n\
+             @@||exempt.example^$app=~com.v*|~com.later,badfilter\n\
+             ||block.example^$app=~com.v*|~com.last\n",
+        );
+        let f = filters(&text);
+        for app in ["com.reader", "com.viewer", "com.last"] {
+            assert!(!blocked(&f, app, "https://exempt.example/"), "{app}");
+            assert!(!blocked(&f, app, "https://block.example/"), "{app}");
+        }
+        assert!(blocked(&f, "@com.shared", "https://exempt.example/"));
+    }
+
+    #[test]
     fn rules_for_apps_are_kept_with_the_compiled_lists() {
         let dir = tempfile::tempdir().unwrap();
         let cache = tempfile::tempdir().unwrap();
@@ -770,7 +882,9 @@ mod tests {
             assert!(f.for_app("@com.shared").blocks_host("ads.example"));
             assert!(f.for_app("com.reader").blocks_host("ads.example"));
         }
-        assert!(cache.path().join("app-blocks").exists());
+        for name in super::super::cache::APPS {
+            assert!(cache.path().join(name).exists(), "{name}");
+        }
     }
 }
 

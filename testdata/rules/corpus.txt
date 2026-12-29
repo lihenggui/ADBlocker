@@ -180,7 +180,7 @@ x
 ! expect: applied
 ||ads.example^$method=~get|~head
 ! Synthetic Sources, destinations and request flags example.
-! expect: applied
+! expect: unsupported option:tag
 ||ads.example^$tag=tracking
 ! Synthetic Sources, destinations and request flags example.
 ! expect: applied

@@ -17,7 +17,6 @@ use std::sync::LazyLock;
 
 use adblock::Engine;
 use adblock::filters::network::NetworkFilter;
-use adblock::utils::fast_hash;
 
 use super::action::ActionKind;
 use super::host_token;
@@ -105,7 +104,7 @@ fn literal_domain(domain: &str) -> Result<String, Rejection> {
     if domain.ends_with(".*") {
         return Err(Rejection::WildcardTld);
     }
-    // The matcher hashes $to values as given, and request hosts as lowercase ASCII.
+    // The matcher compares $to values as given, and request hosts as lowercase ASCII.
     let host = idna::domain_to_ascii(domain).map_err(|_| Rejection::InvalidDomain)?;
     if !is_host(&host) || host.contains(':') || host.split('.').any(str::is_empty) {
         return Err(Rejection::InvalidDomain);
@@ -172,20 +171,17 @@ pub(crate) fn matcher_applies(line: &str, rule: NetworkFilter<'_>) -> bool {
         != *EMPTY_SIZE
 }
 
-fn wildcard_sources(line: &str, domains: &[u64]) -> bool {
+fn wildcard_sources(line: &str, domains: &[&str]) -> bool {
     let Some((_, suffix)) = crate::rule::options::literal_parts(line) else {
         return false;
     };
-    // The matcher hashes wildcard source domains literally. A rule with
-    // only these positive hashes cannot match a request from a real host.
-    let wildcard_hashes: HashSet<_> = literal_tokens(suffix)
+    // The matcher takes wildcard source domains literally. A rule with
+    // only these positive names cannot match a request from a real host.
+    let wildcards: HashSet<_> = literal_tokens(suffix)
         .filter(|option| matches!(option.name(), "domain" | "from"))
         .filter_map(|option| option.value)
         .flat_map(|value| value.split('|'))
         .filter(|domain| !domain.starts_with('~') && domain.contains('*'))
-        .map(fast_hash)
         .collect();
-    domains
-        .iter()
-        .all(|domain| wildcard_hashes.contains(domain))
+    domains.iter().all(|domain| wildcards.contains(domain))
 }

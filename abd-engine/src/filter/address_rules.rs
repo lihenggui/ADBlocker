@@ -47,7 +47,7 @@ struct Entry {
 }
 
 impl Entry {
-    fn matches(&self, port: u16, scope: Option<&Scope<'_>>) -> bool {
+    fn matches(&self, port: u16, scope: Option<&Scope>) -> bool {
         self.port.is_none_or(|p| p == port)
             && self
                 .app
@@ -76,9 +76,7 @@ impl AddressProjections {
         }
         let app = if let Some(names) = rule.apps {
             let prepared = self.patterns.prepare(names).ok_or(Code::AppPattern)?;
-            let app = Condition::new(&prepared.encoded);
-            self.patterns.keep(prepared);
-            Some(app)
+            Some(self.patterns.keep(prepared))
         } else {
             None
         };

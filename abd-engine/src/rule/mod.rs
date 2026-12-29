@@ -105,7 +105,9 @@ impl Reason {
     // Modifiers passed to the upstream matcher get its verdict.
     fn uses_matcher(&self) -> bool {
         match self {
-            Self::Modifier(name) => *name != modifiers::XMLPRUNE,
+            // adblock-rust reads `$popup`, but no request here is known to
+            // open a window: its rules would be for the other types they name.
+            Self::Modifier(name) => !matches!(*name, modifiers::XMLPRUNE | modifiers::POPUP),
             Self::DenyAllow(_)
             | Self::RegexSourceDomain
             | Self::NetworkRegex
@@ -279,6 +281,14 @@ impl<'a> Rule<'a> {
                     self.rewrite_network(&options, denyallow.as_ref());
                 }
             }
+        } else if line.contains(modifiers::POPUP)
+            && literal_parts(line)
+                .is_some_and(|(_, suffix)| options::literal_tokens(suffix).any(is_popup))
+            && !cosmetic(line)
+        {
+            // Before it can be taken for an exception for a whole page.
+            self.kind = Kind::NotApplied(Reason::Modifier(modifiers::POPUP));
+            return;
         }
         self.denyallow = denyallow.is_some();
         let redirect = app.is_none() && self.has_redirect_option() && !cosmetic(line);
@@ -464,10 +474,6 @@ impl<'a> Rule<'a> {
         whole_host(self.line, self.hosts_file)
     }
 
-    pub(crate) fn has_tag(&self) -> bool {
-        self.literal_options().any(|token| token.name() == "tag")
-    }
-
     pub(crate) fn destinations(&self) -> impl Iterator<Item = &'a str> {
         self.literal_options()
             .filter(|token| token.name() == "to")
@@ -574,7 +580,14 @@ fn network_qualifiers(options: &Options<'_>) -> Result<Option<denyallow::Conditi
     {
         return Err(Reason::NetworkRegex);
     }
+    if options.tokens().any(is_popup) {
+        return Err(Reason::Modifier(modifiers::POPUP));
+    }
     Ok(denyallow)
+}
+
+fn is_popup(token: OptionToken<'_>) -> bool {
+    token.name() == modifiers::POPUP
 }
 
 pub(crate) const REDIRECT_EXCEPTION: &str = "redirect=@abd-all-redirects";

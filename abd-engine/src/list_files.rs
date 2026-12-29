@@ -125,7 +125,7 @@ impl ListFiles {
         paths.sort();
         let mut hasher = std::hash::DefaultHasher::new();
         env!("CARGO_PKG_VERSION").hash(&mut hasher);
-        38u32.hash(&mut hasher); // Compiled rule policy, input budget and cache format.
+        39u32.hash(&mut hasher); // Compiled rule policy, input budget and cache format.
         crate::catalog::cache_identity().hash(&mut hasher);
         let mut copies = (paths.len() <= MAX_REPORTED_COPIES).then(Vec::new);
         for file in &paths {

@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 use adblock::filters::network::{NetworkFilter, NetworkFilterMask as Mask};
 use adblock::lists::{FilterSet, ParseOptions};
 
-use super::{SeenAnchors, domain_named, is_network_exception};
+use super::{SeenAnchors, is_network_exception};
 use crate::host::suffixes;
 use crate::public_suffix;
 use crate::rule::{self, ExceptionHost, Rule};
@@ -334,7 +334,6 @@ pub(super) fn can_guard(source: &Rule<'_>, rule: &NetworkFilter<'_>) -> bool {
         && !source.redirect_exception
         && rule.mask.contains(Mask::FROM_HTTPS)
         && !(rule.mask.contains(Mask::IS_LEFT_ANCHOR) && source.http_only_anchor())
-        && !source.has_tag()
 }
 
 /// What an exception was found to guard.
@@ -358,7 +357,9 @@ pub(super) fn write_guards(
     } else if let Some(domains) = &rule.opt_to_domains {
         let mut scope = source
             .destinations()
-            .filter(|domain| name_matches_host_pattern(domain) && domain_named(domains, domain))
+            .filter(|domain| {
+                name_matches_host_pattern(domain) && domains.binary_search(domain).is_ok()
+            })
             .collect::<Vec<_>>();
         scope.sort_unstable();
         scope.dedup();

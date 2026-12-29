@@ -29,13 +29,13 @@ use adblock::Engine;
 use adblock::filters::network::{NetworkFilter, NetworkFilterMask as Mask};
 use adblock::request::Request;
 use adblock::url_parser::{RequestUrl, parse_url};
-use adblock::utils::fast_hash;
 
 pub(crate) use self::app_patterns::{Patterns, Scope};
 pub(crate) use self::app_rules::{AppProjections, AppRules, validate as validate_app_rule};
-pub(crate) use self::load::badfilters;
+pub(crate) use self::load::{badfilters, reserved_patterns};
 pub(crate) use self::matcher::{MatcherList, MatcherLists, OriginalLines};
 use self::page_exceptions::PageExceptions;
+use self::redirects::Redirects;
 use self::response_rules::ResponseRules;
 use crate::apps::Identity;
 pub use crate::list_files::{ListFiles, MAX_LIST};
@@ -49,6 +49,7 @@ mod host_rules;
 mod html_rules;
 mod load;
 mod matcher;
+mod numbered;
 mod page_exceptions;
 mod redirects;
 pub(crate) mod removeparam;
@@ -130,10 +131,6 @@ fn app_package(app: &str) -> Option<&str> {
         .map(|identity| identity.package)
 }
 
-fn domain_named(domains: &[u64], name: &str) -> bool {
-    domains.binary_search(&fast_hash(name)).is_ok()
-}
-
 fn is_network_exception(rule: &NetworkFilter<'_>) -> bool {
     rule.mask.contains(Mask::IS_EXCEPTION)
         && rule.mask.intersects(Mask::FIRST_PARTY | Mask::THIRD_PARTY)
@@ -164,7 +161,7 @@ impl Page<'_> {
 /// The matcher of requests.
 pub(crate) struct RequestRules {
     pub(crate) full: Engine,
-    pub(crate) redirects: Option<Engine>,
+    pub(crate) redirects: Option<Redirects>,
     pub(crate) originals: OriginalLines,
 }
 
@@ -177,7 +174,7 @@ impl RequestRules {
     /// named with them.
     pub(crate) fn check_for(
         &self,
-        apps: Option<(&AppRules, Scope<'_>)>,
+        apps: Option<(&AppRules, Scope)>,
         url: &str,
         source: &str,
         kind: &str,
@@ -193,7 +190,7 @@ impl RequestRules {
             return Check::default();
         };
         self.check_request(
-            &mut Self::request_with_page(&url, page, kind, method),
+            &Self::request_with_page(&url, page, kind, method),
             apps.as_ref().map(|(rules, scope)| (*rules, scope)),
         )
     }
@@ -211,27 +208,28 @@ impl RequestRules {
             // With no page at all there is no other party to be the third.
             Page::Unnamed { cross_site } => ("", cross_site),
         };
-        let hostname = url.hostname();
-        let mut request = Request::preparsed(
+        // To adblock-rust a popup is what only rules for popups match, and
+        // none of those is applied here.
+        let kind = if kind == "popup" { "other" } else { kind };
+        Request::new_preparsed(
             &url.url,
-            hostname,
+            url.hostname(),
             source_hostname,
             kind,
             third_party,
             method,
-        );
-        add_lowercase_hashes(hostname, &mut request.hostname_hashes);
-        add_lowercase_hashes(source_hostname, &mut request.source_hostname_hashes);
-        request
+        )
     }
 
-    fn check_request(&self, req: &mut Request, apps: Option<(&AppRules, &Scope<'_>)>) -> Check {
+    fn check_request(&self, req: &Request, apps: Option<(&AppRules, &Scope)>) -> Check {
+        let own = apps.map(|(_, scope)| scope.requests(req));
+        let own = own.as_deref().unwrap_or_default();
         let mut check = match apps {
-            Some((rules, scope)) => rules.check(
+            Some((rules, _)) => rules.check(
                 &self.full,
                 (&rules.blocks, &rules.block_originals),
                 req,
-                scope,
+                own,
                 Some(&self.originals),
             ),
             None => {
@@ -249,22 +247,11 @@ impl RequestRules {
             check.rewritten_url = None;
         }
         if check.blocked
-            && let Some(engine) = &self.redirects
+            && let Some(rules) = &self.redirects
         {
-            check.redirect = redirects::find(engine, req, apps.map(|(_, scope)| scope));
+            check.redirect = rules.find(req, own);
         }
         check
-    }
-}
-
-fn add_lowercase_hashes(host: &str, hashes: &mut Option<Vec<u64>>) {
-    // adblock hashes ASCII names as supplied. Add the canonical spelling
-    // for DNS rules such as denyallow while keeping literal list entries
-    // and the original URL spelling usable.
-    if host.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        hashes
-            .get_or_insert_default()
-            .extend(crate::host::suffixes(&host.to_ascii_lowercase()).map(fast_hash));
     }
 }
 
@@ -339,13 +326,13 @@ impl Filters {
         let url = format!("https://{host}/");
         if plain_dns_name(&host) {
             // Source and target are the same, without a public suffix lookup.
-            Some(Request::preparsed(
+            Some(Request::new_preparsed(
                 &url, &host, &host, "other", false, "GET",
             ))
         } else {
             let url = parse_url(&url)?;
             let host = url.hostname();
-            Some(Request::preparsed(
+            Some(Request::new_preparsed(
                 &url.url, host, host, "other", false, "GET",
             ))
         }
@@ -368,7 +355,7 @@ impl Filters {
             || exceptions.specific.is_some()
         {
             let host = parsed.hostname();
-            Some(Request::preparsed(
+            Some(Request::new_preparsed(
                 &parsed.url,
                 host,
                 host,
@@ -454,7 +441,7 @@ impl Filters {
 pub struct AppFilters<'a> {
     filters: &'a Filters,
     app: Option<&'a str>,
-    scope: Option<Scope<'a>>,
+    scope: Option<Scope>,
     /// An exception for named pages can only apply to a request that shows
     /// one, and so only to an app that has.
     has_shown_page: bool,
@@ -478,54 +465,55 @@ impl AppFilters<'_> {
         self.filters.addresses.decide(endpoint, self.app)
     }
 
-    fn app_rules(&self) -> Option<(&AppRules, &Scope<'_>)> {
+    fn app_rules(&self) -> Option<(&AppRules, &Scope)> {
         self.filters.apps.as_ref().zip(self.scope.as_ref())
     }
 
     /// Before a request can be read, leave room for exceptions that name
     /// the host. Only apps that have shown a page need guards for named pages.
     pub fn blocks_host(&self, host: &str) -> bool {
-        Filters::host_request(host).is_some_and(|mut request| {
-            self.blocks_unguarded(&mut request)
-                && (!self.has_shown_page || self.unguarded_for_pages(&mut request))
+        Filters::host_request(host).is_some_and(|request| {
+            self.blocks_unguarded(&request)
+                && (!self.has_shown_page || self.unguarded_for_pages(&request))
         })
     }
 
-    fn unguarded_for_pages(&self, request: &mut Request) -> bool {
+    fn unguarded_for_pages(&self, request: &Request) -> bool {
         let filters = self.filters;
-        filters
-            .page_host_guards
-            .as_ref()
-            .is_none_or(|guards| unguarded(guards, request))
-            && filters.app_page_host_guards.as_ref().is_none_or(|guards| {
-                self.scope
-                    .as_ref()
-                    .is_none_or(|scope| scope.unguarded(request, guards))
-            })
+        let page_guards = filters.page_host_guards.as_ref();
+        let app_guards = filters.app_page_host_guards.as_ref();
+        page_guards.is_none_or(|guards| unguarded(guards, request))
+            && app_guards
+                .zip(self.scope.as_ref())
+                .is_none_or(|(guards, scope)| {
+                    let own = scope.requests(request);
+                    own.iter().all(|request| unguarded(guards, request))
+                })
     }
 
     /// For a connection of an app none of whose requests can be read: the
     /// block of its host stands unless an exception names that host and
     /// needs no page.
     pub fn blocks_unread(&self, host: &str) -> bool {
-        Filters::host_request(host).is_some_and(|mut request| self.blocks_unguarded(&mut request))
+        Filters::host_request(host).is_some_and(|request| self.blocks_unguarded(&request))
     }
 
-    fn blocks_unguarded(&self, request: &mut Request) -> bool {
+    fn blocks_unguarded(&self, request: &Request) -> bool {
         !self.filters.guards_incomplete
             && self.blocks_whole(request)
             && unguarded(&self.filters.host_guards, request)
             && self.app_rules().is_none_or(|(rules, scope)| {
-                rules.unguarded(request, scope, self.filters.app_host_guards.as_ref())
+                let own = scope.requests(request);
+                rules.unguarded(&own, self.filters.app_host_guards.as_ref())
             })
     }
 
     /// Domain mode uses only explicit whole-domain blocks and exceptions.
     pub fn blocks_domain(&self, host: &str) -> bool {
-        Filters::host_request(host).is_some_and(|mut request| self.blocks_whole(&mut request))
+        Filters::host_request(host).is_some_and(|request| self.blocks_whole(&request))
     }
 
-    fn blocks_whole(&self, request: &mut Request) -> bool {
+    fn blocks_whole(&self, request: &Request) -> bool {
         let hosts = &self.filters.hosts;
         match self.app_rules() {
             Some((rules, scope)) => {
@@ -534,7 +522,7 @@ impl AppFilters<'_> {
                         hosts,
                         (&rules.hosts, &rules.host_originals),
                         request,
-                        scope,
+                        &scope.requests(request),
                         None,
                     )
                     .blocked
@@ -574,11 +562,11 @@ impl AppFilters<'_> {
             "subdocument" => crate::rule::csp::SUBDOCUMENT_METHOD,
             _ => return None,
         };
-        let mut request = RequestRules::request_with_page(url, page, kind, csp_method);
+        let request = RequestRules::request_with_page(url, page, kind, csp_method);
         let web = requests.full.get_csp_directives(&request);
-        let app = self.app_rules().and_then(|(rules, scope)| {
-            scope.with_source(&mut request, |req| rules.blocks.get_csp_directives(req))
-        });
+        let app = self
+            .app_rules()
+            .and_then(|(rules, scope)| rules.csp(&scope.requests(&request)));
         match (web, app) {
             (Some(mut web), Some(app)) => {
                 web.push(',');
@@ -599,21 +587,16 @@ impl AppFilters<'_> {
         if !url.url.contains('?') || !self.permits_parameter_removal(url, page, method) {
             return None;
         }
-        let mut req = RequestRules::request_with_page(url, page, kind, method);
+        let req = RequestRules::request_with_page(url, page, kind, method);
         let web = self
             .filters
             .parameters
             .check_network_request(&req)
             .rewritten_url;
-        let app = self.app_rules().and_then(|(rules, scope)| {
-            scope.with_source(&mut req, |req| {
-                rules.parameters.check_network_request(req).rewritten_url
-            })
-        });
-        match (web, app) {
-            (Some(web), Some(app)) => removeparam::merge(&req.url, web, app),
-            (web, app) => web.or(app),
-        }
+        let app = self
+            .app_rules()
+            .and_then(|(rules, scope)| rules.rewritten_url(&scope.requests(&req)));
+        removeparam::merge(&req.url, web, app)
     }
 
     fn permits_parameter_removal(&self, url: &RequestUrl, page: Page<'_>, method: &str) -> bool {
@@ -639,8 +622,8 @@ impl AppFilters<'_> {
         method: &str,
     ) -> Check {
         let requests = &self.filters.requests;
-        let mut req = RequestRules::request_with_page(url, page, kind, method);
-        let mut check = requests.check_request(&mut req, self.app_rules());
+        let req = RequestRules::request_with_page(url, page, kind, method);
+        let mut check = requests.check_request(&req, self.app_rules());
         if check.rewritten_url.is_some() && !self.permits_parameter_removal(url, page, method) {
             check.rewritten_url = None;
         }

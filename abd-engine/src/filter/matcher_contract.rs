@@ -21,8 +21,9 @@ use adblock::filters::cosmetic::{CosmeticFilter, CosmeticFilterError};
 use adblock::filters::network::{NetworkFilterError, NetworkFilterMask as Mask};
 use adblock::lists::{FilterParseError, FilterSet, ParseOptions, ParsedLine, parse_filter};
 use adblock::request::Request;
-use adblock::resources::{MimeType, PermissionMask, Resource, ResourceType};
-use adblock::utils::fast_hash;
+use adblock::resources::{
+    InMemoryResourceStorage, MimeType, PermissionMask, Resource, ResourceStorage, ResourceType,
+};
 use base64::{Engine as _, prelude::BASE64_STANDARD};
 
 const URL: &str = "https://ads.example/banner.js";
@@ -60,45 +61,55 @@ fn template(name: &str, body: &str) -> Resource {
     )
 }
 
-// filter/app_rules.rs and app_patterns.rs append synthetic scope hashes.
-// Checking only the first hash would miss app groups and matching app regexes.
+// filter/app_patterns.rs gives an app as a source of its own. A package is
+// one label and other names are below a common domain: a match on part of a
+// name would apply the rules of one app to another.
 #[test]
-fn a_positive_source_domain_can_match_any_request_source_hash() {
-    let matcher = engine("||ads.example/banner.js$domain=source-one|source-three");
-    let mut req = request();
-    for hosts in [
-        ["source-one", "other"],
-        ["other", "source-three"],
-        ["source-three", "source-one"],
+fn a_source_is_compared_with_whole_names_and_the_domains_above_it() {
+    for (domains, sources) in [
+        (
+            "com-reader|3.pattern.@known",
+            [
+                ("com-reader", true),
+                ("beta-com-reader", false),
+                ("com-reader-beta", false),
+                ("3.pattern.@known", true),
+                ("13.pattern.@known", false),
+                ("@known", false),
+            ],
+        ),
+        (
+            "~com-reader|~@known",
+            [
+                ("com-reader", false),
+                ("beta-com-reader", true),
+                ("com-reader-beta", true),
+                ("3.pattern.@known", false),
+                ("13.negated.@known", false),
+                ("known", true),
+            ],
+        ),
+        (
+            "3.negated.@known|~@never",
+            [
+                ("com-reader", false),
+                ("3.negated.@known", true),
+                ("13.negated.@known", false),
+                ("3.pattern.@known", false),
+                ("negated.@known", false),
+                ("@never", false),
+            ],
+        ),
     ] {
-        req.source_hostname_hashes = Some(hosts.into_iter().map(fast_hash).collect());
-        assert!(
-            matcher.check_network_request(&req).should_block(),
-            "{hosts:?}"
-        );
-    }
-    req.source_hostname_hashes = Some(vec![fast_hash("other"), fast_hash("source-two")]);
-    assert!(!matcher.check_network_request(&req).should_block());
-}
-
-// filter/app_rules.rs and app_patterns.rs also project app exclusions.
-// Ignoring a negative hash after the first one would block an excluded app.
-#[test]
-fn a_negative_source_domain_excludes_a_request_on_any_source_hash() {
-    let matcher = engine("||ads.example/banner.js$domain=~source-one|~source-three");
-    let mut req = request();
-    req.source_hostname_hashes = Some(vec![fast_hash("other"), fast_hash("source-two")]);
-    assert!(matcher.check_network_request(&req).should_block());
-    for hosts in [
-        ["source-one", "other"],
-        ["other", "source-three"],
-        ["source-three", "source-one"],
-    ] {
-        req.source_hostname_hashes = Some(hosts.into_iter().map(fast_hash).collect());
-        assert!(
-            !matcher.check_network_request(&req).should_block(),
-            "{hosts:?}"
-        );
+        let matcher = engine(&format!("||ads.example/banner.js$domain={domains}"));
+        for (source, blocked) in sources {
+            let req = Request::new_preparsed(URL, "ads.example", source, "script", true, "GET");
+            assert_eq!(
+                matcher.check_network_request(&req).should_block(),
+                blocked,
+                "{domains} {source}"
+            );
+        }
     }
 }
 
@@ -176,30 +187,16 @@ fn a_negative_destination_excludes_the_host_and_its_subdomains_only() {
     }
 }
 
-// filter.rs adds lowercase host hashes before matching because supplying
-// an uppercase URL alone misses lowercase $to and $domain entries.
+// filter.rs gives a host in its canonical spelling, as one in capitals
+// alone misses lowercase $to and $domain entries.
 #[test]
-fn request_hostname_hashes_use_the_supplied_ascii_case() {
+fn a_destination_is_compared_in_the_case_it_is_given() {
     let matcher = engine("banner.js$domain=reader.example,to=~exempt.example");
-    let mut mixed =
-        Request::new("https://EXEMPT.example/banner.js", PAGE, "script", "GET").unwrap();
-    assert_eq!(mixed.hostname, "EXEMPT.example");
-    assert!(
-        mixed
-            .hostname_hashes
-            .as_ref()
-            .unwrap()
-            .contains(&fast_hash("EXEMPT.example"))
-    );
-    assert!(matcher.check_network_request(&mixed).should_block());
-
-    mixed
-        .hostname_hashes
-        .as_mut()
-        .unwrap()
-        .push(fast_hash("exempt.example"));
-    assert!(!matcher.check_network_request(&mixed).should_block());
-    assert!(mixed.url.contains("EXEMPT.example"));
+    for (host, blocked) in [("EXEMPT.example", true), ("exempt.example", false)] {
+        let url = format!("https://{host}/banner.js");
+        let req = Request::new_preparsed(&url, host, "reader.example", "script", true, "GET");
+        assert_eq!(matcher.check_network_request(&req).should_block(), blocked);
+    }
 }
 
 // rule/denyallow.rs uses serialized length to detect parsed negative-only
@@ -230,79 +227,22 @@ fn negative_only_destination_catchalls_compile_to_an_empty_matcher() {
 // filter/redirects.rs decodes the MIME and standard base64 from this precise
 // data URL shape. A resource name or bare payload would become a lost redirect.
 #[test]
-fn a_redirect_result_is_a_mime_typed_standard_base64_data_url() {
-    let mut matcher = engine("||ads.example^$redirect=fixture.txt");
-    matcher.use_resources([resource(
-        "fixture.txt",
-        "\u{fffd}?",
-        ResourceType::Mime(MimeType::TextPlain),
-        PermissionMask::default(),
-    )]);
-    let result = matcher.check_network_request(&request());
+fn a_redirect_resource_is_a_mime_typed_standard_base64_data_url() {
+    let resources = ResourceStorage::from_backend(InMemoryResourceStorage::from_resources([
+        resource(
+            "fixture.txt",
+            "\u{fffd}?",
+            ResourceType::Mime(MimeType::TextPlain),
+            PermissionMask::default(),
+        ),
+        template("fixture.js", "window.fixture = 1;"),
+    ]));
     assert_eq!(
-        result.redirect.as_deref(),
+        resources.get_redirect_resource("fixture.txt").as_deref(),
         Some("data:text/plain;base64,77+9Pw==")
     );
-}
-
-// filter/redirects.rs relies on the matcher to arbitrate between app and web
-// redirect candidates. A lower priority or an exact named exception winning
-// after the fact would send a different response body.
-#[test]
-fn redirect_priorities_and_named_exceptions_are_resolved_before_resource_lookup() {
-    let rules = concat!(
-        "||ads.example^$redirect=low.txt:1\n",
-        "||ads.example^$redirect-rule=high.txt:5\n",
-    );
-    for (exception, expected) in [
-        ("", "data:text/plain;base64,aGlnaA=="),
-        (
-            "@@||ads.example^$redirect-rule=high.txt:5",
-            "data:text/plain;base64,bG93",
-        ),
-    ] {
-        let mut matcher = engine(&format!("{rules}{exception}"));
-        matcher.use_resources([
-            resource(
-                "low.txt",
-                "low",
-                ResourceType::Mime(MimeType::TextPlain),
-                PermissionMask::default(),
-            ),
-            resource(
-                "high.txt",
-                "high",
-                ResourceType::Mime(MimeType::TextPlain),
-                PermissionMask::default(),
-            ),
-        ]);
-        assert_eq!(
-            matcher
-                .check_network_request(&request())
-                .redirect
-                .as_deref(),
-            Some(expected)
-        );
-    }
-}
-
-// filter/redirects.rs projects a bare redirect exception to an important
-// rule and uses this flag to suppress the remaining redirect candidates.
-#[test]
-fn an_important_match_is_reported_even_when_a_redirect_candidate_exists() {
-    let mut matcher = engine(concat!(
-        "||ads.example^$redirect-rule=fixture.txt\n",
-        "||ads.example/banner.js$important\n",
-    ));
-    matcher.use_resources([resource(
-        "fixture.txt",
-        "mock",
-        ResourceType::Mime(MimeType::TextPlain),
-        PermissionMask::default(),
-    )]);
-    let result = matcher.check_network_request(&request());
-    assert!(result.important);
-    assert!(result.redirect.is_some());
+    assert!(resources.get_redirect_resource("fixture.js").is_none());
+    assert!(resources.get_redirect_resource("other.txt").is_none());
 }
 
 // filter/removeparam.rs matches the rewritten query against the original.
@@ -489,10 +429,10 @@ fn parsed_hostname_anchors_expose_the_path_and_its_left_anchor_separately() {
 }
 
 // filter/host_rules.rs selects HTTPS guards from the parsed destination
-// list. Reinterpreting its hashes or exposing discarded TLDs as destinations
+// list. Reinterpreting its names or exposing discarded TLDs as destinations
 // would make those guards miss the hosts or claim the wrong coverage.
 #[test]
-fn parsed_destination_hashes_keep_specific_hosts_and_drop_mixed_broad_positives() {
+fn parsed_destinations_keep_specific_hosts_and_drop_mixed_broad_positives() {
     crate::public_suffix::install();
     let line = "@@banner.js$to=exempt.example|com|~other.example";
     let ParsedLine::Network(rule) = parse_filter(line, false, ParseOptions::default()).unwrap()
@@ -502,11 +442,11 @@ fn parsed_destination_hashes_keep_specific_hosts_and_drop_mixed_broad_positives(
     assert!(rule.mask.contains(Mask::FROM_HTTPS));
     assert_eq!(
         rule.opt_to_domains.as_deref(),
-        Some([fast_hash("exempt.example")].as_slice())
+        Some(["exempt.example"].as_slice())
     );
     assert_eq!(
         rule.opt_not_to_domains.as_deref(),
-        Some([fast_hash("other.example")].as_slice())
+        Some(["other.example"].as_slice())
     );
 }
 
@@ -533,10 +473,9 @@ fn unoptimized_debug_matches_preserve_list_indexes_and_uncompacted_line_numbers(
 // filter.rs sends an empty source hostname for an unnamed page. If it
 // became the target or an invented hostname, domain restrictions would shift.
 #[test]
-fn a_preparsed_request_without_a_source_has_no_hashes_for_named_page_rules() {
+fn a_preparsed_request_without_a_source_is_from_none_of_the_named_pages() {
     let url = "https://ads.example/banner.js";
-    let req = Request::preparsed(url, "ads.example", "", "script", false, "GET");
-    assert!(req.source_hostname_hashes.is_none());
+    let req = Request::new_preparsed(url, "ads.example", "", "script", false, "GET");
     for (condition, blocked) in [("ads.example", false), ("~ads.example", true)] {
         let matcher = engine(&format!("||ads.example/banner.js$domain={condition}"));
         assert_eq!(matcher.check_network_request(&req).should_block(), blocked);
@@ -544,7 +483,7 @@ fn a_preparsed_request_without_a_source_has_no_hashes_for_named_page_rules() {
 }
 
 // filter/response_rules.rs passes the original method and party relation into
-// Request::preparsed. Losing either would apply response actions outside scope.
+// Request::new_preparsed. Losing either would apply response actions outside scope.
 #[test]
 fn preparsed_requests_use_the_supplied_method_and_party_relation() {
     let matcher = engine("||ads.example/banner.js$method=post,third-party");
@@ -553,7 +492,7 @@ fn preparsed_requests_use_the_supplied_method_and_party_relation() {
         ("GET", true, false),
         ("POST", false, false),
     ] {
-        let req = Request::preparsed(
+        let req = Request::new_preparsed(
             URL,
             "ads.example",
             "reader.example",
@@ -617,9 +556,9 @@ macro_rules! parse_error {
 }
 
 parse_error!(
-    a_comment_is_unsupported_by_the_rule_parser,
+    a_comment_is_told_apart_by_the_rule_parser,
     "! comment",
-    FilterParseError::Unsupported
+    FilterParseError::Comment
 );
 parse_error!(
     whitespace_alone_reports_an_empty_rule,
@@ -629,6 +568,11 @@ parse_error!(
 parse_error!(
     an_unknown_network_option_reports_unrecognised_option,
     "||ads.example^$unknown-option",
+    FilterParseError::Network(NetworkFilterError::UnrecognisedOption)
+);
+parse_error!(
+    a_tag_option_is_unrecognised,
+    "||ads.example^$tag=fixture",
     FilterParseError::Network(NetworkFilterError::UnrecognisedOption)
 );
 parse_error!(

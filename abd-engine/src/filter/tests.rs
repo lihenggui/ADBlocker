@@ -57,6 +57,7 @@ proptest! {
 mod csp;
 mod guards;
 mod javascript;
+mod popup;
 mod redirects;
 mod removeparam;
 
@@ -1527,5 +1528,19 @@ mod lists {
             "{rules} lines: {from_lists:?} from the lists (VmRSS={lists_rss:?}), \
              {from_cache:?} from the cache (VmRSS={cache_rss:?})"
         );
+    }
+}
+
+#[test]
+fn the_expression_of_one_rule_does_not_change_what_another_matches() {
+    let f = filters("/(?i)never/$match-case\n/AdSlot/$match-case\n/foo(/\n/bar)/\n");
+    let blocked = |path: &str| {
+        let url = format!("https://site.example/{path}");
+        f.check(&url, "", "script", "GET").blocked
+    };
+    assert!(blocked("NEVER"));
+    assert!(blocked("AdSlot"));
+    for path in ["adslot", "foo", "foobar"] {
+        assert!(!blocked(path), "{path}");
     }
 }

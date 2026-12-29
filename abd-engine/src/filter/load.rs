@@ -104,9 +104,6 @@ pub(super) fn use_resources(requests: &mut RequestRules, scripts: &ScriptTable) 
             .cloned()
             .chain(scripts.resources()),
     );
-    if let Some(engine) = &mut requests.redirects {
-        redirects::use_resources(engine);
-    }
 }
 
 fn compile_apps(
@@ -153,6 +150,19 @@ fn compile_requests(
 
 /// Reserve bounded app patterns, address entries and JavaScript bodies with
 /// exceptions first, without changing the order in which lists reach the matcher.
+/// The patterns of `lists` with room taken for those of the exceptions, as
+/// it is when the lists are loaded.
+pub(crate) fn reserved_patterns(lists: &[(&Path, String)]) -> Patterns {
+    let mut patterns = Patterns::default();
+    reserve_exceptions(
+        lists,
+        &mut patterns,
+        &mut AddressProjections::default(),
+        &mut Scripts::default(),
+    );
+    patterns
+}
+
 fn reserve_exceptions<'a>(
     lists: &'a [(&Path, String)],
     patterns: &mut Patterns,

@@ -119,3 +119,23 @@ fn invalid_csp_rules_do_not_become_network_or_response_rules() {
     );
     assert!(!f.blocks_host("example.org"));
 }
+
+#[test]
+fn a_policy_found_by_one_pattern_is_taken_back_by_an_exception_found_by_another() {
+    let f = filters(
+        "||example.org^$app=com.reader,csp=style-src 'none'
+        ||example.org^$app=com.read*,csp=img-src 'none'
+        ||example.org^$app=/reader\\$/,csp=img-src 'none'
+        @@||example.org^$app=/^com\\./,csp=style-src 'none'
+        @@||example.org^$app=~com.read*,csp
+        @@||example.org/all/$app=com.*,csp",
+    );
+    let csp = |app: &str, url: &str| {
+        f.for_app(app)
+            .csp(&rule_url(url).unwrap(), Page::Itself, "document", "GET")
+    };
+    let page = "https://example.org/";
+    assert_eq!(csp("com.reader", page).as_deref(), Some("img-src 'none'"));
+    assert_eq!(csp("org.reader", page), None);
+    assert_eq!(csp("com.reader", "https://example.org/all/a"), None);
+}

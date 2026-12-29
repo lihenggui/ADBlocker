@@ -22,6 +22,7 @@ pub(super) const NETWORK: &str = "network";
 pub(super) const DENYALLOW: &str = "denyallow";
 pub(super) const PRUNE: &str = "jsonprune";
 pub(super) const XMLPRUNE: &str = "xmlprune";
+pub(super) const POPUP: &str = "popup";
 pub(super) const HLS: &str = "hls";
 pub(super) const REPLACE: &str = "replace";
 pub(super) const REMOVEHEADER: &str = "removeheader";
@@ -183,7 +184,6 @@ static MODIFIERS: &[Modifier] = &[
     modifier(&["method"], Flag, Required),
     modifier(&[DENYALLOW], DenyAllow, Required),
     modifier(&["_"], Noop, FlagValue),
-    modifier(&["tag"], Flag, Required),
     modifier(&["badfilter"], Flag, FlagValue),
     modifier(&["all"], Flag, FlagValue),
     modifier(&["important"], Flag, FlagValue),
@@ -211,8 +211,9 @@ static MODIFIERS: &[Modifier] = &[
     modifier(&["other"], Type(1 << 9), FlagValue),
     modifier(&["websocket"], Type(1 << 10), FlagValue),
     modifier(&["ping"], Type(1 << 11), FlagValue),
-    modifier(&["popup"], Inapplicable, FlagValue),
+    modifier(&[POPUP], Inapplicable, FlagValue),
     modifier(&["popunder"], Inapplicable, FlagValue),
+    modifier(&["tag"], Unsupported, Required),
     modifier(&["stealth"], Page(Stealth), FlagValue),
     modifier(&["extension"], Page(Extension), FlagValue),
     modifier(

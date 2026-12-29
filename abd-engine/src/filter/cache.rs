@@ -20,6 +20,7 @@ use adblock::Engine;
 
 use super::address_rules::AddressRules;
 use super::html_rules::HtmlRules;
+use super::redirects::Redirects;
 use super::response_rules::ResponseRules;
 use super::{AppRules, Filters, PageExceptions, Patterns, RequestRules, load::use_resources};
 use crate::files;
@@ -27,12 +28,21 @@ use crate::list_files::MAX_COMPILED;
 use crate::rule::javascript::{MAX_CACHED_SCRIPTS, ScriptTable};
 
 /// The files of the rules for apps, in the order they are kept in.
-const APPS: [&str; 5] = [
+pub(super) const APPS: [&str; AppRules::PARTS] = [
     "app-blocks",
     "app-exceptions",
     "app-hosts",
     "app-guards",
     "app-remove-params",
+    "app-policies",
+];
+
+/// The files of the redirect rules, in the same way.
+const REDIRECTS: [&str; Redirects::PARTS] = [
+    "redirects",
+    "no-redirects",
+    "app-redirects",
+    "app-no-redirects",
 ];
 
 // Declare the positional wire order once. Construction by field name keeps
@@ -93,9 +103,22 @@ fn read_part(cache: &Path, name: &str, remaining: &mut usize) -> Option<Vec<u8>>
 }
 
 fn read_apps(cache: &Path, remaining: &mut usize) -> Option<AppRules> {
-    let [blocks, exceptions, hosts, guards, parameters] =
+    let [blocks, exceptions, hosts, guards, parameters, policies] =
         APPS.map(|name| read_part(cache, name, remaining));
-    AppRules::compiled([&blocks?, &exceptions?, &hosts?, &guards?, &parameters?])
+    AppRules::compiled([
+        &blocks?,
+        &exceptions?,
+        &hosts?,
+        &guards?,
+        &parameters?,
+        &policies?,
+    ])
+}
+
+fn read_redirects(cache: &Path, remaining: &mut usize) -> Option<Redirects> {
+    let [page, page_exceptions, app, app_exceptions] =
+        REDIRECTS.map(|name| read_part(cache, name, remaining));
+    Redirects::cached([&page?, &page_exceptions?, &app?, &app_exceptions?])
 }
 
 fn optional_engine(present: bool, read: impl FnOnce() -> Option<Engine>) -> Option<Option<Engine>> {
@@ -123,17 +146,17 @@ fn read_html(cache: &Path, present: bool, remaining: &mut usize) -> Option<HtmlR
 }
 
 fn read_requests(
-    mut read: impl FnMut(&str) -> Option<Engine>,
-    has_redirects: bool,
+    full: Engine,
+    redirects: Option<Redirects>,
     scripts: &ScriptTable,
-) -> Option<RequestRules> {
+) -> RequestRules {
     let mut requests = RequestRules {
-        full: read("full")?,
-        redirects: optional_engine(has_redirects, || read("redirects"))?,
+        full,
+        redirects,
         originals: Default::default(),
     };
     use_resources(&mut requests, scripts);
-    Some(requests)
+    requests
 }
 
 fn read_page_exceptions(
@@ -184,12 +207,17 @@ impl Filters {
         remaining -= script_data.len();
         let scripts = ScriptTable::cached(&script_data)?;
         let html = read_html(cache, meta.has_html, &mut remaining)?;
+        let redirects = if meta.has_redirects {
+            Some(read_redirects(cache, &mut remaining)?)
+        } else {
+            None
+        };
         let mut engine = |name: &str| read_engine(cache, name, &mut remaining);
         let responses = match actions {
             Some(actions) => Some(ResponseRules::cached(engine("response-rules")?, &actions)?),
             None => None,
         };
-        let requests = read_requests(&mut engine, meta.has_redirects, &scripts)?;
+        let requests = read_requests(engine("full")?, redirects, &scripts);
         Some(Self {
             generation: Some(key),
             copies: None,
@@ -219,16 +247,16 @@ impl Filters {
         let exceptions = &self.page_exceptions;
         let specific = exceptions.specific.as_ref();
         let kept = self.apps.as_ref().map(|rules| rules.serialized().map(Some));
-        APPS.into_iter().zip(kept.unwrap_or_default()).chain([
+        let apps = APPS.into_iter().zip(kept.unwrap_or_default());
+        let redirects = self.requests.redirects.as_ref();
+        let redirects = redirects.map(|rules| rules.serialized().map(Some));
+        let redirects = REDIRECTS.into_iter().zip(redirects.unwrap_or_default());
+        apps.chain(redirects).chain([
             ("app-patterns", Some(self.patterns.serialized())),
             ("address-rules", Some(self.addresses.serialized())),
             ("html-rules", self.html.serialized()),
             ("full", Some(self.requests.full.serialize())),
             ("remove-params", Some(self.parameters.serialize())),
-            (
-                "redirects",
-                self.requests.redirects.as_ref().map(Engine::serialize),
-            ),
             ("scripts", Some(self.scripts.serialized())),
             (
                 "no-scripts",
@@ -374,6 +402,26 @@ mod tests {
             "123456789 7 1 false true false false false true false true true false false false false false false true\n"
         );
         assert!(Filters::read_cache(cache.path(), key).is_some());
+    }
+
+    #[test]
+    fn rules_for_apps_or_redirects_that_lost_their_contents_are_not_read() {
+        let cache = tempfile::tempdir().unwrap();
+        // Neither has a policy or an exception to every substitute.
+        let text = "||ads.example^$app=com.reader\n||ads.example^$redirect=nooptext\n";
+        let filters = Filters::build(
+            std::iter::once(Ok((Path::new("rules/user.txt"), text.to_owned()))),
+            Some(1),
+            false,
+            crate::list_files::MAX_LISTS,
+        )
+        .unwrap();
+        for name in APPS.into_iter().chain(REDIRECTS).chain(["app-patterns"]) {
+            filters.write_cache(cache.path(), 1);
+            assert!(Filters::read_cache(cache.path(), 1).is_some());
+            std::fs::write(cache.path().join(name), "").unwrap();
+            assert!(Filters::read_cache(cache.path(), 1).is_none(), "{name}");
+        }
     }
 
     #[test]

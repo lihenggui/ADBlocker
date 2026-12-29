@@ -31,12 +31,13 @@ fn populated_name(pair: &str) -> Option<&str> {
 
 /// Each matcher removes every occurrence of a populated key it matches.
 /// Combine their removals while leaving retained parameters in wire order.
-pub(super) fn merge(original: &str, web: String, app: String) -> Option<String> {
-    let web_keys = retained_keys(&web);
-    let app_keys = retained_keys(&app);
-    rebuild(original, |name| {
-        web_keys.contains(name) && app_keys.contains(name)
-    })
+pub(super) fn merge(original: &str, one: Option<String>, other: Option<String>) -> Option<String> {
+    let (Some(one), Some(other)) = (&one, &other) else {
+        return one.or(other);
+    };
+    let one = retained_keys(one);
+    let other = retained_keys(other);
+    rebuild(original, |name| one.contains(name) && other.contains(name))
 }
 
 /// The native matcher does not handle valued exceptions. Put exempted

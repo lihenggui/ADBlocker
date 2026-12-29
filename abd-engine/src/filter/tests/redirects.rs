@@ -282,3 +282,117 @@ fn a_redirect_resource_survives_a_cache_round_trip() {
         );
     }
 }
+
+#[test]
+fn of_equal_priorities_the_first_in_the_lists_supplies_the_resource() {
+    let rules = [
+        "||ads.example/ad.js$script,redirect=noopjs:2",
+        "||ads.example/ad.js$script,redirect-rule=1x1.gif:2,domain=page.test",
+        "||ads.example/ad.js$script,redirect=1x1.gif:2,app=com.reader",
+    ];
+    let page = parse_http_page("https://page.test/").unwrap();
+    for (order, mime, body) in [
+        ([0, 1, 2], "application/javascript", SCRIPT),
+        ([1, 0, 2], "image/gif", GIF.as_slice()),
+        // The rules for apps are after those for every app.
+        ([2, 0, 1], "application/javascript", SCRIPT),
+    ] {
+        let f = filters(&order.map(|at| rules[at]).join("\n"));
+        let app = f.for_app("com.reader");
+        let check = app.check_with_page(TARGET, Page::Named(&page), "script", "GET");
+        assert_redirect(check, mime, body);
+    }
+}
+
+#[test]
+fn a_redirect_condition_holds_for_its_own_kind_of_source() {
+    let f = filters(
+        "||ads.example/ad.js$script\n\
+         ||ads.example/ad.js$script,redirect-rule=noopjs,domain=~page.test\n\
+         ||ads.example/ad.js$script,redirect-rule=1x1.gif:1,app=~com.reader|~org.*\n\
+         ||ads.example/ad.js$script,redirect-rule=nooptext:2,app=~com.viewer\n\
+         @@||ads.example/ad.js$redirect,domain=~page.test|~other.test\n\
+         @@||ads.example/ad.js$redirect,app=~com.reader|~com.viewer|~org.game\n",
+    );
+    let page = parse_http_page("https://page.test/").unwrap();
+    let other = parse_http_page("https://other.test/").unwrap();
+    let mime = |app: &str, page| {
+        let check = f
+            .for_app(app)
+            .check_with_page(TARGET, page, "script", "GET");
+        assert!(check.blocked);
+        check
+            .redirect
+            .map(|redirect| redirect.content_type.to_str().unwrap().to_owned())
+    };
+    let (page, other) = (Page::Named(&page), Page::Named(&other));
+    // Which app the members of a shared UID are is not known.
+    assert_eq!(mime("@com.shared", page), None);
+    assert_eq!(
+        mime("@com.shared", other).as_deref(),
+        Some("application/javascript")
+    );
+    assert_eq!(mime("com.viewer", page).as_deref(), Some("image/gif"));
+    assert_eq!(mime("com.reader", page).as_deref(), Some("text/plain"));
+    assert_eq!(mime("org.game", other).as_deref(), Some("text/plain"));
+    assert_eq!(mime("com.unlisted", other), None);
+    assert_eq!(mime("com.reader", Page::NONE), None);
+}
+
+/// What adblock-rust itself has in a debug build of the same rules, which
+/// resolves the redirects of web rules alone.
+#[test]
+fn web_redirects_are_resolved_as_adblock_resolves_them() {
+    use adblock::lists::{FilterSet, ParseOptions};
+    use adblock::resources::Resource;
+
+    let resources: Vec<Resource> =
+        serde_json::from_str(include_str!("../../../resources/redirects.json")).unwrap();
+    let options = [
+        "script,redirect=noopjs",
+        "redirect-rule=1x1.gif:3",
+        "~image,redirect=nooptext:-1",
+        "redirect-rule=noopmp4-1s:many",
+        "document,redirect=noopframe:4",
+        "domain=page.test,redirect-rule=nooptext:7",
+        "method=post,redirect-rule=noopjs:9",
+        "third-party,redirect-rule=1x1.gif:5",
+    ];
+    let exceptions = [
+        "",
+        "redirect-rule=1x1.gif:3",
+        "redirect=1x1.gif",
+        "script,redirect=noopjs",
+    ];
+    for (first, one) in options.iter().enumerate() {
+        for other in &options[first + 1..] {
+            for exception in exceptions {
+                let mut rules = format!(
+                    "||ads.example/ad.js$all,important\n||ads.example/ad.js${one}\n\
+                     ||ads.example/ad.js${other}\n"
+                );
+                if !exception.is_empty() {
+                    rules.push_str(&format!("@@||ads.example/ad.js${exception}\n"));
+                }
+                let f = filters(&rules);
+                let mut set = FilterSet::new(false);
+                set.add_filter_list(rules.clone(), ParseOptions::default());
+                let mut native = Engine::new_with_filter_set(set);
+                native.use_resources(resources.iter().cloned());
+                for (source, kind, method) in [
+                    ("https://page.test/", "script", "GET"),
+                    ("https://ads.example/", "image", "POST"),
+                    ("https://page.test/", "document", "POST"),
+                ] {
+                    let req = Request::new(TARGET, source, kind, method).unwrap();
+                    let expected = native.check_network_request(&req).redirect;
+                    let found = f.check(TARGET, source, kind, method).redirect.map(|found| {
+                        let mime = found.content_type.to_str().unwrap();
+                        format!("data:{mime};base64,{}", BASE64_STANDARD.encode(found.body))
+                    });
+                    assert_eq!(found, expected, "{rules} {source} {kind} {method}");
+                }
+            }
+        }
+    }
+}

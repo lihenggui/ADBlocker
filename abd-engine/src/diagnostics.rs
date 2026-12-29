@@ -31,7 +31,7 @@ use crate::{
     files,
     filter::{
         AppProjections, AppRules, Filters, MatcherList, MatcherLists, OriginalLines, Patterns,
-        RequestRules, badfilters,
+        RequestRules, badfilters, reserved_patterns,
     },
     list_files::{ListFiles, MAX_COMPILED, read_lists},
     paths::Paths,
@@ -175,7 +175,7 @@ impl Diagnostics {
         let mut matcher = MatcherLists::new(true);
         let mut hosts = MatcherLists::new(true);
         let mut apps = AppProjections::default();
-        let mut patterns = Patterns::default();
+        let mut patterns = reserved_patterns(&lists);
         for (file, text) in &lists {
             let mut normalized = MatcherList::with_capacity(text.len());
             let mut whole = MatcherList::with_capacity(0);
@@ -258,7 +258,7 @@ impl Diagnostics {
         let (full, rest) = engine(rest)?;
         let (hosts, rest) = engine(rest)?;
         let mut rest = rest;
-        let mut apps = [&[][..]; 5];
+        let mut apps = [&[][..]; AppRules::PARTS];
         for kept in &mut apps {
             (*kept, rest) = Self::read_part(rest)?;
         }
@@ -398,22 +398,22 @@ pub fn check_host(paths: &Paths, app: Option<&str>, host: &str) -> Result<Check>
 }
 
 impl Diagnostics {
-    fn app(&self, app: Option<&str>) -> Option<(&AppRules, crate::filter::Scope<'_>)> {
+    fn app(&self, app: Option<&str>) -> Option<(&AppRules, crate::filter::Scope)> {
         self.apps
             .as_ref()
             .zip(app.and_then(|app| self.patterns.scope(app)))
     }
 
     fn check_host(&self, app: Option<&str>, host: &str) -> crate::filter::Check {
-        let Some(mut request) = Filters::host_request(host) else {
+        let Some(request) = Filters::host_request(host) else {
             return crate::filter::Check::default();
         };
         if let Some((apps, scope)) = self.app(app) {
             return apps.check(
                 &self.hosts,
                 (&apps.hosts, &apps.host_originals),
-                &mut request,
-                &scope,
+                &request,
+                &scope.requests(&request),
                 Some(&self.host_originals),
             );
         }
@@ -466,6 +466,8 @@ fn diagnose(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::filter::Page;
+    use crate::limits::MAX_APP_PATTERNS;
 
     #[test]
     fn diagnostics_judge_canonical_url_and_page_spellings() {
@@ -508,6 +510,29 @@ mod tests {
         assert!(result.blocked);
         assert_eq!(result.rule.as_deref(), Some(rule));
         assert_eq!(result.source.as_deref(), Some("rules"));
+    }
+
+    #[test]
+    fn an_exception_has_the_room_for_its_apps_that_it_has_when_the_lists_are_loaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::new(dir.path());
+        std::fs::create_dir_all(paths.rules()).unwrap();
+        std::fs::create_dir_all(paths.lists()).unwrap();
+        let mut rules: String = (0..MAX_APP_PATTERNS)
+            .map(|n| format!("||other.example^$app=~com.v*|~com.p{n}\n"))
+            .collect();
+        rules.push_str("||ads.example/a$script\n@@||ads.example/a$app=~com.v*|~com.last\n");
+        std::fs::write(paths.user_rules(), rules).unwrap();
+        let loaded = Filters::load(&[&paths.rules()], false).unwrap();
+        let url = "https://ads.example/a";
+        for (app, blocked) in [("com.viewer", true), ("com.last", true), ("com.any", false)] {
+            let said = check(&paths, Some(app), url, "", "script").unwrap();
+            assert_eq!(said.blocked, blocked, "{app}");
+            let live = loaded
+                .for_app(app)
+                .check_with_page(url, Page::NONE, "script", "GET");
+            assert_eq!(live.blocked, blocked, "{app}");
+        }
     }
 
     #[test]

@@ -59,9 +59,7 @@ impl Rule<'_> {
                 None => match error {
                     FilterParseError::Network(error) => network_error(line, error),
                     FilterParseError::Cosmetic(error) => cosmetic_error(error),
-                    FilterParseError::Unsupported
-                    | FilterParseError::Empty
-                    | FilterParseError::InvalidExpiresInterval => Code::NetworkSyntax.into(),
+                    _ => Code::NetworkSyntax.into(),
                 },
             }),
         }
@@ -207,12 +205,7 @@ fn cosmetic_error(error: CosmeticFilterError) -> RuleReason {
         | ProceduralFilterWithMultipleSelectors => Code::CosmeticUnsupported,
         GenericUnhide | GenericScriptInject | GenericAction | DoubleNegation => Code::CosmeticScope,
         InvalidScriptletArgs => Code::ScriptletSyntax,
-        PunycodeError
-        | InvalidActionSpecifier
-        | MissingSharp
-        | InvalidCssStyle
-        | InvalidCssSelector
-        | EmptyRule => Code::CosmeticSyntax,
+        _ => Code::CosmeticSyntax,
     }
     .into()
 }

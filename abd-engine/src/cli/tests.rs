@@ -596,6 +596,27 @@ fn a_method_specific_check_uses_the_recorded_verb_and_the_loaded_generation() {
 }
 
 #[test]
+fn a_check_of_a_popup_is_one_of_an_unknown_type() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::new(dir.path());
+    ask(&paths, &["rules", "set"], "||ads.example/item$other\n").unwrap();
+    for kind in ["other", "popup", "fixture"] {
+        let said = ask(&paths, &["check", "https://ads.example/item", "", kind], "").unwrap();
+        assert!(said.starts_with("blocked "), "{kind}: {said}");
+        let trial = serde_json::json!({
+            "rule": "||ads.example/item$other",
+            "app": "com.reader",
+            "host": "ads.example",
+            "url": "https://ads.example/item",
+            "kind": kind,
+        });
+        let said = ask(&paths, &["rules", "preview", "--json"], &trial.to_string()).unwrap();
+        let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(said["matched"], true, "{kind}");
+    }
+}
+
+#[test]
 fn a_trial_proves_an_exception_overrides_a_host_block_without_publishing_it() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::new(dir.path());

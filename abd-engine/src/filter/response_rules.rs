@@ -24,11 +24,11 @@ use std::sync::Arc;
 use adblock::Engine;
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::url_parser::RequestUrl;
-use adblock::utils::Hash;
 use serde::{Deserialize, Serialize};
 
 use super::app_patterns::{Condition, Patterns, Prepared, Scope};
 use super::{Page, RequestRules};
+use crate::host::suffixes;
 use crate::limits::{MAX_RESPONSE_REGEX_BYTES, MAX_RESPONSE_RULE, MAX_RESPONSE_RULES};
 use crate::rule::action::{ActionKind, ActionSpec, PageExceptions, ResponseAction};
 use crate::rule::{self, Action, Code, ResponseRule, RuleReason, kind_bit};
@@ -43,7 +43,8 @@ struct Qualifiers {
     /// The app condition can only match a known package.
     apps: Option<Condition>,
     strict_third_party: Option<bool>,
-    exclude_destinations: Vec<Hash>,
+    /// Sorted, as adblock-rust has them.
+    exclude_destinations: Vec<String>,
 }
 
 impl Qualifiers {
@@ -60,10 +61,11 @@ impl Qualifiers {
                 .as_ref()
                 .is_none_or(|condition| context.scope.is_some_and(|app| condition.matches(app)))
             && (self.exclude_destinations.is_empty()
-                || !context
-                    .destinations
-                    .iter()
-                    .any(|hash| self.exclude_destinations.binary_search(hash).is_ok()))
+                || !suffixes(&context.host).any(|name| {
+                    self.exclude_destinations
+                        .binary_search_by(|excluded| excluded.as_str().cmp(name))
+                        .is_ok()
+                }))
     }
 }
 
@@ -113,7 +115,7 @@ impl<'a> Parsed<'a> {
             .filter(|rule| rule.is_csp() && !rule.is_badfilter())
             .ok_or(Code::ResponseCondition)?;
         // The CSP index can drop a condition with only excluded destinations.
-        // Defer those predicates to qualifiers, using the matcher's own hashes.
+        // Defer those predicates to qualifiers, as the matcher read them.
         if kind == ActionKind::UrlTransform
             && network.opt_to_domains.is_none()
             && let Some(excluded) = network.opt_not_to_domains
@@ -124,7 +126,8 @@ impl<'a> Parsed<'a> {
                 .filter(|opt| !opt.starts_with("to="))
                 .collect::<Vec<_>>()
                 .join(",");
-            parsed.qualifiers.exclude_destinations = excluded;
+            parsed.qualifiers.exclude_destinations =
+                excluded.into_iter().map(str::to_owned).collect();
         }
         Ok(parsed)
     }
@@ -138,8 +141,7 @@ impl<'a> Parsed<'a> {
 
     fn keep_apps(&mut self, patterns: &mut Patterns, prepared: Option<Prepared>) {
         if let Some(prepared) = prepared {
-            self.qualifiers.apps = Some(Condition::new(&prepared.encoded));
-            patterns.keep(prepared);
+            self.qualifiers.apps = Some(patterns.keep(prepared));
         }
     }
 
@@ -437,10 +439,10 @@ fn compile_with_budget(spec: &ActionSpec, remaining: &mut usize) -> Option<Arc<R
 pub(crate) struct ResponseMatches<'a> {
     rules: &'a ResponseRules,
     tokens: String,
-    scope: Option<&'a Scope<'a>>,
+    scope: Option<&'a Scope>,
     page: PageExceptions,
     strict_third_party: bool,
-    destinations: Vec<Hash>,
+    host: String,
 }
 
 impl ResponseMatches<'_> {
@@ -490,7 +492,7 @@ impl super::AppFilters<'_> {
             scope: self.scope.as_ref(),
             page: exceptions,
             strict_third_party,
-            destinations: request.hostname_hashes.unwrap_or_default(),
+            host: request.hostname,
         })
     }
 }

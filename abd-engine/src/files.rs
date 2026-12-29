@@ -19,6 +19,8 @@ use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use ring::digest::{SHA256, SHA256_OUTPUT_LEN, digest};
+
 /// Replaces `file` in one step: whoever reads it sees the old text or the
 /// new, never half of either. The file in between ends in `.new`, which
 /// is never read as a list.
@@ -26,6 +28,18 @@ pub fn replace(file: &Path, content: &[u8]) -> std::io::Result<()> {
     let tmp = file.with_extension("new");
     std::fs::write(&tmp, content)?;
     std::fs::rename(&tmp, file)
+}
+
+/// `data` after its checksum, for a file that is not kept durably and would
+/// be read as something else when damaged.
+pub(crate) fn sealed(data: &[u8]) -> Vec<u8> {
+    [digest(&SHA256, data).as_ref(), data].concat()
+}
+
+/// What [`sealed`] was given, if it is whole.
+pub(crate) fn unsealed(kept: &[u8]) -> Option<&[u8]> {
+    let (checksum, data) = kept.split_at_checked(SHA256_OUTPUT_LEN)?;
+    (digest(&SHA256, data).as_ref() == checksum).then_some(data)
 }
 
 /// Replaces a user choice and makes both the contents and the rename durable.
