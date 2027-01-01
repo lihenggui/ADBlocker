@@ -359,8 +359,10 @@ host and the app's Network Security Config has settings for particular
 domains. OkHttp's `CertificatePinner` is not relaxed when the app gives
 OkHttp a trust manager it wrote.
 
-A host the daemon recorded as pinned before the module was enabled is
-decrypted again from the app's next start, as above.
+When the user enables the module for an app in ADBlocker, the daemon forgets
+the hosts remembered for it: at once if the app is not running, otherwise
+when the user stops it from ADBlocker, since running processes do not have
+the module loaded. After any other restart, each host gets one try, as above.
 
 ## Filtering
 

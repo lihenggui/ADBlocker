@@ -38,12 +38,15 @@ import li.mercury.adblocker.core.designsystem.theme.ADBlockerTheme
 import li.mercury.adblocker.core.model.DnsBlockMode
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.DnsMode
+import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
+import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ProxyConfig
 import li.mercury.adblocker.core.model.ProxyMode
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.StealthConfig
+import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.model.UserscriptSummary
 import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import org.junit.Assert.assertEquals
@@ -53,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsSheetsTest {
@@ -184,6 +188,42 @@ class SettingsSheetsTest {
         // Reimporting with the same ID must not reopen the dismissed detail sheet.
         scriptsState = ReadState.Available(listOf(script))
         composeRule.onAllNodesWithText("Remove userscript").assertCountEquals(0)
+    }
+
+    @Test
+    fun givenTheListOfRefusedHosts_whenItIsEmptiedAndAnotherIsRefused_thenItDoesNotOpenAgain() {
+        val pin = PinnedHost("com.example.news", "news.example", Instant.EPOCH)
+        var pinned by mutableStateOf<ReadState<List<PinnedHost>>>(ReadState.Available(listOf(pin)))
+        composeRule.setContent {
+            ADBlockerTheme {
+                CompositionLocalProvider(LocalSnackbarHostState provides remember { SnackbarHostState() }) {
+                    SettingsScreen(
+                        state = SettingsUiState(UserData(filterMethod = FilterMethod.Root), ServiceInfo(module = ModuleState.Ready, pinned = pinned)),
+                        onBack = {},
+                        onThemeMode = {},
+                        onDynamicColor = {},
+                        onUpdateInterval = {},
+                        onWifiOnly = {},
+                        onShowSystemApps = {},
+                        onUrlFiltering = {},
+                        onExportLogs = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Domains that reject the certificate").performScrollTo().performClick()
+        composeRule.onNodeWithText("Forget all").assertIsDisplayed()
+
+        // A failed read says nothing of the list.
+        pinned = ReadState.Unavailable(LoadFailure.TimedOut)
+        composeRule.onAllNodesWithText("Forget all").assertCountEquals(0)
+        pinned = ReadState.Available(listOf(pin))
+        composeRule.onNodeWithText("Forget all").assertIsDisplayed()
+
+        pinned = ReadState.Available(emptyList())
+        composeRule.onAllNodesWithText("Forget all").assertCountEquals(0)
+        pinned = ReadState.Available(listOf(pin))
+        composeRule.onAllNodesWithText("Forget all").assertCountEquals(0)
     }
 
     @Test

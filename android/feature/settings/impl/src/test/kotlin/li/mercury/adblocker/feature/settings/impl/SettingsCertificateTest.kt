@@ -61,6 +61,13 @@ class SettingsCertificateTest {
 
     private fun viewModel(pinned: List<PinnedHost>, hook: HookScopeRepository = this.hook): SettingsViewModel {
         val module = unexpected<ModuleRepository>()
+        val changes = DataChanges()
+        var shown = pinned
+        val apps = object : AppsRepository by unexpected() {
+            override suspend fun pinned(packageName: String?) = shown
+
+            override suspend fun forgetPinned(packageName: String, host: String?) = changes.changing { shown = shown.filter { it.appKey != packageName } }
+        }
         return SettingsViewModel(
             platform = object : AppPlatformInfo by unexpected() {
                 override suspend fun notificationsAllowed() = true
@@ -71,9 +78,7 @@ class SettingsCertificateTest {
             daemon = unexpected(),
             module = module,
             updater = ModuleUpdater(userData, module),
-            apps = object : AppsRepository by unexpected() {
-                override suspend fun pinned(packageName: String?) = pinned
-            },
+            apps = apps,
             diagnostics = unexpected(),
             methods = unexpected(),
             https = object : HttpsRepository by unexpected() {
@@ -84,8 +89,8 @@ class SettingsCertificateTest {
             },
             scheduler = unexpected(),
             mutations = AdvancedSettingsMutations(unexpected(), unexpected(), userData, CoroutineScope(SupervisorJob() + main.testDispatcher)),
-            certificate = CertificateSwitch(hook),
-            changes = DataChanges(),
+            certificate = CertificateSwitch(hook, apps),
+            changes = changes,
         )
     }
 
@@ -116,7 +121,23 @@ class SettingsCertificateTest {
     }
 
     @Test
-    fun givenADismissedRequest_whenAllowedLater_thenTheSwitchTurnsOn() = runTest {
+    fun givenAnAppThatIsNotRunning_whenTheUserAllowsIt_thenItsHostsLeaveTheList() = runTest {
+        hook.connect()
+        val work = pin.copy(profileSerial = 37)
+        val viewModel = viewModel(listOf(pin, work))
+        show(viewModel)
+
+        viewModel.setCertificateAccepted(news, true)
+        runCurrent()
+        hook.answer(approved = true)
+        runCurrent()
+
+        assertEquals(listOf(work), viewModel.uiState.value.service.pinned.valueOrNull)
+        assertEquals(UiR.string.core_ui_certificate_next_start, viewModel.pendingMessages.value.single().message.text)
+    }
+
+    @Test
+    fun givenADismissedRequest_whenAllowedLater_thenItsRefusalsAreForgotten() = runTest {
         hook.connect()
         val viewModel = viewModel(listOf(pin))
         show(viewModel)
@@ -128,8 +149,8 @@ class SettingsCertificateTest {
         hook.answer(approved = true)
         runCurrent()
 
-        assertEquals(mapOf(news to CertificateOption(accepts = true)), viewModel.uiState.value.service.certificates)
-        assertEquals(emptyList(), viewModel.pendingMessages.value)
+        assertEquals(emptyList(), viewModel.uiState.value.service.pinned.valueOrNull)
+        assertEquals(UiR.string.core_ui_certificate_next_start, viewModel.pendingMessages.value.single().message.text)
     }
 
     @Test

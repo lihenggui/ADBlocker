@@ -69,7 +69,7 @@ class AppDetailViewModelTest {
     val main = MainDispatcherRule()
 
     private val hook = TestHookScopeRepository()
-    private val certificate = CertificateSwitch(hook)
+    private val certificate = CertificateSwitch(hook, unexpected())
 
     private val fixedNow = Instant.parse("2026-11-19T15:00:00Z")
     private val fixedClock = Provider { Clock.fixed(fixedNow, ZoneOffset.UTC) }
@@ -380,15 +380,18 @@ class AppDetailViewModelTest {
         assertEquals(listOf("pause", "resume"), writes)
     }
 
-    /** The page of an app that refused the hosts in [pins], shown until the test ends. */
-    private fun TestScope.shownDetail(app: InstalledApp, pins: () -> List<PinnedHost>): AppDetailViewModel {
+    /** The page of an app that refused the hosts in [initialPins], shown until the test ends. */
+    private fun TestScope.shownDetail(app: InstalledApp, initialPins: List<PinnedHost>): AppDetailViewModel {
+        val changes = DataChanges()
+        var pins = initialPins
         val apps = object : AppsRepository by unexpected() {
             override suspend fun app(packageName: String) = AppEntry(app, FilteredApp(app.packageName, FilterLevel.Full, null, profileSerial = app.profileSerial))
 
-            override suspend fun pinned(packageName: String?) = pins()
+            override suspend fun pinned(packageName: String?) = pins
+
+            override suspend fun forgetPinned(packageName: String, host: String?) = changes.changing { pins = emptyList() }
         }
-        val changes = DataChanges()
-        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), certificate, changes)
+        val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), CertificateSwitch(hook, apps), changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()
         return viewModel
@@ -399,7 +402,7 @@ class AppDetailViewModelTest {
         val news = InstalledApp("com.example.news", "News", null, isSystem = false)
         hook.connect()
         hook.running = setOf(news.packageName)
-        val viewModel = shownDetail(news) { listOf(PinnedHost(news.packageName, "news.example", Instant.EPOCH)) }
+        val viewModel = shownDetail(news, listOf(PinnedHost(news.packageName, "news.example", Instant.EPOCH)))
         assertEquals(CertificateOption(accepts = false), viewModel.uiState.value.certificate)
 
         viewModel.setCertificateAccepted(true)
@@ -413,9 +416,12 @@ class AppDetailViewModelTest {
         val message = viewModel.pendingMessages.value.single().message
         assertEquals(UiR.string.core_ui_certificate_after_restart, message.text)
         assertEquals(listOf<Any>("News"), message.args)
+        assertEquals(1, viewModel.uiState.value.pinned.valueOrNull?.size)
         requireNotNull(message.onAction).invoke()
         runCurrent()
         assertEquals(listOf(news.packageName), hook.forceStopped)
+        assertEquals(emptyList(), viewModel.uiState.value.pinned.valueOrNull)
+        assertEquals(CertificateOption(accepts = true), viewModel.uiState.value.certificate)
         assertEquals(UiR.string.core_ui_force_stopped, viewModel.pendingMessages.value.last().message.text)
     }
 
@@ -423,7 +429,7 @@ class AppDetailViewModelTest {
     fun givenAnEnabledAppWithNothingRefused_whenSwitchedOff_thenTheSwitchStaysToUndoIt() = runTest {
         val news = InstalledApp("com.example.news", "News", null, isSystem = false)
         hook.connect(news.packageName)
-        val viewModel = shownDetail(news) { emptyList() }
+        val viewModel = shownDetail(news, emptyList())
         assertEquals(CertificateOption(accepts = true), viewModel.uiState.value.certificate)
 
         viewModel.setCertificateAccepted(false)
@@ -437,11 +443,11 @@ class AppDetailViewModelTest {
     fun givenAnAppTheModuleCannotHelp_whenShown_thenThereIsNoSwitch() = runTest {
         val news = InstalledApp("com.example.news", "News", null, isSystem = false)
         val pins = listOf(PinnedHost(news.packageName, "news.example", Instant.EPOCH))
-        assertEquals(null, shownDetail(news) { pins }.uiState.value.certificate)
+        assertEquals(null, shownDetail(news, pins).uiState.value.certificate)
 
         hook.connect()
-        assertEquals(null, shownDetail(news) { emptyList() }.uiState.value.certificate)
+        assertEquals(null, shownDetail(news, emptyList()).uiState.value.certificate)
         val group = news.copy(packageName = "@com.example.suite")
-        assertEquals(null, shownDetail(group) { pins }.uiState.value.certificate)
+        assertEquals(null, shownDetail(group, pins).uiState.value.certificate)
     }
 }
