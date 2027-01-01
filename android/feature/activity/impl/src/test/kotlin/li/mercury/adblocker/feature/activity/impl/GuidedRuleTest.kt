@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.repository.RulesRepository
+import li.mercury.adblocker.core.model.PassReason
 import li.mercury.adblocker.core.model.RequestEvent
 import li.mercury.adblocker.core.model.Verdict
 import li.mercury.adblocker.core.testing.unexpected
@@ -78,6 +79,16 @@ class GuidedRuleTest {
         assertNull(group.app)
         assertNull(group.line())
         assertNotNull(group.copy(audience = RuleAudience.All).line())
+    }
+
+    @Test
+    fun givenAnUnreadConnection_whenEditing_thenTheDraftBlocksItsDomain() {
+        // Path rules cannot match an encrypted connection.
+        for (url in listOf(null, request.url)) {
+            val draft = draft(request.copy(verdict = Verdict.Passed, reason = PassReason.Pinned, url = url))
+            assertNull(draft.target)
+            assertEquals("||ads.example^\$app=com.reader", draft.line())
+        }
     }
 
     @Test
