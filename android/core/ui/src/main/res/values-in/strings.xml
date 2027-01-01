@@ -96,11 +96,16 @@
     <string name="core_ui_certificate_still_rejected">Aplikasi ini masih menolak sertifikat</string>
     <string name="core_ui_certificate_waiting">Menunggu persetujuan</string>
     <string name="core_ui_certificate_waiting_text">Setujui permintaan cakupan dari ADBlocker di panel notifikasi.</string>
+    <string name="core_ui_certificate_apps_waiting_text">Setujui setiap permintaan cakupan dari ADBlocker di panel notifikasi.</string>
     <string name="core_ui_certificate_refused">Tidak diizinkan</string>
     <string name="core_ui_certificate_refused_text">%1$s juga dapat dipilih untuk ADBlocker di %2$s.</string>
+    <string name="core_ui_certificate_apps_refused_text">Aplikasi tersebut juga dapat dipilih untuk ADBlocker di %1$s.</string>
     <string name="core_ui_certificate_after_restart">Berlaku setelah %1$s dimulai ulang</string>
+    <string name="core_ui_certificate_apps_after_restart">Berlaku setelah aplikasi dimulai ulang</string>
     <string name="core_ui_certificate_next_start">Berlaku saat %1$s dimulai berikutnya</string>
+    <string name="core_ui_certificate_apps_next_start">Berlaku saat aplikasi dimulai berikutnya</string>
     <string name="core_ui_force_stop">Paksa berhenti</string>
     <string name="core_ui_force_stopped">Aplikasi dihentikan paksa</string>
+    <string name="core_ui_apps_force_stopped">Aplikasi dihentikan paksa</string>
     <string name="core_ui_ok">Oke</string>
 </resources>

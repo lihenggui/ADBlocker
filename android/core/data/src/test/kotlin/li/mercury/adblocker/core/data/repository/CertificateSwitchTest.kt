@@ -20,14 +20,19 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.model.CertificateOption
 import li.mercury.adblocker.core.model.CertificateRequest
 import li.mercury.adblocker.core.model.HookEffect
+import li.mercury.adblocker.core.model.HookScope
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.testing.TestHookScopeRepository
 import li.mercury.adblocker.core.testing.unexpected
@@ -49,10 +54,9 @@ class CertificateSwitchTest {
     private val forgotten = mutableListOf<Pair<String, List<String>>>()
     private var forgetting: () -> Unit = {}
     private val apps = object : AppsRepository by unexpected() {
-        override suspend fun forgetPinned(packageName: String, host: String?) {
-            assertNull(host)
+        override suspend fun forgetPinned(packages: Set<String>) {
             forgetting()
-            forgotten += packageName to hook.forceStopped.toList()
+            packages.forEach { forgotten += it to hook.forceStopped.toList() }
         }
     }
     private val certificate = CertificateSwitch(hook, apps)
@@ -63,13 +67,13 @@ class CertificateSwitchTest {
     fun givenARunningApp_whenTheUserAllowsIt_thenItTakesEffectAfterARestart() = runTest {
         hook.connect()
         hook.running = setOf(news)
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
-        assertEquals(CertificateRequest(news, "Vector"), certificate.request.first())
+        assertEquals(CertificateRequest(setOf(news), "Vector"), certificate.request.first())
 
         hook.answer(approved = true)
 
-        assertEquals(HookEffect.AfterRestart, effect.await())
+        assertEquals(HookEffect.AfterRestart(setOf(news)), effect.await())
         assertNull(certificate.request.first())
         assertTrue(certificate.options(setOf(news), emptyList()).getValue(news).accepts)
     }
@@ -77,17 +81,17 @@ class CertificateSwitchTest {
     @Test
     fun givenAnAppThatIsNotRunning_whenTheUserAllowsIt_thenItTakesEffectAtTheNextStart() = runTest {
         hook.connect()
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         hook.answer(approved = true)
 
-        assertEquals(HookEffect.NextStart, effect.await())
+        assertEquals(HookEffect.NextStart(setOf(news)), effect.await())
     }
 
     @Test
     fun givenAnAppThatIsNotRunning_whenTheUserAllowsIt_thenItsRefusalsAreForgotten() = runTest {
         hook.connect()
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         assertEquals(emptyList(), forgotten)
         hook.answer(approved = true)
@@ -100,13 +104,13 @@ class CertificateSwitchTest {
     fun givenARunningApp_whenTheUserAllowsIt_thenItsRefusalsAreForgottenOnlyOnceItIsStopped() = runTest {
         hook.connect()
         hook.running = setOf(news)
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         hook.answer(approved = true)
         effect.await()
         assertEquals(emptyList(), forgotten)
 
-        certificate.forceStop(news)
+        certificate.forceStop(setOf(news))
 
         assertEquals(listOf(news to listOf(news)), forgotten)
     }
@@ -114,9 +118,9 @@ class CertificateSwitchTest {
     @Test
     fun givenAnAppSwitchedOff_whenItIsStopped_thenItsRefusalsAreKept() = runTest {
         hook.connect(news)
-        certificate.set(news, accept = false)
+        certificate.remove(news)
 
-        certificate.forceStop(news)
+        certificate.forceStop(setOf(news))
 
         assertEquals(listOf(news), hook.forceStopped)
         assertEquals(emptyList(), forgotten)
@@ -129,7 +133,7 @@ class CertificateSwitchTest {
             override suspend fun forceStop(packageName: String) = throw AbdException.CommandFailed("am force-stop: exit 1")
         }
 
-        assertFailsWith<AbdException.CommandFailed> { CertificateSwitch(stuck, apps).forceStop(news) }
+        assertFailsWith<AbdException.CommandFailed> { CertificateSwitch(stuck, apps).forceStop(setOf(news)) }
 
         assertEquals(emptyList(), forgotten)
     }
@@ -142,41 +146,123 @@ class CertificateSwitchTest {
             attempts++
             throw AbdException.CommandFailed("pinned forget: exit 1")
         }
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         hook.answer(approved = true)
-        assertEquals(HookEffect.NextStart, effect.await())
-
+        assertEquals(HookEffect.NextStart(setOf(news)), effect.await())
         assertEquals(1, attempts)
 
-        certificate.forceStop(news)
+        certificate.forceStop(setOf(news))
 
         assertEquals(2, attempts)
         assertEquals(listOf(news), hook.forceStopped)
     }
 
     @Test
+    fun givenSeveralApps_whenTheUserAllowsThem_thenOnlyTheRunningOnesHaveToRestart() = runTest {
+        hook.connect()
+        hook.running = setOf(bank)
+        val effect = async { certificate.accept(setOf(news, bank)) }
+        runCurrent()
+        assertEquals(listOf(setOf(news, bank)), hook.requested)
+        hook.answer(approved = true)
+
+        assertEquals(HookEffect.AfterRestart(setOf(bank)), effect.await())
+        assertEquals(listOf(news to emptyList()), forgotten)
+        certificate.forceStop(setOf(bank))
+        assertEquals(listOf(news to emptyList(), bank to listOf(bank)), forgotten)
+    }
+
+    @Test
+    fun givenSeveralApps_whenTheUserAllowsSome_thenTheRestAreNotARefusal() = runTest {
+        hook.connect()
+        val effect = async { certificate.accept(setOf(news, bank)) }
+        runCurrent()
+        hook.answer(approved = setOf(news))
+
+        assertEquals(HookEffect.NextStart(setOf(news)), effect.await())
+        assertNull(certificate.request.first())
+        assertEquals(listOf(news to emptyList()), forgotten)
+        assertEquals(listOf(true, false), certificate.options(setOf(news, bank), emptyList()).values.map { it.accepts })
+    }
+
+    @Test
+    fun givenSeveralAppsRefused_whenTheyAreAllowedOneByOne_thenTheRefusalEndsWithTheLast() = runTest {
+        hook.connect()
+        val effect = async { certificate.accept(setOf(news, bank)) }
+        runCurrent()
+        hook.answer(approved = false)
+        assertNull(effect.await())
+        val refusal = CertificateRequest(setOf(news, bank), "Vector", refused = true)
+
+        hook.connect(news)
+        certificate.options(setOf(news, bank), emptyList())
+        assertEquals(refusal, certificate.request.first())
+
+        hook.connect(news, bank)
+        certificate.options(setOf(news, bank), emptyList())
+        assertNull(certificate.request.first())
+    }
+
+    @Test
+    fun givenSeveralApps_whenOneCannotBeStopped_thenThoseStoppedBeforeItAreForgotten() = runTest {
+        hook.connect(news, bank)
+        val stuck = object : HookScopeRepository by hook {
+            override suspend fun forceStop(packageName: String) {
+                if (packageName == bank) throw AbdException.CommandFailed("am force-stop: exit 1")
+                hook.forceStop(packageName)
+            }
+        }
+
+        assertFailsWith<AbdException.CommandFailed> { CertificateSwitch(stuck, apps).forceStop(setOf(news, bank)) }
+
+        assertEquals(listOf(news to listOf(news)), forgotten)
+    }
+
+    @Test
+    fun givenSeveralApps_whenStoppingThemIsCancelled_thenThoseStoppedAreForgotten() = runTest {
+        hook.connect(news, bank)
+        val slow = object : HookScopeRepository by hook {
+            override suspend fun scope(): HookScope? {
+                yield()
+                return hook.scope()
+            }
+
+            override suspend fun forceStop(packageName: String) {
+                if (packageName == bank) awaitCancellation()
+                hook.forceStop(packageName)
+            }
+        }
+        val stopping = launch { CertificateSwitch(slow, apps).forceStop(setOf(news, bank)) }
+        runCurrent()
+
+        stopping.cancelAndJoin()
+
+        assertEquals(listOf(news to listOf(news)), forgotten)
+    }
+
+    @Test
     fun givenProcessesThatCannotBeRead_whenChanged_thenARestartIsSaidToBeNeeded() = runTest {
         hook.connect()
         hook.running = null
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         hook.answer(approved = true)
 
-        assertEquals(HookEffect.AfterRestart, effect.await())
+        assertEquals(HookEffect.AfterRestart(setOf(news)), effect.await())
         assertEquals(emptyList(), forgotten)
-        assertEquals(HookEffect.AfterRestart, certificate.set(news, accept = false))
+        assertEquals(HookEffect.AfterRestart(setOf(news)), certificate.remove(news))
     }
 
     @Test
     fun givenARequest_whenTheUserDeniesIt_thenTheRefusalStaysUntilDismissed() = runTest {
         hook.connect()
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         hook.answer(approved = false)
 
         assertNull(effect.await())
-        assertEquals(CertificateRequest(news, "Vector", refused = true), certificate.request.first())
+        assertEquals(CertificateRequest(setOf(news), "Vector", refused = true), certificate.request.first())
 
         certificate.dismiss()
         assertNull(certificate.request.first())
@@ -185,56 +271,56 @@ class CertificateSwitchTest {
     @Test
     fun givenARequest_whenDismissedWhileWaiting_thenItsAnswerCountsAndAnotherCanBeMade() = runTest {
         hook.connect()
-        val first = async { certificate.set(news, accept = true) }
+        val first = async { certificate.accept(setOf(news)) }
         runCurrent()
         certificate.dismiss()
         assertNull(certificate.request.first())
         hook.answer(approved = true)
 
-        assertEquals(HookEffect.NextStart, first.await())
+        assertEquals(HookEffect.NextStart(setOf(news)), first.await())
         assertEquals(listOf(news to emptyList()), forgotten)
         assertTrue(certificate.options(setOf(news), emptyList()).getValue(news).accepts)
 
-        val second = async { certificate.set(bank, accept = true) }
+        val second = async { certificate.accept(setOf(bank)) }
         runCurrent()
         hook.answer(approved = true)
-        assertEquals(HookEffect.NextStart, second.await())
-        assertEquals(listOf(news, bank), hook.requested)
+        assertEquals(HookEffect.NextStart(setOf(bank)), second.await())
+        assertEquals(listOf(setOf(news), setOf(bank)), hook.requested)
     }
 
     @Test
     fun givenADismissedCallThatHasNotReturned_whenTheAppIsAskedAboutAgain_thenTheNewQuestionStays() = runTest {
         hook.connect()
-        val calls = mutableListOf<CompletableDeferred<Boolean>>()
+        val calls = mutableListOf<CompletableDeferred<Set<String>>>()
         val blocking = object : HookScopeRepository by hook {
             // A binder call does not return early.
-            override suspend fun request(packageName: String) = withContext(NonCancellable) { CompletableDeferred<Boolean>().also(calls::add).await() }
+            override suspend fun request(packages: Set<String>) = withContext(NonCancellable) { CompletableDeferred<Set<String>>().also(calls::add).await() }
         }
         val certificate = CertificateSwitch(blocking, apps)
-        val first = async { certificate.set(news, accept = true) }
+        val first = async { certificate.accept(setOf(news)) }
         runCurrent()
         certificate.dismiss()
         runCurrent()
-        val second = async { certificate.set(news, accept = true) }
+        val second = async { certificate.accept(setOf(news)) }
         runCurrent()
 
-        calls[0].complete(false)
+        calls[0].complete(emptySet())
         assertNull(first.await())
-        assertEquals(CertificateRequest(news, "Vector"), certificate.request.first())
+        assertEquals(CertificateRequest(setOf(news), "Vector"), certificate.request.first())
 
-        calls[1].complete(true)
-        assertEquals(HookEffect.NextStart, second.await())
+        calls[1].complete(setOf(news))
+        assertEquals(HookEffect.NextStart(setOf(news)), second.await())
     }
 
     @Test
     fun givenARefusal_whenTheAppIsEnabledAfterAll_thenTheRefusalIsGone() = runTest {
         hook.connect()
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
         hook.answer(approved = false)
         assertNull(effect.await())
         certificate.options(setOf(news), emptyList())
-        assertEquals(CertificateRequest(news, "Vector", refused = true), certificate.request.first())
+        assertEquals(CertificateRequest(setOf(news), "Vector", refused = true), certificate.request.first())
 
         hook.answer(approved = true)
         certificate.options(setOf(news), emptyList())
@@ -245,7 +331,7 @@ class CertificateSwitchTest {
     @Test
     fun givenARequest_whenTheAppIsEnabledInTheFramework_thenTheQuestionCloses() = runTest {
         hook.connect()
-        val effect = async { certificate.set(news, accept = true) }
+        val effect = async { certificate.accept(setOf(news)) }
         runCurrent()
 
         hook.connect(news)
@@ -253,28 +339,28 @@ class CertificateSwitchTest {
         assertNull(certificate.request.first())
 
         hook.answer(approved = true)
-        assertEquals(HookEffect.NextStart, effect.await())
+        assertEquals(HookEffect.NextStart(setOf(news)), effect.await())
         assertNull(certificate.request.first())
     }
 
     @Test
     fun givenARequestInProgress_whenAnotherAppIsSwitchedOn_thenItIsLeftAlone() = runTest {
         hook.connect()
-        val first = async { certificate.set(news, accept = true) }
+        val first = async { certificate.accept(setOf(news)) }
         runCurrent()
 
-        assertNull(certificate.set(bank, accept = true))
-        assertEquals(listOf(news), hook.requested)
+        assertNull(certificate.accept(setOf(bank)))
+        assertEquals(listOf(setOf(news)), hook.requested)
 
         hook.answer(approved = true)
-        assertEquals(HookEffect.NextStart, first.await())
+        assertEquals(HookEffect.NextStart(setOf(news)), first.await())
     }
 
     @Test
     fun givenAnEnabledApp_whenSwitchedOff_thenNothingIsAsked() = runTest {
         hook.connect(news)
 
-        assertEquals(HookEffect.NextStart, certificate.set(news, accept = false))
+        assertEquals(HookEffect.NextStart(setOf(news)), certificate.remove(news))
         assertEquals(emptyList(), hook.requested)
         assertFalse(certificate.options(setOf(news), emptyList()).getValue(news).accepts)
     }

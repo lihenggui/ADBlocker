@@ -16,8 +16,8 @@
 
 package li.mercury.adblocker.core.data.repository
 
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
@@ -62,13 +62,18 @@ interface HookScopeRepository {
      */
     suspend fun loadedSince(packages: Set<String>): Map<String, Instant>
 
-    /** Has the framework ask the user to enable the module for an app. False if they did not allow it in time; a later answer still counts. */
-    suspend fun request(packageName: String): Boolean
+    /**
+     * Has the framework ask the user to enable the module for apps, in one
+     * question or, in older frameworks, one for each app. Returns those
+     * allowed once every question is answered, the first answer is a refusal,
+     * or none comes for two minutes. A later answer still takes effect.
+     */
+    suspend fun request(packages: Set<String>): Set<String>
 
     suspend fun remove(packageName: String)
 
-    /** Also true if Android does not show us the app. */
-    suspend fun isRunning(packageName: String): Boolean
+    /** Those of [packages] that are running. Includes apps that Android does not show us. */
+    suspend fun running(packages: Set<String>): Set<String>
 
     suspend fun forceStop(packageName: String)
 }
@@ -99,16 +104,22 @@ internal class DefaultHookScopeRepository @Inject constructor(
             .mapValues { (_, running) -> running.maxOf(AppProcess::startedAt) }
     }
 
-    override suspend fun request(packageName: String): Boolean = withContext(io) {
+    override suspend fun request(packages: Set<String>): Set<String> = withContext(io) {
         val framework = connected()
-        val answer = CompletableDeferred<Boolean>()
-        framework.requestScope(packageName) { approved ->
+        val answers = Channel<Set<String>>(packages.size)
+        framework.requestScope(packages) { approved ->
             // Told from here, as the user can answer when nobody waits any longer.
-            if (approved) revision.update { it + 1 }
-            answer.complete(approved)
+            if (approved.isNotEmpty()) revision.update { it + 1 }
+            answers.trySend(approved intersect packages)
         }
-        val left = source.framework.filter { it != framework }.map<_, Boolean> { throw AbdException.CommandFailed("the hook framework left") }
-        withTimeoutOrNull(REQUEST_TIMEOUT) { merge(flow { emit(answer.await()) }, left).first() } ?: false
+        val left = source.framework.filter { it != framework }.map<_, Set<String>> { throw AbdException.CommandFailed("the hook framework left") }
+        var allowed = emptySet<String>()
+        repeat(packages.size) {
+            allowed += withTimeoutOrNull(ANSWER_TIMEOUT) { merge(flow { emit(answers.receive()) }, left).first() } ?: return@withContext allowed
+            // A refusal does not say which app it is for. As the first answer, it can be the only one.
+            if (allowed == packages || allowed.isEmpty()) return@withContext allowed
+        }
+        allowed
     }
 
     override suspend fun remove(packageName: String) = withContext(io) {
@@ -116,8 +127,9 @@ internal class DefaultHookScopeRepository @Inject constructor(
         revision.update { it + 1 }
     }
 
-    override suspend fun isRunning(packageName: String): Boolean = withContext(io) {
-        processes.running(setOf(packageName))[packageName]?.isNotEmpty() ?: true
+    override suspend fun running(packages: Set<String>): Set<String> = withContext(io) {
+        val known = processes.running(packages)
+        packages.filter { known[it]?.isNotEmpty() ?: true }.toSet()
     }
 
     override suspend fun forceStop(packageName: String) = processes.forceStop(packageName)
@@ -125,6 +137,6 @@ internal class DefaultHookScopeRepository @Inject constructor(
     private fun connected(): HookFramework = source.framework.value ?: throw AbdException.CommandFailed("no hook framework")
 
     private companion object {
-        val REQUEST_TIMEOUT = 2.minutes
+        val ANSWER_TIMEOUT = 2.minutes
     }
 }

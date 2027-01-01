@@ -205,7 +205,7 @@ internal fun AppDetailScreen(
             }
         }
     }
-    state.certificateRequest?.let { CertificateRequestDialog(it, state.entry?.app?.label ?: it.packageName, onDismissCertificateRequest) }
+    state.certificateRequest?.let { CertificateRequestDialog(it, { name -> state.entry?.app?.label ?: name }, onDismissCertificateRequest) }
 }
 
 @Composable

@@ -104,11 +104,16 @@
     <string name="core_ui_certificate_still_rejected">Esta aplicación sigue rechazando el certificado</string>
     <string name="core_ui_certificate_waiting">Esperando autorización</string>
     <string name="core_ui_certificate_waiting_text">Aprueba la solicitud de alcance de ADBlocker en el panel de notificaciones.</string>
+    <string name="core_ui_certificate_apps_waiting_text">Aprueba cada solicitud de alcance de ADBlocker en el panel de notificaciones.</string>
     <string name="core_ui_certificate_refused">No permitido</string>
     <string name="core_ui_certificate_refused_text">También puedes seleccionar %1$s para ADBlocker en %2$s.</string>
+    <string name="core_ui_certificate_apps_refused_text">También puedes seleccionar las aplicaciones para ADBlocker en %1$s.</string>
     <string name="core_ui_certificate_after_restart">Se aplicará al reiniciar %1$s</string>
+    <string name="core_ui_certificate_apps_after_restart">Se aplicará al reiniciar las aplicaciones</string>
     <string name="core_ui_certificate_next_start">Se aplicará la próxima vez que se inicie %1$s</string>
+    <string name="core_ui_certificate_apps_next_start">Se aplicará la próxima vez que se inicien las aplicaciones</string>
     <string name="core_ui_force_stop">Forzar detención</string>
     <string name="core_ui_force_stopped">Aplicación detenida</string>
+    <string name="core_ui_apps_force_stopped">Aplicaciones detenidas</string>
     <string name="core_ui_ok">Aceptar</string>
 </resources>

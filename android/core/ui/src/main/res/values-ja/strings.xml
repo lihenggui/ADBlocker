@@ -96,11 +96,16 @@
     <string name="core_ui_certificate_still_rejected">このアプリは引き続き証明書を拒否しています</string>
     <string name="core_ui_certificate_waiting">許可を待っています</string>
     <string name="core_ui_certificate_waiting_text">通知パネルで ADBlocker の適用範囲のリクエストを許可してください。</string>
+    <string name="core_ui_certificate_apps_waiting_text">通知パネルで ADBlocker の適用範囲のリクエストをそれぞれ許可してください。</string>
     <string name="core_ui_certificate_refused">許可されませんでした</string>
     <string name="core_ui_certificate_refused_text">%2$s で ADBlocker の対象に「%1$s」を選択することもできます。</string>
+    <string name="core_ui_certificate_apps_refused_text">%1$s で ADBlocker の対象にこれらのアプリを選択することもできます。</string>
     <string name="core_ui_certificate_after_restart">「%1$s」の再起動後に反映されます</string>
+    <string name="core_ui_certificate_apps_after_restart">アプリの再起動後に反映されます</string>
     <string name="core_ui_certificate_next_start">次回「%1$s」を起動したときに反映されます</string>
+    <string name="core_ui_certificate_apps_next_start">次回アプリを起動したときに反映されます</string>
     <string name="core_ui_force_stop">強制停止</string>
     <string name="core_ui_force_stopped">アプリを強制停止しました</string>
+    <string name="core_ui_apps_force_stopped">アプリを強制停止しました</string>
     <string name="core_ui_ok">OK</string>
 </resources>

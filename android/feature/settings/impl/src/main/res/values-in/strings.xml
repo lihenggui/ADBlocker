@@ -115,6 +115,11 @@
     <string name="feature_settings_forget_all">Lupakan semua</string>
     <string name="feature_settings_forget_all_title">Lupakan semua domain?</string>
     <string name="feature_settings_forget_all_text">Dekripsi dicoba lagi pada koneksi berikutnya ke setiap domain ini.</string>
+    <string name="feature_settings_certificate_apps">Izinkan aplikasi menerima sertifikat</string>
+    <string name="feature_settings_certificate_apps_text">Aplikasi perbankan dan pembayaran dapat mendeteksi hal ini dan berhenti berfungsi.</string>
+    <string name="feature_settings_certificate_apps_all">Pilih semua</string>
+    <string name="feature_settings_certificate_apps_request">Minta persetujuan</string>
+    <string name="feature_settings_certificate_apps_request_count">Minta persetujuan (%1$d)</string>
     <string name="feature_settings_method">Metode penyaringan</string>
     <string name="feature_settings_method_vpn">Mode VPN</string>
     <string name="feature_settings_method_vpn_text">Digunakan · Tidak perlu root</string>

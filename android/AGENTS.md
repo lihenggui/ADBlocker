@@ -138,7 +138,8 @@ Assembling `:app` needs the daemons in `../out/` (`../scripts/build.sh`).
 - Features use repositories and shared models. Keep transport, storage and
   platform I/O below UI and keep Gradle module dependencies acyclic.
 - Use `VpnAppRepository` for VPN selection and status, `RuleDraftStore` for
-  drafts, `DocumentWriter` for writing documents and `AppPlatformInfo` for labels and permissions.
+  drafts, `DocumentWriter` for writing documents and `AppPlatformInfo` for labels, icons and
+  permissions.
 - Use `ReadState` to represent an unavailable read separately from an
   available empty result. Surface partial failures with the data still available.
 - Repositories expose suspend functions or flows and throw `AbdException`;

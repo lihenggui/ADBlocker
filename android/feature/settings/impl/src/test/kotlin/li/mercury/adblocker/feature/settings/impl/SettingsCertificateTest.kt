@@ -36,6 +36,7 @@ import li.mercury.adblocker.core.data.repository.ModuleUpdater
 import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.CertificateOption
 import li.mercury.adblocker.core.model.FilterMethod
+import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.model.VpnStatus
@@ -66,13 +67,13 @@ class SettingsCertificateTest {
         val apps = object : AppsRepository by unexpected() {
             override suspend fun pinned(packageName: String?) = shown
 
-            override suspend fun forgetPinned(packageName: String, host: String?) = changes.changing { shown = shown.filter { it.appKey != packageName } }
+            override suspend fun forgetPinned(packages: Set<String>) = changes.changing { shown = shown.filter { it.appKey !in packages } }
         }
         return SettingsViewModel(
             platform = object : AppPlatformInfo by unexpected() {
                 override suspend fun notificationsAllowed() = true
 
-                override suspend fun personalAppLabels(packages: Set<String>) = packages.associateWith { "News" }
+                override suspend fun personalApps(packages: Set<String>) = packages.associateWith { InstalledApp(it, "News", icon = null, isSystem = false) }
             },
             userData = userData,
             daemon = unexpected(),
@@ -127,13 +128,38 @@ class SettingsCertificateTest {
         val viewModel = viewModel(listOf(pin, work))
         show(viewModel)
 
-        viewModel.setCertificateAccepted(news, true)
+        viewModel.acceptCertificate(setOf(news))
         runCurrent()
         hook.answer(approved = true)
         runCurrent()
 
         assertEquals(listOf(work), viewModel.uiState.value.service.pinned.valueOrNull)
-        assertEquals(UiR.string.core_ui_certificate_next_start, viewModel.pendingMessages.value.single().message.text)
+        val message = viewModel.pendingMessages.value.single().message
+        assertEquals(UiR.string.core_ui_certificate_next_start, message.text)
+        assertEquals(listOf<Any>("News"), message.args)
+    }
+
+    @Test
+    fun givenSeveralRunningApps_whenTheUserAllowsThem_thenTheirRestartIsOfferedAtOnce() = runTest {
+        val shop = "com.example.shop"
+        hook.connect()
+        hook.running = setOf(news, shop)
+        val viewModel = viewModel(listOf(pin, pin.copy(packageName = shop)))
+        show(viewModel)
+
+        viewModel.acceptCertificate(setOf(news, shop))
+        runCurrent()
+        hook.answer(approved = true)
+        runCurrent()
+
+        val message = viewModel.pendingMessages.value.single().message
+        assertEquals(UiR.string.core_ui_certificate_apps_after_restart, message.text)
+        assertEquals(emptyList(), message.args)
+        requireNotNull(message.onAction).invoke()
+        runCurrent()
+        assertEquals(listOf(news, shop), hook.forceStopped)
+        assertEquals(emptyList(), viewModel.uiState.value.service.pinned.valueOrNull)
+        assertEquals(UiR.string.core_ui_apps_force_stopped, viewModel.pendingMessages.value.last().message.text)
     }
 
     @Test
@@ -141,7 +167,7 @@ class SettingsCertificateTest {
         hook.connect()
         val viewModel = viewModel(listOf(pin))
         show(viewModel)
-        viewModel.setCertificateAccepted(news, true)
+        viewModel.acceptCertificate(setOf(news))
         runCurrent()
         viewModel.dismissCertificateRequest()
         runCurrent()
@@ -161,7 +187,7 @@ class SettingsCertificateTest {
         }
         val viewModel = viewModel(listOf(pin), silent)
         show(viewModel)
-        viewModel.setCertificateAccepted(news, true)
+        viewModel.acceptCertificate(setOf(news))
         runCurrent()
 
         hook.connect(news)
@@ -177,7 +203,7 @@ class SettingsCertificateTest {
         hook.connect()
         val viewModel = viewModel(listOf(pin))
         show(viewModel)
-        viewModel.setCertificateAccepted(news, true)
+        viewModel.acceptCertificate(setOf(news))
         runCurrent()
         hook.answer(approved = false)
         runCurrent()
@@ -210,7 +236,7 @@ class SettingsCertificateTest {
         val viewModel = viewModel(listOf(pin))
         show(viewModel)
 
-        viewModel.setCertificateAccepted(news, false)
+        viewModel.rejectCertificate(news)
         runCurrent()
 
         assertEquals(mapOf(news to CertificateOption(accepts = false)), viewModel.uiState.value.service.certificates)
@@ -227,7 +253,7 @@ class SettingsCertificateTest {
         hook.connect()
         val viewModel = viewModel(listOf(pin))
         show(viewModel)
-        viewModel.setCertificateAccepted(news, true)
+        viewModel.acceptCertificate(setOf(news))
         runCurrent()
 
         hook.answer(approved = false)

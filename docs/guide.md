@@ -128,8 +128,9 @@ minute and restart it once more. Read the
 you do this for an app that handles sensitive data.
 
 While an app has such domains, the switch is also in **Settings** under **Domains
-that reject the certificate**. To undo this later, turn it off on the app's page
-and restart the app.
+that reject the certificate**. To choose several apps at once, tap **Let apps
+accept the certificate** there. To undo this later, turn the switch off on the
+app's page and restart the app.
 
 ## Pages, privacy and userscripts
 

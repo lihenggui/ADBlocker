@@ -96,11 +96,16 @@
     <string name="core_ui_certificate_still_rejected">此应用仍不接受证书</string>
     <string name="core_ui_certificate_waiting">等待授权</string>
     <string name="core_ui_certificate_waiting_text">请在通知栏中允许 ADBlocker 的作用域请求。</string>
+    <string name="core_ui_certificate_apps_waiting_text">请在通知栏中逐个允许 ADBlocker 的作用域请求。</string>
     <string name="core_ui_certificate_refused">未获得允许</string>
     <string name="core_ui_certificate_refused_text">也可以在 %2$s 中为 ADBlocker 勾选“%1$s”。</string>
+    <string name="core_ui_certificate_apps_refused_text">也可以在 %1$s 中为 ADBlocker 勾选这些应用。</string>
     <string name="core_ui_certificate_after_restart">重启“%1$s”后生效</string>
+    <string name="core_ui_certificate_apps_after_restart">重启这些应用后生效</string>
     <string name="core_ui_certificate_next_start">下次启动“%1$s”时生效</string>
+    <string name="core_ui_certificate_apps_next_start">下次启动这些应用时生效</string>
     <string name="core_ui_force_stop">强行停止</string>
     <string name="core_ui_force_stopped">已强行停止应用</string>
+    <string name="core_ui_apps_force_stopped">已强行停止这些应用</string>
     <string name="core_ui_ok">确定</string>
 </resources>

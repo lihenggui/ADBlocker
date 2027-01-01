@@ -121,6 +121,11 @@
     <string name="feature_settings_forget_all">Забыть все</string>
     <string name="feature_settings_forget_all_title">Забыть все домены?</string>
     <string name="feature_settings_forget_all_text">При следующем подключении к каждому из этих доменов расшифровка повторится.</string>
+    <string name="feature_settings_certificate_apps">Разрешить приложениям принимать сертификат</string>
+    <string name="feature_settings_certificate_apps_text">Банковские и платежные приложения могут обнаружить это и перестать работать.</string>
+    <string name="feature_settings_certificate_apps_all">Выбрать все</string>
+    <string name="feature_settings_certificate_apps_request">Запросить разрешение</string>
+    <string name="feature_settings_certificate_apps_request_count">Запросить разрешение (%1$d)</string>
     <string name="feature_settings_method">Способ фильтрации</string>
     <string name="feature_settings_method_vpn">Режим VPN</string>
     <string name="feature_settings_method_vpn_text">Используется · root не требуется</string>

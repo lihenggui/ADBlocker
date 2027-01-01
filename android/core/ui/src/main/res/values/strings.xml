@@ -109,11 +109,16 @@
     <string name="core_ui_certificate_still_rejected">This app still rejects the certificate</string>
     <string name="core_ui_certificate_waiting">Waiting for approval</string>
     <string name="core_ui_certificate_waiting_text">Approve the scope request from ADBlocker in the notification shade.</string>
+    <string name="core_ui_certificate_apps_waiting_text">Approve each scope request from ADBlocker in the notification shade.</string>
     <string name="core_ui_certificate_refused">Not allowed</string>
     <string name="core_ui_certificate_refused_text">You can also select %1$s for ADBlocker in %2$s.</string>
+    <string name="core_ui_certificate_apps_refused_text">You can also select the apps for ADBlocker in %1$s.</string>
     <string name="core_ui_certificate_after_restart">Takes effect after %1$s restarts</string>
+    <string name="core_ui_certificate_apps_after_restart">Takes effect after the apps restart</string>
     <string name="core_ui_certificate_next_start">Takes effect the next time %1$s starts</string>
+    <string name="core_ui_certificate_apps_next_start">Takes effect the next time the apps start</string>
     <string name="core_ui_force_stop">Force stop</string>
     <string name="core_ui_force_stopped">App force stopped</string>
+    <string name="core_ui_apps_force_stopped">Apps force stopped</string>
     <string name="core_ui_ok">OK</string>
 </resources>

@@ -55,7 +55,7 @@ fun AppIcon(app: InstalledApp?, name: String, modifier: Modifier = Modifier, siz
                 modifier = Modifier.matchParentSize().clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text(name.take(1).uppercase(), style = if (size < 40.dp) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
             }
         }
         if (source != null) {

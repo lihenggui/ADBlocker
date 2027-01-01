@@ -115,6 +115,11 @@
     <string name="feature_settings_forget_all">Quên tất cả</string>
     <string name="feature_settings_forget_all_title">Quên tất cả tên miền?</string>
     <string name="feature_settings_forget_all_text">ADBlocker sẽ thử giải mã lại cho từng tên miền này vào lần kết nối tiếp theo tới tên miền đó.</string>
+    <string name="feature_settings_certificate_apps">Cho phép các ứng dụng chấp nhận chứng chỉ</string>
+    <string name="feature_settings_certificate_apps_text">Ứng dụng ngân hàng và thanh toán có thể phát hiện điều này và ngừng hoạt động.</string>
+    <string name="feature_settings_certificate_apps_all">Chọn tất cả</string>
+    <string name="feature_settings_certificate_apps_request">Yêu cầu cho phép</string>
+    <string name="feature_settings_certificate_apps_request_count">Yêu cầu cho phép (%1$d)</string>
     <string name="feature_settings_method">Phương thức lọc</string>
     <string name="feature_settings_method_vpn">Chế độ VPN</string>
     <string name="feature_settings_method_vpn_text">Đang dùng · Không cần quyền root</string>

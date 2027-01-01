@@ -100,11 +100,16 @@
     <string name="core_ui_certificate_still_rejected">Diese App lehnt das Zertifikat weiterhin ab</string>
     <string name="core_ui_certificate_waiting">Warten auf Genehmigung</string>
     <string name="core_ui_certificate_waiting_text">Genehmige die Scope-Anfrage von ADBlocker in der Benachrichtigungsleiste.</string>
+    <string name="core_ui_certificate_apps_waiting_text">Genehmige jede Scope-Anfrage von ADBlocker in der Benachrichtigungsleiste.</string>
     <string name="core_ui_certificate_refused">Nicht zugelassen</string>
     <string name="core_ui_certificate_refused_text">Du kannst %1$s auch in %2$s für ADBlocker auswählen.</string>
+    <string name="core_ui_certificate_apps_refused_text">Du kannst die Apps auch in %1$s für ADBlocker auswählen.</string>
     <string name="core_ui_certificate_after_restart">Wirksam nach dem Neustart von %1$s</string>
+    <string name="core_ui_certificate_apps_after_restart">Wirksam nach dem Neustart der Apps</string>
     <string name="core_ui_certificate_next_start">Wirksam beim nächsten Start von %1$s</string>
+    <string name="core_ui_certificate_apps_next_start">Wirksam beim nächsten Start der Apps</string>
     <string name="core_ui_force_stop">Beenden erzwingen</string>
     <string name="core_ui_force_stopped">Beenden der App erzwungen</string>
+    <string name="core_ui_apps_force_stopped">Beenden der Apps erzwungen</string>
     <string name="core_ui_ok">OK</string>
 </resources>

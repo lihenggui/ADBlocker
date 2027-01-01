@@ -96,11 +96,16 @@
     <string name="core_ui_certificate_still_rejected">이 앱이 여전히 인증서를 거부합니다</string>
     <string name="core_ui_certificate_waiting">승인 대기 중</string>
     <string name="core_ui_certificate_waiting_text">알림창에서 ADBlocker의 범위 요청을 승인하세요.</string>
+    <string name="core_ui_certificate_apps_waiting_text">알림창에서 ADBlocker의 범위 요청을 각각 승인하세요.</string>
     <string name="core_ui_certificate_refused">허용되지 않음</string>
     <string name="core_ui_certificate_refused_text">%2$s에서 ADBlocker를 적용할 앱으로 ‘%1$s’을(를) 선택할 수도 있습니다.</string>
+    <string name="core_ui_certificate_apps_refused_text">%1$s에서 ADBlocker를 적용할 앱으로 직접 선택할 수도 있습니다.</string>
     <string name="core_ui_certificate_after_restart">‘%1$s’ 앱을 다시 시작하면 적용됩니다</string>
+    <string name="core_ui_certificate_apps_after_restart">앱을 다시 시작하면 적용됩니다</string>
     <string name="core_ui_certificate_next_start">다음에 ‘%1$s’ 앱을 시작할 때 적용됩니다</string>
+    <string name="core_ui_certificate_apps_next_start">다음에 앱을 시작할 때 적용됩니다</string>
     <string name="core_ui_force_stop">강제 종료</string>
     <string name="core_ui_force_stopped">앱을 강제 종료했습니다</string>
+    <string name="core_ui_apps_force_stopped">앱을 강제 종료했습니다</string>
     <string name="core_ui_ok">확인</string>
 </resources>

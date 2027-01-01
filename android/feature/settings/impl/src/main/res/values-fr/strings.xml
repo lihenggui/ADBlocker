@@ -119,6 +119,11 @@
     <string name="feature_settings_forget_all">Tout oublier</string>
     <string name="feature_settings_forget_all_title">Oublier tous les domaines ?</string>
     <string name="feature_settings_forget_all_text">Le déchiffrement est retenté à la prochaine connexion à chacun de ces domaines.</string>
+    <string name="feature_settings_certificate_apps">Autoriser des applications à accepter le certificat</string>
+    <string name="feature_settings_certificate_apps_text">Les applications bancaires et de paiement peuvent le détecter et cesser de fonctionner.</string>
+    <string name="feature_settings_certificate_apps_all">Tout sélectionner</string>
+    <string name="feature_settings_certificate_apps_request">Demander l’autorisation</string>
+    <string name="feature_settings_certificate_apps_request_count">Demander l’autorisation (%1$d)</string>
     <string name="feature_settings_method">Méthode de filtrage</string>
     <string name="feature_settings_method_vpn">Mode VPN</string>
     <string name="feature_settings_method_vpn_text">Utilisé · Accès root non requis</string>

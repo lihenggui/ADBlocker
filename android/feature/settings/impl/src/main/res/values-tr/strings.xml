@@ -117,6 +117,11 @@
     <string name="feature_settings_forget_all">Tümünü unut</string>
     <string name="feature_settings_forget_all_title">Tüm alan adları unutulsun mu?</string>
     <string name="feature_settings_forget_all_text">Bu alan adlarının her biri için sonraki bağlantıda şifre çözme yeniden denenir.</string>
+    <string name="feature_settings_certificate_apps">Uygulamaların sertifikayı kabul etmesine izin ver</string>
+    <string name="feature_settings_certificate_apps_text">Bankacılık ve ödeme uygulamaları bunu algılayıp çalışmayı durdurabilir.</string>
+    <string name="feature_settings_certificate_apps_all">Tümünü seç</string>
+    <string name="feature_settings_certificate_apps_request">Onay iste</string>
+    <string name="feature_settings_certificate_apps_request_count">Onay iste (%1$d)</string>
     <string name="feature_settings_method">Filtreleme yöntemi</string>
     <string name="feature_settings_method_vpn">VPN modu</string>
     <string name="feature_settings_method_vpn_text">Kullanımda · Root gerekmez</string>

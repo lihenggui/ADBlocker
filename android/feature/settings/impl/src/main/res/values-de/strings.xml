@@ -117,6 +117,11 @@
     <string name="feature_settings_forget_all">Alle entfernen</string>
     <string name="feature_settings_forget_all_title">Alle Domains entfernen?</string>
     <string name="feature_settings_forget_all_text">Für jede dieser Domains wird beim nächsten Verbindungsaufbau die Entschlüsselung erneut versucht.</string>
+    <string name="feature_settings_certificate_apps">Apps das Zertifikat akzeptieren lassen</string>
+    <string name="feature_settings_certificate_apps_text">Banking- und Bezahl-Apps können dies erkennen und funktionieren dann möglicherweise nicht mehr.</string>
+    <string name="feature_settings_certificate_apps_all">Alle auswählen</string>
+    <string name="feature_settings_certificate_apps_request">Genehmigung anfordern</string>
+    <string name="feature_settings_certificate_apps_request_count">Genehmigung anfordern (%1$d)</string>
     <string name="feature_settings_method">Filtermethode</string>
     <string name="feature_settings_method_vpn">VPN-Modus</string>
     <string name="feature_settings_method_vpn_text">In Verwendung · Kein root nötig</string>

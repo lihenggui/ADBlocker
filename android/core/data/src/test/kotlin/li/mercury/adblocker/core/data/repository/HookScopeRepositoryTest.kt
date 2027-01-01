@@ -49,7 +49,6 @@ import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -62,6 +61,8 @@ import kotlin.time.toJavaDuration
 @OptIn(ExperimentalCoroutinesApi::class)
 class HookScopeRepositoryTest {
     private val news = "com.example.news"
+    private val bank = "com.example.bank"
+    private val shop = "com.example.shop"
     private var now = Instant.parse("2026-12-26T12:00:00Z")
     private val userData = TestUserDataRepository(UserData(filterMethod = FilterMethod.Root))
     private val framework = FakeFramework()
@@ -75,7 +76,8 @@ class HookScopeRepositoryTest {
         var packages = emptySet<String>()
         var hooked: Set<Int>? = emptySet()
         var failure: RuntimeException? = null
-        var onAnswer: ((Boolean) -> Unit)? = null
+        var requested = emptySet<String>()
+        var onAnswer: ((Set<String>) -> Unit)? = null
 
         override val name = "Vector"
 
@@ -84,7 +86,8 @@ class HookScopeRepositoryTest {
             return packages
         }
 
-        override fun requestScope(packageName: String, onAnswer: (Boolean) -> Unit) {
+        override fun requestScope(packages: Set<String>, onAnswer: (Set<String>) -> Unit) {
+            requested = packages
             this.onAnswer = onAnswer
         }
 
@@ -191,27 +194,93 @@ class HookScopeRepositoryTest {
         val repository = repository()
         var changes = 0
         backgroundScope.launch { repository.changes.collect { changes++ } }
-        val approved = async { repository.request(news) }
+        val approved = async { repository.request(setOf(news)) }
         runCurrent()
         assertEquals(0, changes)
 
-        framework.onAnswer!!(true)
-        framework.onAnswer!!(false)
+        framework.onAnswer!!(setOf(news))
+        framework.onAnswer!!(emptySet())
         runCurrent()
 
-        assertTrue(approved.await())
+        assertEquals(setOf(news), approved.await())
         assertEquals(1, changes)
     }
 
     @Test
-    fun givenARequest_whenNobodyAnswers_thenItEndsAfterTwoMinutes() = runTest {
-        val approved = async { repository().request(news) }
+    fun givenARequestForSeveralApps_whenAllowedInOneAnswer_thenOnlyThoseAskedForAreGiven() = runTest {
+        val approved = async { repository().request(setOf(news, bank)) }
+        runCurrent()
+        assertEquals(setOf(news, bank), framework.requested)
+
+        framework.onAnswer!!(setOf(news, bank, "com.example.other"))
+        runCurrent()
+
+        assertTrue(approved.isCompleted)
+        assertEquals(setOf(news, bank), approved.await())
+    }
+
+    @Test
+    fun givenAFrameworkThatAsksForEachApp_whenTheyAreAllowedOneByOne_thenAllAreGiven() = runTest {
+        val approved = async { repository().request(setOf(news, bank)) }
+        runCurrent()
+
+        framework.onAnswer!!(setOf(news))
+        runCurrent()
+        assertTrue(approved.isActive)
+        framework.onAnswer!!(setOf(bank))
+
+        assertEquals(setOf(news, bank), approved.await())
+    }
+
+    @Test
+    fun givenAFrameworkThatAsksForEachApp_whenOneIsRefused_thenTheOthersAreStillWaitedFor() = runTest {
+        val approved = async { repository().request(setOf(news, bank, shop)) }
+        runCurrent()
+
+        framework.onAnswer!!(setOf(news))
+        framework.onAnswer!!(emptySet())
+        runCurrent()
+        assertTrue(approved.isActive)
+        framework.onAnswer!!(setOf(shop))
+
+        assertEquals(setOf(news, shop), approved.await())
+    }
+
+    @Test
+    fun givenARequestForSeveralApps_whenTheFirstAnswerIsARefusal_thenItEnds() = runTest {
+        val approved = async { repository().request(setOf(news, bank)) }
+        runCurrent()
+
+        framework.onAnswer!!(emptySet())
+        runCurrent()
+
+        assertTrue(approved.isCompleted)
+        assertEquals(emptySet(), approved.await())
+    }
+
+    @Test
+    fun givenSomeAppsAllowed_whenNoAnswerComesForTwoMinutes_thenTheyAreGiven() = runTest {
+        val approved = async { repository().request(setOf(news, bank)) }
+        advanceTimeBy(1.minutes)
+        framework.onAnswer!!(setOf(news))
+        runCurrent()
         advanceTimeBy(2.minutes)
         assertTrue(approved.isActive)
         runCurrent()
 
         assertTrue(approved.isCompleted)
-        assertFalse(approved.await())
+        assertEquals(setOf(news), approved.await())
+    }
+
+    @Test
+    fun givenARequest_whenNobodyAnswers_thenItEndsAfterTwoMinutes() = runTest {
+        val approved = async { repository().request(setOf(news)) }
+        advanceTimeBy(2.minutes)
+        assertTrue(approved.isActive)
+        runCurrent()
+
+        assertTrue(approved.isCompleted)
+        assertEquals(emptySet(), approved.await())
     }
 
     @Test
@@ -219,11 +288,11 @@ class HookScopeRepositoryTest {
         val repository = repository()
         var changes = 0
         backgroundScope.launch { repository.changes.collect { changes++ } }
-        val dismissed = launch { repository.request(news) }
+        val dismissed = launch { repository.request(setOf(news)) }
         runCurrent()
         dismissed.cancelAndJoin()
 
-        framework.onAnswer!!(true)
+        framework.onAnswer!!(setOf(news))
         runCurrent()
 
         assertEquals(1, changes)
@@ -231,7 +300,7 @@ class HookScopeRepositoryTest {
 
     @Test
     fun givenARequest_whenTheFrameworkLeaves_thenItFailsAtOnce() = runTest {
-        val approved = async { runCatching { repository().request(news) } }
+        val approved = async { runCatching { repository().request(setOf(news)) } }
         runCurrent()
 
         source.framework.value = null
@@ -245,7 +314,7 @@ class HookScopeRepositoryTest {
     fun givenNoFramework_whenChanged_thenItFails() = runTest {
         source.framework.value = null
 
-        assertFailsWith<AbdException.CommandFailed> { repository().request(news) }
+        assertFailsWith<AbdException.CommandFailed> { repository().request(setOf(news)) }
         assertFailsWith<AbdException.CommandFailed> { repository().remove(news) }
     }
 
@@ -269,11 +338,10 @@ class HookScopeRepositoryTest {
         install(news, uid = 10_123)
         val repository = repository()
         running("10999    43       00:01")
-        assertFalse(repository.isRunning(news))
+        assertEquals(emptySet(), repository.running(setOf(news)))
 
         running("10123    41       00:01")
-        assertTrue(repository.isRunning(news))
-        assertTrue(repository.isRunning("com.example.hidden"))
+        assertEquals(setOf(news, "com.example.hidden"), repository.running(setOf(news, "com.example.hidden")))
     }
 
     @Test

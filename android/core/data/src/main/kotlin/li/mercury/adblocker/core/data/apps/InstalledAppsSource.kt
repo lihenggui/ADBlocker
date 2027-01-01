@@ -265,14 +265,20 @@ class InstalledAppsSource @Inject constructor(
     }
 
     /** One app, or null if it is not installed. */
-    suspend fun app(packageName: String): InstalledApp? = withContext(ioDispatcher) {
-        val info = try {
-            pm.packageInfo(packageName, 0)
-        } catch (_: PackageManager.NameNotFoundException) {
-            return@withContext null
-        }
-        val app = info.applicationInfo ?: return@withContext null
-        personalApp(info, app, packageName in launcherPackages())
+    suspend fun app(packageName: String): InstalledApp? = apps(setOf(packageName))[packageName]
+
+    /** Those of [packages] that are installed, by package. */
+    suspend fun apps(packages: Set<String>): Map<String, InstalledApp> = withContext(ioDispatcher) {
+        if (packages.isEmpty()) return@withContext emptyMap()
+        val launchable = launcherPackages()
+        packages.mapNotNull { name ->
+            val info = try {
+                pm.packageInfo(name, 0)
+            } catch (_: PackageManager.NameNotFoundException) {
+                return@mapNotNull null
+            }
+            info.applicationInfo?.let { personalApp(info, it, name in launchable) }
+        }.associateBy(InstalledApp::packageName)
     }
 
     private fun personalApp(info: PackageInfo, app: ApplicationInfo, launchable: Boolean, hasInternet: Boolean = true): InstalledApp = InstalledApp(
