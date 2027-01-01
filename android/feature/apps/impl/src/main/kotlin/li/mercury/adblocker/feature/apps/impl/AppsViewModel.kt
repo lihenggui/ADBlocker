@@ -51,7 +51,7 @@ import java.text.Collator
 import javax.inject.Inject
 
 /** Which apps the list shows. */
-enum class AppFilter { Filtered, All }
+enum class AppFilter { Filtered, NotFiltered, All }
 
 data class AppsUiState(
     val loading: Boolean = true,
@@ -74,11 +74,13 @@ data class AppsUiState(
     val shown: List<AppEntry> by lazy {
         when (filter) {
             AppFilter.Filtered -> entries.filter { it.isFiltered || it.appKey in touched }
+            AppFilter.NotFiltered -> entries.filter { !it.isFiltered || it.appKey in touched }
             AppFilter.All -> entries
         }
     }
 
     val filteredCount: Int by lazy { entries.count { it.isFiltered } }
+    val notFilteredCount: Int get() = entries.size - filteredCount
 }
 
 @HiltViewModel

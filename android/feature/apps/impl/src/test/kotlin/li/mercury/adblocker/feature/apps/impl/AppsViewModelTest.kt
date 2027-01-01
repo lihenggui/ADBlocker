@@ -157,6 +157,25 @@ class AppsViewModelTest {
     }
 
     @Test
+    fun givenOnlyUnfilteredAppsShown_whenOneIsIncluded_thenItStaysUntilAnotherChipIsChosen() = runTest {
+        showApps()
+        viewModel.setFilter(AppFilter.NotFiltered)
+        runCurrent()
+        assertEquals(listOf(shown()), viewModel.uiState.value.shown)
+        assertEquals(1, viewModel.uiState.value.notFilteredCount)
+
+        viewModel.setFiltered(shown(), true)
+        runCurrent()
+        assertTrue(shown().isFiltered)
+        assertEquals(listOf(shown()), viewModel.uiState.value.shown)
+        assertEquals(0, viewModel.uiState.value.notFilteredCount)
+
+        viewModel.setFilter(AppFilter.NotFiltered)
+        runCurrent()
+        assertEquals(emptyList(), viewModel.uiState.value.shown)
+    }
+
+    @Test
     fun givenCountsCannotBeRead_whenTheAppsReload_thenUnavailableAndZeroAreDistinct() = runTest {
         daemon.filtered[news.packageName] = FilterLevel.Hosts
         statsFailure = AbdException.TimedOut()

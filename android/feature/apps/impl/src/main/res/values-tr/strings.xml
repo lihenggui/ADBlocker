@@ -17,11 +17,13 @@
     <string name="feature_apps_search">Uygulama ara</string>
     <string name="feature_apps_settings">Ayarlar</string>
     <string name="feature_apps_filtered">Filtrelenen %1$d</string>
+    <string name="feature_apps_not_filtered">Filtrelenmeyen %1$d</string>
     <string name="feature_apps_all">Tümü %1$d</string>
     <string name="feature_apps_section_filtered">Filtrelenenler</string>
     <string name="feature_apps_section_others">Diğer uygulamalar</string>
     <string name="feature_apps_empty_filtered">Filtrelenen uygulama yok</string>
     <string name="feature_apps_empty_filtered_text">Filtrelemeyi başlatmak için bir uygulama seçip anahtarını açın.</string>
+    <string name="feature_apps_empty_not_filtered">Filtrelenmeyen uygulama yok</string>
     <string name="feature_apps_browse_apps">Uygulamalara göz at</string>
     <string name="feature_apps_status_filtered">Bugün %1$s engellendi</string>
     <string name="feature_apps_status_hosts">Yalnızca alan adı · Bugün %1$s engellendi</string>

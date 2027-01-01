@@ -18,6 +18,8 @@
     <string name="feature_apps_settings">Settings</string>
     <!-- %1$d is the number of filtered apps in this tab. -->
     <string name="feature_apps_filtered">Filtered %1$d</string>
+    <!-- %1$d is the number of apps that are not filtered. -->
+    <string name="feature_apps_not_filtered">Not filtered %1$d</string>
     <!-- %1$d is the total app count in this tab. -->
     <string name="feature_apps_all">All %1$d</string>
     <!-- Heading for apps whose traffic is filtered. -->
@@ -25,6 +27,7 @@
     <string name="feature_apps_section_others">Other apps</string>
     <string name="feature_apps_empty_filtered">No filtered apps</string>
     <string name="feature_apps_empty_filtered_text">Choose an app and turn on its switch to start filtering.</string>
+    <string name="feature_apps_empty_not_filtered">No unfiltered apps</string>
     <string name="feature_apps_browse_apps">Browse apps</string>
     <!-- %1$s is the formatted count of blocked requests and connections. -->
     <string name="feature_apps_status_filtered">%1$s blocked today</string>

@@ -17,11 +17,13 @@
     <string name="feature_apps_search">アプリを検索</string>
     <string name="feature_apps_settings">設定</string>
     <string name="feature_apps_filtered">対象 %1$d 個</string>
+    <string name="feature_apps_not_filtered">対象外 %1$d 個</string>
     <string name="feature_apps_all">すべて %1$d 個</string>
     <string name="feature_apps_section_filtered">対象アプリ</string>
     <string name="feature_apps_section_others">その他のアプリ</string>
     <string name="feature_apps_empty_filtered">対象アプリがありません</string>
     <string name="feature_apps_empty_filtered_text">アプリを選び、スイッチをオンにするとフィルタリングが始まります。</string>
+    <string name="feature_apps_empty_not_filtered">対象外のアプリがありません</string>
     <string name="feature_apps_browse_apps">アプリ一覧</string>
     <string name="feature_apps_status_filtered">今日 %1$s 件をブロック</string>
     <string name="feature_apps_status_hosts">ドメインのみ（今日 %1$s 件をブロック）</string>

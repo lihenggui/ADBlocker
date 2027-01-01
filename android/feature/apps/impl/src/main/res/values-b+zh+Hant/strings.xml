@@ -17,11 +17,13 @@
     <string name="feature_apps_search">搜尋應用程式</string>
     <string name="feature_apps_settings">設定</string>
     <string name="feature_apps_filtered">已過濾 %1$d</string>
+    <string name="feature_apps_not_filtered">未過濾 %1$d</string>
     <string name="feature_apps_all">全部 %1$d</string>
     <string name="feature_apps_section_filtered">已納入過濾</string>
     <string name="feature_apps_section_others">其他應用程式</string>
     <string name="feature_apps_empty_filtered">沒有已納入過濾的應用程式</string>
     <string name="feature_apps_empty_filtered_text">選取應用程式並開啟其開關，即可開始過濾。</string>
+    <string name="feature_apps_empty_not_filtered">沒有未過濾的應用程式</string>
     <string name="feature_apps_browse_apps">瀏覽應用程式</string>
     <string name="feature_apps_status_filtered">今天已封鎖 %1$s 次</string>
     <string name="feature_apps_status_hosts">僅依網域過濾 · 今天已封鎖 %1$s 次</string>

@@ -180,7 +180,7 @@ private fun AppsList(
     onOpenApp: (String) -> Unit,
 ) {
     val motion = MaterialTheme.motionScheme
-    val shown = if (state.filter == AppFilter.All) state.entries else remember(state.entries, state.touched) { state.shown }
+    val shown = if (state.filter == AppFilter.All) state.entries else remember(state.entries, state.filter, state.touched) { state.shown }
     val groups = if (state.filter == AppFilter.All) remember(shown) { shown.partition { it.isFiltered } } else null
     LazyColumn(
         contentPadding = PaddingValues(start = margin, end = margin, bottom = 24.dp),
@@ -227,6 +227,7 @@ private fun Chips(state: AppsUiState, onFilter: (AppFilter) -> Unit, modifier: M
     ) {
         val chips = listOf(
             AppFilter.Filtered to stringResource(R.string.feature_apps_filtered, state.filteredCount),
+            AppFilter.NotFiltered to stringResource(R.string.feature_apps_not_filtered, state.notFilteredCount),
             AppFilter.All to stringResource(R.string.feature_apps_all, state.entries.size),
         )
         for ((filter, label) in chips) {
@@ -267,15 +268,20 @@ private fun LazyListScope.appList(
         group("others", R.string.feature_apps_section_others, off, state, selectedPackage, onToggle, onOpenApp)
     } else if (shown.isEmpty()) {
         item(key = "empty") {
-            Placeholder(
-                icon = AdbIcons.Apps,
-                title = stringResource(R.string.feature_apps_empty_filtered),
-                text = stringResource(R.string.feature_apps_empty_filtered_text),
-                modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).heightIn(min = 320.dp),
-                action = {
-                    Button(onClick = onBrowseApps) { Text(stringResource(R.string.feature_apps_browse_apps)) }
-                },
-            )
+            val modifier = Modifier.animatedRow(this, MaterialTheme.motionScheme).heightIn(min = 320.dp)
+            if (state.filter == AppFilter.NotFiltered) {
+                Placeholder(icon = AdbIcons.Apps, title = stringResource(R.string.feature_apps_empty_not_filtered), modifier = modifier)
+            } else {
+                Placeholder(
+                    icon = AdbIcons.Apps,
+                    title = stringResource(R.string.feature_apps_empty_filtered),
+                    text = stringResource(R.string.feature_apps_empty_filtered_text),
+                    modifier = modifier,
+                    action = {
+                        Button(onClick = onBrowseApps) { Text(stringResource(R.string.feature_apps_browse_apps)) }
+                    },
+                )
+            }
         }
     } else {
         item(key = "spacer") { Spacer(Modifier.animatedRow(this, MaterialTheme.motionScheme).height(8.dp)) }
