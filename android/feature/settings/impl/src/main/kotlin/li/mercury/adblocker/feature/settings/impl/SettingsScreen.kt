@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -226,8 +227,13 @@ private fun SettingsModalSheet(
 ) {
     val service = state.service
     when (sheet) {
-        SettingsSheet.Pinned -> service.pinned.valueOrNull?.takeIf { it.isNotEmpty() }?.let { pinned ->
-            PinnedSheet(pinned, service.pinnedLabels, service.certificates, pinnedActions, onDismiss)
+        SettingsSheet.Pinned -> service.pinned.valueOrNull?.let { pinned ->
+            if (pinned.isEmpty()) {
+                // A host refused later must not reopen the sheet.
+                LaunchedEffect(Unit) { onDismiss() }
+            } else {
+                PinnedSheet(pinned, service.pinnedLabels, service.certificates, pinnedActions, onDismiss)
+            }
         }
 
         SettingsSheet.Proxy -> service.proxyConfig.valueOrNull?.let { proxy ->

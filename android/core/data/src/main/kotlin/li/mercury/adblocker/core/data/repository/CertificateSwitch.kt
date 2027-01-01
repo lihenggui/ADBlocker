@@ -19,9 +19,6 @@ package li.mercury.adblocker.core.data.repository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
@@ -32,8 +29,12 @@ import li.mercury.adblocker.core.model.HookEffect
 import li.mercury.adblocker.core.model.PinnedHost
 import javax.inject.Inject
 
-/** Lets personal apps accept our certificate by enabling the LSPosed module for them, for the switches of one screen. */
-class CertificateSwitch @Inject constructor(private val hook: HookScopeRepository) {
+/**
+ * Lets personal apps accept our certificate by enabling the LSPosed module for
+ * them, for the switches of one screen. The hosts an app refused are forgotten
+ * once every process without the module has ended.
+ */
+class CertificateSwitch @Inject constructor(private val hook: HookScopeRepository, private val apps: AppsRepository) {
     private val current = MutableStateFlow<Question?>(null)
     private val refusals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -43,10 +44,10 @@ class CertificateSwitch @Inject constructor(private val hook: HookScopeRepositor
     /** Told when [options] may have changed, and after a refusal: the app can be enabled even so, by an earlier request or in the framework. */
     val changes: Flow<Unit> = merge(hook.changes, refusals)
 
-    /** The switch of each of [packages], given the hosts they refused; none where the module cannot be enabled from here. Ends the refusal of an app that is enabled by now. */
+    /** The switch of each of [packages], given the hosts they refused; none where the module cannot be enabled from here. Closes the question or the refusal of an app that is enabled by now. */
     suspend fun options(packages: Set<String>, pinned: List<PinnedHost>): Map<String, CertificateOption> {
         val enabled = hook.scope()?.packages ?: return emptyMap()
-        current.update { question -> question?.takeUnless { it.request.refused && it.request.packageName in enabled } }
+        current.update { question -> question?.takeUnless { it.request.packageName in enabled } }
         val refused = pinned.filter { it.profileSerial == null && it.packageName in enabled }.groupBy(PinnedHost::packageName)
         val loaded = suspendRunCatching("hooked processes") { hook.loadedSince(refused.keys) }.getOrDefault(emptyMap())
         return packages.associateWith { name ->
@@ -64,12 +65,23 @@ class CertificateSwitch @Inject constructor(private val hook: HookScopeRepositor
         }
         // The change is made. If the processes cannot be read, the restart is the safe thing to say.
         val running = suspendRunCatching("app processes") { hook.isRunning(packageName) }.getOrDefault(true)
-        return if (running) HookEffect.AfterRestart else HookEffect.NextStart
+        if (running) return HookEffect.AfterRestart
+        if (accept) forgetRefusals(packageName)
+        return HookEffect.NextStart
     }
 
-    suspend fun forceStop(packageName: String) = hook.forceStop(packageName)
+    /** Stops an app so that it starts again as its switch says. */
+    suspend fun forceStop(packageName: String) {
+        hook.forceStop(packageName)
+        if (hook.scope()?.packages.orEmpty().contains(packageName)) forgetRefusals(packageName)
+    }
 
-    /** Stops waiting, or closes the refusal. */
+    /** Best effort. If it fails, the daemon still tries each host once when the app starts. */
+    private suspend fun forgetRefusals(packageName: String) {
+        suspendRunCatching("forget refused hosts") { apps.forgetPinned(packageName, null) }
+    }
+
+    /** Closes the question or the refusal. The user can still answer the framework. */
     fun dismiss() {
         current.value = null
     }
@@ -81,15 +93,12 @@ class CertificateSwitch @Inject constructor(private val hook: HookScopeRepositor
         if (!current.compareAndSet(null, waiting)) return false
         var approved: Boolean? = null
         try {
-            approved = merge(
-                flow<Boolean?> { emit(hook.request(packageName)) },
-                current.filter { it !== waiting }.map { null },
-            ).first()
+            approved = hook.request(packageName)
         } finally {
             current.compareAndSet(waiting, Question(request.copy(refused = true)).takeIf { approved == false })
         }
         if (approved == false) refusals.tryEmit(Unit)
-        return approved == true
+        return approved
     }
 
     /** Not a data class: an app can be asked about again before the call for a dismissed question returns. */

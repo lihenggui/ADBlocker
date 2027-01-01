@@ -287,7 +287,7 @@ class SettingsViewModelTest {
                 userData = userData,
                 appScope = CoroutineScope(SupervisorJob() + main.testDispatcher),
             ),
-            certificate = CertificateSwitch(TestHookScopeRepository()),
+            certificate = CertificateSwitch(TestHookScopeRepository(), unexpected()),
             changes = changes,
         )
     }
