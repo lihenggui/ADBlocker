@@ -67,7 +67,23 @@ internal val RequestEvent.canOfferTemporary: Boolean
     }
 
 internal val RequestEvent.canTargetHost: Boolean
-    get() = verdict != Verdict.Passed && canOfferTemporary
+    get() = canOfferTemporary && (verdict != Verdict.Passed || reason.leavesDomainRules)
+
+/** Whether domain rules apply to a connection passed on without decryption for this reason. */
+private val PassReason?.leavesDomainRules: Boolean
+    get() = when (this) {
+        PassReason.Pinned,
+        PassReason.DomainOnly,
+        PassReason.ExclusionsPending,
+        PassReason.Excluded,
+        PassReason.Sensitive,
+        PassReason.Untrusted,
+        PassReason.Unverified,
+        -> true
+
+        // Trust and temporary exceptions take precedence over rules. A domain rule needs a host name.
+        PassReason.Trusted, PassReason.Temporary, PassReason.NoName, PassReason.Other, null -> false
+    }
 
 data class RequestUiState(
     /** The request, as the feed received it; null when it is no longer kept. */

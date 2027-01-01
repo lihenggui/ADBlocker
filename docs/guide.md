@@ -37,7 +37,7 @@ Depending on the request, you can:
 - block its domain, or allow it for that app or for all apps
 - run **Test current rules**, which checks the request again on the device
   without sending it. The result can differ if your rules changed since
-- choose **Create rule** for something narrower than a domain
+- choose **Create rule** to set what the rule covers and which apps it applies to
 - add a **Temporary exception**
 
 Choose **DNS** to see lookups: the name, record type, transport, time and
@@ -47,7 +47,8 @@ result.
 
 A rule can cover a domain with its subdomains, or one address and path. You can
 also require up to three query parameters. None are selected at first, and long
-or possibly private values are hidden. Check the rule before you save it, since
+or possibly private values are hidden. For a connection that was not decrypted,
+the rule can only cover the domain. Check the rule before you save it, since
 your rules can be exported.
 
 A rule for one app applies to that app in every profile. If the app shares its

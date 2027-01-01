@@ -329,6 +329,7 @@ class ActivityScreenScreenshotTests {
         capturePhone("RequestPassed") {
             RequestContent(event, RequestUiState(request = event, app = DemoApp.Bank.installedApp), requestActions)
         }
+        composeTestRule.onNodeWithText(composeTestRule.activity.getString(R.string.feature_activity_create_rule)).assertHasClickAction()
     }
 
     @Test

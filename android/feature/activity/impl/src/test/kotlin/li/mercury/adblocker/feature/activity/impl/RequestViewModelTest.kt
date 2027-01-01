@@ -768,6 +768,14 @@ class RequestViewModelTest {
         assertEquals(ReadState.Available(emptyList()), viewModel.bundledExclusions.value.userExclusions)
     }
 
+    @Test
+    fun givenAnUnreadConnection_whenOpened_thenARuleIsOfferedOnlyWhereDomainRulesApply() {
+        val offered = PassReason.entries.filter { reason -> RequestUiState(request = recorded(Verdict.Passed).copy(reason = reason)).canCreateRule }
+
+        assertEquals(PassReason.entries - setOf(PassReason.Trusted, PassReason.Temporary, PassReason.NoName, PassReason.Other), offered)
+        assertFalse(RequestUiState(request = recorded(Verdict.Passed)).canCreateRule)
+    }
+
     private fun recorded(verdict: Verdict) = allowed("com.example.news").copy(
         verdict = verdict,
         url = if (verdict == Verdict.Allowed || verdict == Verdict.Blocked) "https://ads.example/ad" else null,
