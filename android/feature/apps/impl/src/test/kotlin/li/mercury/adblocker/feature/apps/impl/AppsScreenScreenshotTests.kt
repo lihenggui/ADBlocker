@@ -18,6 +18,10 @@ package li.mercury.adblocker.feature.apps.impl
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -108,6 +112,25 @@ class AppsScreenScreenshotTests {
         capturePhone("AppsEmptyFiltered") { Apps(state.copy(entries = listOf(available)), onFilter = filters::add) }
         composeTestRule.onNodeWithText("Browse apps").assertIsDisplayed().performClick()
         composeTestRule.runOnIdle { assertEquals(listOf(AppFilter.All), filters) }
+    }
+
+    @Test
+    fun givenFilteredAppsShown_whenTheUnfilteredAreChosen_thenTheListFollowsTheChip() {
+        val filtered = DemoData.entry(DemoApp.News)
+        val excluded = DemoData.entry(DemoApp.Bank).copy(filter = null)
+        var shown by mutableStateOf(state.copy(entries = listOf(filtered, excluded), filter = AppFilter.Filtered))
+        capturePhone("AppsNotFiltered") {
+            Apps(shown)
+            LaunchedEffect(Unit) { shown = shown.copy(filter = AppFilter.NotFiltered) }
+        }
+        composeTestRule.onNodeWithText(excluded.app.label).assertIsDisplayed()
+        composeTestRule.onNodeWithText(filtered.app.label).assertDoesNotExist()
+    }
+
+    @Test
+    fun givenNoUnfilteredApps_whenTheyAreChosen_thenSaysSo() {
+        capturePhone("AppsEmptyNotFiltered") { Apps(state.copy(entries = listOf(DemoData.entry(DemoApp.News)), filter = AppFilter.NotFiltered)) }
+        composeTestRule.onNodeWithText("No unfiltered apps").assertIsDisplayed()
     }
 
     @Test

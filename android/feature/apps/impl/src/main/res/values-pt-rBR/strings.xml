@@ -17,11 +17,13 @@
     <string name="feature_apps_search">Pesquisar apps</string>
     <string name="feature_apps_settings">Configurações</string>
     <string name="feature_apps_filtered">Filtrados %1$d</string>
+    <string name="feature_apps_not_filtered">Sem filtragem %1$d</string>
     <string name="feature_apps_all">Todos %1$d</string>
     <string name="feature_apps_section_filtered">Filtrados</string>
     <string name="feature_apps_section_others">Outros apps</string>
     <string name="feature_apps_empty_filtered">Nenhum app filtrado</string>
     <string name="feature_apps_empty_filtered_text">Selecione um app e ative a opção de filtragem.</string>
+    <string name="feature_apps_empty_not_filtered">Nenhum app sem filtragem</string>
     <string name="feature_apps_browse_apps">Ver apps</string>
     <string name="feature_apps_status_filtered">%1$s bloqueados hoje</string>
     <string name="feature_apps_status_hosts">Só por domínio · %1$s bloqueados hoje</string>

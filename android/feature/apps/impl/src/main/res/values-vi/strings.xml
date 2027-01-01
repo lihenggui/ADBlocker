@@ -17,11 +17,13 @@
     <string name="feature_apps_search">Tìm ứng dụng</string>
     <string name="feature_apps_settings">Cài đặt</string>
     <string name="feature_apps_filtered">Đang lọc %1$d</string>
+    <string name="feature_apps_not_filtered">Không lọc %1$d</string>
     <string name="feature_apps_all">Tất cả %1$d</string>
     <string name="feature_apps_section_filtered">Đang lọc</string>
     <string name="feature_apps_section_others">Ứng dụng khác</string>
     <string name="feature_apps_empty_filtered">Chưa lọc ứng dụng nào</string>
     <string name="feature_apps_empty_filtered_text">Chọn một ứng dụng rồi bật công tắc của ứng dụng đó để bắt đầu lọc.</string>
+    <string name="feature_apps_empty_not_filtered">Không có ứng dụng nào chưa lọc</string>
     <string name="feature_apps_browse_apps">Xem ứng dụng</string>
     <string name="feature_apps_status_filtered">Đã chặn %1$s lượt hôm nay</string>
     <string name="feature_apps_status_hosts">Chỉ theo tên miền · Đã chặn %1$s lượt hôm nay</string>

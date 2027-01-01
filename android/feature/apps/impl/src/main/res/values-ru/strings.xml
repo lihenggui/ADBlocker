@@ -17,11 +17,13 @@
     <string name="feature_apps_search">Поиск приложений</string>
     <string name="feature_apps_settings">Настройки</string>
     <string name="feature_apps_filtered">Фильтруются %1$d</string>
+    <string name="feature_apps_not_filtered">Не фильтруются %1$d</string>
     <string name="feature_apps_all">Все %1$d</string>
     <string name="feature_apps_section_filtered">Фильтруются</string>
     <string name="feature_apps_section_others">Другие приложения</string>
     <string name="feature_apps_empty_filtered">Нет фильтруемых приложений</string>
     <string name="feature_apps_empty_filtered_text">Выберите приложение и включите фильтрацию переключателем.</string>
+    <string name="feature_apps_empty_not_filtered">Нет приложений без фильтрации</string>
     <string name="feature_apps_browse_apps">К приложениям</string>
     <string name="feature_apps_status_filtered">За сегодня заблокировано: %1$s</string>
     <string name="feature_apps_status_hosts">Только домены · за сегодня заблокировано: %1$s</string>

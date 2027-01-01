@@ -17,11 +17,13 @@
     <string name="feature_apps_search">앱 검색</string>
     <string name="feature_apps_settings">설정</string>
     <string name="feature_apps_filtered">필터링 %1$d개</string>
+    <string name="feature_apps_not_filtered">필터링 안 함 %1$d개</string>
     <string name="feature_apps_all">전체 %1$d개</string>
     <string name="feature_apps_section_filtered">필터링 중</string>
     <string name="feature_apps_section_others">기타 앱</string>
     <string name="feature_apps_empty_filtered">필터링 중인 앱 없음</string>
     <string name="feature_apps_empty_filtered_text">앱을 선택하고 스위치를 켜서 필터링을 시작하세요.</string>
+    <string name="feature_apps_empty_not_filtered">필터링하지 않는 앱 없음</string>
     <string name="feature_apps_browse_apps">앱 찾아보기</string>
     <string name="feature_apps_status_filtered">오늘 %1$s건 차단</string>
     <string name="feature_apps_status_hosts">도메인만 · 오늘 %1$s건 차단</string>
