@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">从不</string>
     <string name="feature_settings_wifi_only">仅在 Wi-Fi 下更新</string>
     <string name="feature_settings_wifi_only_text">不使用移动数据下载订阅</string>
+    <string name="feature_settings_update_via_app">使用应用网络更新</string>
+    <string name="feature_settings_update_via_app_text">按 ADBlocker 的防火墙和 VPN 规则下载订阅。关闭后由 root 模式下载。</string>
     <string name="feature_settings_app_list">应用列表</string>
     <string name="feature_settings_system_apps">显示系统应用</string>
     <string name="feature_settings_system_apps_text">默认隐藏</string>

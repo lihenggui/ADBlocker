@@ -47,6 +47,8 @@ public class Engine {
     private native boolean setDnsServers(long handle, String[] resolvers);
     private native void stop(long handle);
     private native void close(long handle);
+    private native String openUpdateDialer();
+    private native void closeUpdateDialer(long handle);
 
     public static void main(String[] arguments) throws Exception {
         System.load(arguments[0]);
@@ -125,7 +127,19 @@ public class Engine {
         } finally {
             engine.close(reopened);
         }
+        engine.checkUpdateDialer();
         System.out.println("Host JNI checks passed");
+    }
+
+    private void checkUpdateDialer() {
+        String descriptor = openUpdateDialer();
+        check(descriptor != null && descriptor.contains(" v1 abd-dial-"), "update dialer opens without engine handle");
+        int space = descriptor.indexOf(' ');
+        long dialerHandle = Long.parseLong(descriptor.substring(0, space));
+        check(dialerHandle > 0, "positive update dialer handle");
+        closeUpdateDialer(dialerHandle);
+        // Closing an already closed handle must be harmless.
+        closeUpdateDialer(dialerHandle);
     }
 
     private void checkNullInputs(String dir, byte[][] roots, String[] tags, String zone, Callbacks callbacks) {

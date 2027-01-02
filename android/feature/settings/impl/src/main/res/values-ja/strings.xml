@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">更新しない</string>
     <string name="feature_settings_wifi_only">Wi-Fi 接続時のみ更新</string>
     <string name="feature_settings_wifi_only_text">モバイルデータ通信ではリストをダウンロードしません</string>
+    <string name="feature_settings_update_via_app">アプリのネットワークで更新</string>
+    <string name="feature_settings_update_via_app_text">ADBlocker のファイアウォールと VPN ルールでリストをダウンロードします。オフにすると root モードがダウンロードします。</string>
     <string name="feature_settings_app_list">アプリ一覧</string>
     <string name="feature_settings_system_apps">システムアプリを表示</string>
     <string name="feature_settings_system_apps_text">デフォルトでは非表示</string>

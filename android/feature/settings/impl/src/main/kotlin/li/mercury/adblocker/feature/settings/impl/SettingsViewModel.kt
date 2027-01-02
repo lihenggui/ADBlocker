@@ -363,6 +363,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setUpdateOnWifiOnly(wifiOnly: Boolean) = launch { userData.setUpdateOnWifiOnly(wifiOnly) }
 
+    fun setRootUpdateViaApp(useApp: Boolean) = launch { userData.setRootUpdateViaApp(useApp) }
+
     fun setFilteringScope(scope: FilteringScope) = changeStatusSetting(
         value = scope,
         current = DaemonStatus::filteringScope,

@@ -50,6 +50,7 @@ mod system_tools;
 #[cfg(test)]
 mod test_forks;
 mod trust;
+mod update_dialer;
 mod watch;
 mod xtbpf;
 

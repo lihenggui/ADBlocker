@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">永不</string>
     <string name="feature_settings_wifi_only">僅透過 Wi-Fi 更新</string>
     <string name="feature_settings_wifi_only_text">不透過行動數據下載過濾清單</string>
+    <string name="feature_settings_update_via_app">使用應用程式網路更新</string>
+    <string name="feature_settings_update_via_app_text">依 ADBlocker 的防火牆與 VPN 規則下載過濾清單。關閉後由 root 模式下載。</string>
     <string name="feature_settings_app_list">應用程式清單</string>
     <string name="feature_settings_system_apps">顯示系統應用程式</string>
     <string name="feature_settings_system_apps_text">預設隱藏</string>

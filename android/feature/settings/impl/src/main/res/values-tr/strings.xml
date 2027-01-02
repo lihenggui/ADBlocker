@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">Hiçbir zaman</string>
     <string name="feature_settings_wifi_only">Yalnızca Wi-Fi ile güncelle</string>
     <string name="feature_settings_wifi_only_text">Listeler mobil veri üzerinden indirilmez</string>
+    <string name="feature_settings_update_via_app">Güncellemeler için uygulama ağını kullan</string>
+    <string name="feature_settings_update_via_app_text">Listeleri ADBlocker güvenlik duvarı ve VPN kurallarıyla indir. Kapalıyken root modu indirir.</string>
     <string name="feature_settings_app_list">Uygulama listesi</string>
     <string name="feature_settings_system_apps">Sistem uygulamalarını göster</string>
     <string name="feature_settings_system_apps_text">Varsayılan olarak gizli</string>

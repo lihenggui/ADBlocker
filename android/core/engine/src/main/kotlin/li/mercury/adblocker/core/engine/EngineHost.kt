@@ -257,6 +257,10 @@ interface EngineApi {
     fun setDnsServers(handle: Long, dnsServers: Array<String>): Boolean
 
     fun stop(handle: Long)
+
+    fun openUpdateDialer(): String? = null
+
+    fun closeUpdateDialer(handle: Long) {}
 }
 
 internal class NativeEngineApi @Inject constructor() : EngineApi {
@@ -282,4 +286,8 @@ internal class NativeEngineApi @Inject constructor() : EngineApi {
     override fun setDnsServers(handle: Long, dnsServers: Array<String>) = Engine.setDnsServers(handle, dnsServers)
 
     override fun stop(handle: Long) = Engine.stop(handle)
+
+    override fun openUpdateDialer(): String? = Engine.openUpdateDialer()
+
+    override fun closeUpdateDialer(handle: Long) = Engine.closeUpdateDialer(handle)
 }

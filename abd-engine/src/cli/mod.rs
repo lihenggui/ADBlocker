@@ -163,7 +163,7 @@ pub fn parse_update_args(args: &[&str]) -> Result<update::Options> {
     Ok(update::Options {
         json,
         list,
-        dial: None,
+        transport: crate::update::Transport::Direct,
     })
 }
 

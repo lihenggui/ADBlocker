@@ -3,9 +3,10 @@
 Without root, the app filters through a VPN: a `VpnService` routes the
 chosen apps into a TUN interface, and the engine, built as the native
 library `libabd_vpn.so` (crate `abd-vpn`), turns its packets into
-connections and filters them as the root daemon does. This document is the
-contract between that library and the app. A change to it changes both
-sides in the same commit.
+connections and filters them as the root daemon does. The same library also
+exports the stateless app-process update dialer used by `abd update --app-dialer`
+in root mode. This document is the contract between that library and the app.
+A change to it changes both sides in the same commit.
 
 ## Library
 
@@ -28,6 +29,8 @@ Declared in `li.mercury.adblocker.core.engine.Engine`:
 | `setDnsServers(handle: Long, dnsServers: Array<String>): Boolean` | Updates upstream resolvers for running virtual DNS without replacing the TUN. Returns true if the list was accepted. |
 | `stop(handle: Long)` | Stops the stack and closes the descriptor. |
 | `close(handle: Long)` | Releases the engine at process end. |
+| `openUpdateDialer(): String?` | Opens a one-shot abstract `SOCK_SEQPACKET` update dialer independent of `open`, returning `"<handle> v1 <socket> <token>"` or null on failure. |
+| `closeUpdateDialer(handle: Long)` | Stops an update dialer session and releases its handle. |
 
 - `open` without `start` serves commands while the VPN is off: lists, rules,
   stats and settings are available whether or not filtering runs. When

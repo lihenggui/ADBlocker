@@ -36,8 +36,10 @@ use jni::{Env, EnvUnowned, JavaVM, jni_sig, jni_str};
 use crate::log::log;
 use crate::platform::Platform;
 use crate::session::{Session, Sink};
+use crate::update_dialer;
 
 const MAX_RESOLVERS: usize = 4;
+const MAX_DIALERS: usize = 2;
 
 /// The app's `Callbacks`, called from whatever thread asks.
 struct Android {
@@ -209,9 +211,18 @@ struct Handles {
     active: Option<Arc<Opened>>,
 }
 
+struct Dialers {
+    last: jlong,
+    active: BTreeMap<jlong, update_dialer::Session>,
+}
+
 static HANDLES: Mutex<Handles> = Mutex::new(Handles {
     last: 0,
     active: None,
+});
+static DIALERS: Mutex<Dialers> = Mutex::new(Dialers {
+    last: 0,
+    active: BTreeMap::new(),
 });
 static OPENING: Mutex<()> = Mutex::new(());
 
@@ -488,6 +499,48 @@ pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_close<'l>(
         }
         handles.active.take()
     };
+    drop(closed);
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_openUpdateDialer<'l>(
+    mut env: EnvUnowned<'l>,
+    _this: JObject<'l>,
+) -> JString<'l> {
+    env.with_env(|env| -> Result<JString<'l>> {
+        let mut dialers = DIALERS.lock().unwrap();
+        if dialers.active.len() >= MAX_DIALERS {
+            log("too many active update dialers");
+            return Ok(JString::null());
+        }
+        let Some(next) = dialers.last.checked_add(1) else {
+            log("no update dialer handle IDs left");
+            return Ok(JString::null());
+        };
+        match update_dialer::Session::open() {
+            Ok(session) => {
+                let descriptor = format!("{next} {}", session.bootstrap().trim_end_matches('\n'));
+                let result = env.new_string(descriptor)?;
+                dialers.last = next;
+                dialers.active.insert(next, session);
+                Ok(result)
+            }
+            Err(e) => {
+                log(&format!("update dialer did not open: {e:#}"));
+                Ok(JString::null())
+            }
+        }
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_li_mercury_adblocker_core_engine_Engine_closeUpdateDialer<'l>(
+    _env: EnvUnowned<'l>,
+    _this: JObject<'l>,
+    handle: jlong,
+) {
+    let closed = DIALERS.lock().unwrap().active.remove(&handle);
     drop(closed);
 }
 

@@ -19,6 +19,10 @@ abd update
 abd check --app com.example.news https://news.example/ads/banner
 ```
 
+`abd update` connects as root when run directly in a root shell. Updates
+started from the app default to the app's network access unless turned off in
+Settings.
+
 `abd rules preview --json` and `abd temporary --json` read one JSON command from
 standard input. See the [input of a rule
 preview](../testdata/protocol/rules-preview-input.json).

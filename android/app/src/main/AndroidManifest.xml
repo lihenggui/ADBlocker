@@ -16,10 +16,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Without root, the engine runs in this process: it makes the chosen
-         apps' connections onward, as their VPN, and downloads the lists.
-         With the root module the app itself connects nowhere; the daemon
-         does, as root. -->
+    <!-- Without root, the engine runs in this process to forward allowed
+         connections and download lists. With root, app-initiated list updates
+         use this permission by default so app firewall and VPN rules apply;
+         filtered app traffic is forwarded by the root daemon as each app. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- To start the daemon of a module this app installed where no root

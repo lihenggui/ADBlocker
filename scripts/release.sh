@@ -80,6 +80,10 @@ bundle_androidx_source() {
 native_libraries="$(unzip -Z1 "out/$artifact.apk.zip" | awk -F/ '$1 == "lib" && NF == 3 && $3 ~ /[.]so$/ { print $3 }' | sort -u)"
 [[ "$native_libraries" == $'libabd_vpn.so\nlibandroidx.graphics.path.so\nlibdatastore_shared_counter.so' ]] ||
     die 'review the sources for the native libraries packaged in the APK'
+for abi in arm64-v8a x86_64; do
+    unzip -Z1 "out/$artifact.apk.zip" | grep -Fxq "lib/$abi/libabd_vpn.so" ||
+        die "lib/$abi/libabd_vpn.so missing from the APK"
+done
 bundle_androidx_source androidx.graphics:graphics-path:1.1.0 \
     1c44f0be720ff16cd30357ad2375239bf97a1da8 graphics/graphics-path src/main/cpp/CMakeLists.txt
 bundle_androidx_source androidx.datastore:datastore-core-android:1.3.0 \

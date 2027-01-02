@@ -778,7 +778,7 @@ fn interleave_addrs_preserves_resolver_preferred_family_and_bounds_count() {
     .into_iter()
     .map(|s| s.parse().unwrap())
     .collect();
-    let ordered = http::interleave_addrs(v6_first);
+    let ordered = connect::interleave_addrs(v6_first);
     assert_eq!(ordered.len(), 8);
     assert_eq!(ordered[0], "[2001:db8::1]:443".parse().unwrap());
     assert_eq!(ordered[1], "192.0.2.1:443".parse().unwrap());
@@ -790,7 +790,7 @@ fn interleave_addrs_preserves_resolver_preferred_family_and_bounds_count() {
             .into_iter()
             .map(|s| s.parse().unwrap())
             .collect();
-    let ordered_v4 = http::interleave_addrs(v4_first);
+    let ordered_v4 = connect::interleave_addrs(v4_first);
     assert_eq!(ordered_v4[0], "192.0.2.1:443".parse().unwrap());
     assert_eq!(ordered_v4[1], "[2001:db8::1]:443".parse().unwrap());
     assert_eq!(ordered_v4[2], "192.0.2.2:443".parse().unwrap());
@@ -800,7 +800,7 @@ fn interleave_addrs_preserves_resolver_preferred_family_and_bounds_count() {
 async fn happy_eyeballs_falls_back_to_second_address_when_first_stalls() {
     let v6: std::net::SocketAddr = "[2001:db8::1]:443".parse().unwrap();
     let v4: std::net::SocketAddr = "192.0.2.1:443".parse().unwrap();
-    let winner = http::connect_happy_eyeballs(
+    let winner = connect::connect_happy_eyeballs(
         &[v6, v4],
         Duration::from_millis(250),
         Duration::from_secs(5),
@@ -832,7 +832,7 @@ async fn happy_eyeballs_expires_stalled_slots_to_reach_later_addresses() {
     let fifth = addrs[4];
     let winner = tokio::time::timeout(
         Duration::from_secs(15),
-        http::connect_happy_eyeballs(
+        connect::connect_happy_eyeballs(
             &addrs,
             Duration::from_millis(250),
             Duration::from_secs(5),
@@ -922,4 +922,53 @@ async fn a_replacement_is_recorded_before_the_metadata_write_can_fail() {
     assert!(result.is_err());
     assert!(paths.lists().join(file_name(FIRST)).exists());
     assert!(changed.get());
+}
+
+#[tokio::test]
+async fn required_transport_never_falls_back_and_preserves_failure_kind() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let url = format!("https://{addr}/list.txt");
+
+    for (expected, make_err) in [
+        (
+            Failure::Dns,
+            (|| DialError::Dns(std::io::Error::other("dns failed"))) as fn() -> DialError,
+        ),
+        (
+            Failure::Timeout,
+            (|| DialError::Timeout(std::io::Error::from(std::io::ErrorKind::TimedOut)))
+                as fn() -> DialError,
+        ),
+        (
+            Failure::Connect,
+            (|| DialError::Connect(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)))
+                as fn() -> DialError,
+        ),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let client = Client {
+            tls: TlsConnector::from(Arc::new(
+                rustls::ClientConfig::builder_with_provider(crate::tls::crypto_provider())
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
+                    .with_root_certificates(rustls::RootCertStore::empty())
+                    .with_no_client_auth(),
+            )),
+            transport: Transport::Required(Arc::new(move |_, _| {
+                Box::pin(async move { Err(make_err()) })
+            })),
+        };
+        let err = get(&url, &client, None, Redirects::List, dir.path(), MAX_SIZE)
+            .await
+            .err()
+            .expect("required dial failure must not fall back");
+        assert_eq!(err.downcast_ref::<Failure>(), Some(&expected));
+    }
+    // No direct connection reached the local listener.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
 }

@@ -52,6 +52,7 @@ import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ReadState
 import li.mercury.adblocker.core.model.ThemeMode
 import li.mercury.adblocker.core.model.UpdateInterval
+import li.mercury.adblocker.core.model.UserData
 import li.mercury.adblocker.core.ui.ConnectedChoice
 import li.mercury.adblocker.core.ui.ExpandChevron
 import li.mercury.adblocker.core.ui.FadeThrough
@@ -314,36 +315,39 @@ internal fun AppearanceRows(themeMode: ThemeMode, dynamicColor: Boolean, onTheme
 
 @Composable
 internal fun UpdateRows(
-    interval: UpdateInterval,
-    wifiOnly: Boolean,
+    data: UserData,
     choosingInterval: Boolean,
     onChooseInterval: (Boolean) -> Unit,
     onUpdateInterval: (UpdateInterval) -> Unit,
     onWifiOnly: (Boolean) -> Unit,
+    onUseAppNetwork: (Boolean) -> Unit,
 ) {
     SectionHeader(stringResource(R.string.feature_settings_updates))
-    SegmentedGroup(2) { index ->
-        if (index == 0) {
-            // A menu of the intervals, hanging from the row's end.
-            Box {
+    val count = if (data.capabilities.configuresUpdateNetwork) 3 else 2
+    SegmentedGroup(count) { index ->
+        when (index) {
+            0 -> Box {
+                // A menu of the intervals, hanging from the row's end.
                 SegmentedItem(
                     index = 0,
-                    count = 2,
+                    count = count,
                     headline = stringResource(R.string.feature_settings_update_interval),
-                    supporting = { Text(stringResource(intervalLabel(interval))) },
+                    supporting = { Text(stringResource(intervalLabel(data.updateInterval))) },
                     leading = { Icon(AdbIcons.Schedule, contentDescription = null, Modifier.size(20.dp)) },
                     trailing = { ExpandChevron(choosingInterval) },
                     onClick = { onChooseInterval(true) },
                 )
                 Box(Modifier.align(Alignment.BottomEnd)) {
-                    IntervalMenu(choosingInterval, interval, onSelect = {
+                    IntervalMenu(choosingInterval, data.updateInterval, onSelect = {
                         onChooseInterval(false)
                         onUpdateInterval(it)
                     }) { onChooseInterval(false) }
                 }
             }
-        } else {
-            Toggle(1, 2, R.string.feature_settings_wifi_only, R.string.feature_settings_wifi_only_text, wifiOnly, onWifiOnly)
+
+            1 -> Toggle(1, count, R.string.feature_settings_wifi_only, R.string.feature_settings_wifi_only_text, data.updateOnWifiOnly, onWifiOnly)
+
+            else -> Toggle(2, count, R.string.feature_settings_update_via_app, R.string.feature_settings_update_via_app_text, data.rootUpdateViaApp, onUseAppNetwork)
         }
     }
 }

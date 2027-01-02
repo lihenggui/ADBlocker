@@ -658,7 +658,13 @@ with its removal, while the VPN is in use.
 ## Cost
 
 - The daemon waits for connections and configuration changes. The app
-  schedules subscription updates through WorkManager.
+  schedules subscription updates through WorkManager. In root mode, updates
+  started from the app default to opening outbound TCP connections inside the
+  app process (via an ephemeral authenticated abstract `SOCK_SEQPACKET` dialer
+  in `libabd_vpn.so`) and passing each connected socket over `SCM_RIGHTS` to
+  `abd update --app-dialer`, which verifies TLS and publishes the lists under
+  `/data/adb/adblocker`. Turning off app network updates or running `abd update`
+  directly in a root shell connects as root.
 - A subscription download follows active `!#include` directives on the
   same HTTPS origin and within the including file's directory. It stores
   their rules in place in the list. Updates check validators for the list

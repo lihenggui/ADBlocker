@@ -21,12 +21,12 @@ use anyhow::{Context as _, Result};
 
 use crate::paths::Paths;
 use crate::protocol_types::{ListState, Update};
-use crate::update::{self, Dial, ListKind};
+use crate::update::{self, ListKind, Transport};
 
 pub struct Options {
     pub(super) json: bool,
     pub(super) list: Option<String>,
-    pub dial: Option<Dial>,
+    pub transport: Transport,
 }
 
 /// Fetches the filter lists and the lists of hosts never decrypted, each
@@ -43,11 +43,29 @@ pub async fn run(
     options: Options,
     reload: impl FnOnce(),
 ) -> Result<()> {
-    run_reporting(paths, roots, options, reload, |said| {
-        let mut out = io::stdout().lock();
-        writeln!(out, "{said}")?;
-        out.flush()
-    })
+    run_cancellable(paths, roots, options, reload, std::future::pending()).await
+}
+
+/// Same as [`run`], ending pending downloads once `cancelled` resolves.
+pub async fn run_cancellable(
+    paths: &Paths,
+    roots: Arc<rustls::RootCertStore>,
+    options: Options,
+    reload: impl FnOnce(),
+    cancelled: impl Future<Output = ()>,
+) -> Result<()> {
+    run_reporting(
+        paths,
+        roots,
+        options,
+        reload,
+        |said| {
+            let mut out = io::stdout().lock();
+            writeln!(out, "{said}")?;
+            out.flush()
+        },
+        cancelled,
+    )
     .await
 }
 
@@ -57,6 +75,7 @@ async fn run_reporting(
     options: Options,
     reload: impl FnOnce(),
     mut print: impl FnMut(&str) -> io::Result<()>,
+    cancelled: impl Future<Output = ()>,
 ) -> Result<()> {
     // Output is independent of list publication. Keep the first error and
     // leave the rest of the update free of writes to the failed stream.
@@ -66,15 +85,7 @@ async fn run_reporting(
             delivery = print(said);
         }
     };
-    run_to(
-        paths,
-        roots,
-        options,
-        &mut line,
-        reload,
-        std::future::pending(),
-    )
-    .await?;
+    run_to(paths, roots, options, &mut line, reload, cancelled).await?;
     delivery.context("writing update progress")
 }
 
@@ -88,7 +99,11 @@ pub async fn run_to(
     reload: impl FnOnce(),
     cancelled: impl Future<Output = ()>,
 ) -> Result<()> {
-    let Options { json, list, dial } = options;
+    let Options {
+        json,
+        list,
+        transport,
+    } = options;
     let mut report = |kind, event| {
         if json && matches!(kind, ListKind::Filter) {
             if let Ok(said) = serde_json::to_string(&event) {
@@ -104,7 +119,7 @@ pub async fn run_to(
     };
     let changed = std::cell::Cell::new(false);
     let result = tokio::select! {
-        result = update::refresh(paths, roots, dial, list.as_deref(), &changed, &mut report) => Some(result),
+        result = update::refresh(paths, roots, transport, list.as_deref(), &changed, &mut report) => Some(result),
         () = cancelled => None,
     };
     if changed.get() {
@@ -166,7 +181,7 @@ mod tests {
                 Options {
                     json: true,
                     list: None,
-                    dial: None,
+                    transport: Transport::Direct,
                 },
                 || {
                     assert!(!stale.exists());
@@ -182,6 +197,7 @@ mod tests {
                         Ok(())
                     }
                 },
+                std::future::pending(),
             )
             .await
             .unwrap_err();
@@ -213,13 +229,14 @@ mod tests {
                 Options {
                     json: true,
                     list: None,
-                    dial: None,
+                    transport: Transport::Direct,
                 },
                 || {
                     crate::files::lock(&paths.sources()).unwrap();
                     reloaded += 1;
                 },
                 |_| Ok(()),
+                std::future::pending(),
             )
             .await;
             assert!(!stale.exists());
@@ -262,7 +279,7 @@ mod tests {
                 Options {
                     json: true,
                     list: None,
-                    dial: None,
+                    transport: Transport::Direct,
                 },
                 &mut ignore,
                 || reloaded = true,

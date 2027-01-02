@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">Nunca</string>
     <string name="feature_settings_wifi_only">Atualizar só por Wi-Fi</string>
     <string name="feature_settings_wifi_only_text">As listas não são baixadas usando dados móveis</string>
+    <string name="feature_settings_update_via_app">Usar rede do app para atualizações</string>
+    <string name="feature_settings_update_via_app_text">Baixar listas pelas regras de firewall e VPN do ADBlocker. Desativado, o modo root faz o download.</string>
     <string name="feature_settings_app_list">Lista de apps</string>
     <string name="feature_settings_system_apps">Mostrar apps do sistema</string>
     <string name="feature_settings_system_apps_text">Ocultos por padrão</string>

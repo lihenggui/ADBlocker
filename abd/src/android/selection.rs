@@ -196,7 +196,7 @@ pub(super) fn resolve(
                     .is_some_and(|active| active.as_ref() == token))
                 .then_some(uid)
             })?;
-            Some((uid, token.to_owned()))
+            (Some(uid) != packages.own_uid).then(|| (uid, token.to_owned()))
         }));
     }
     (found, unavailable)

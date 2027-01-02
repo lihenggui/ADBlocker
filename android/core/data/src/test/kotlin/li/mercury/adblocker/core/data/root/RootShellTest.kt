@@ -16,15 +16,26 @@
 
 package li.mercury.adblocker.core.data.root
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.data.AbdException
 import li.mercury.adblocker.core.data.repository.installCommand
 import li.mercury.adblocker.core.data.toLoadFailure
 import li.mercury.adblocker.core.data.transport.RootTransport
+import li.mercury.adblocker.core.engine.AppUpdateDialer
+import li.mercury.adblocker.core.engine.Callbacks
+import li.mercury.adblocker.core.engine.EngineApi
+import li.mercury.adblocker.core.engine.LineSink
+import li.mercury.adblocker.core.engine.NativeAppUpdateDialer
 import li.mercury.adblocker.core.model.LoadFailure
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -34,11 +45,13 @@ import java.io.InputStream
 import java.io.SequenceInputStream
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import li.mercury.adblocker.core.engine.Result as EngineResult
 
 class RootShellTest {
     @Test
@@ -370,8 +383,159 @@ class RootShellTest {
         assertTrue(exitFailure(2, "abd: subscription already exists\n\nUsage: ...") is AbdException.SubscriptionAlreadyExists)
         assertTrue(exitFailure(2, "subscription already exists\n") is AbdException.SubscriptionAlreadyExists)
         assertTrue(exitFailure(2, "abd: unknown command: foo") is AbdException.ModuleOutdated)
+        assertTrue(exitFailure(2, "abd: update takes [--json] [--list <https-url>]\n") is AbdException.ModuleOutdated)
+        assertTrue(exitFailure(2, "abd: update takes [--json] [--app-dialer] [--list <https-url>]\n") is AbdException.CommandRejected)
         val generic = exitFailure(2, "abd: not a host: secret.example")
         assertTrue(generic is AbdException.CommandRejected && generic !is AbdException.SubscriptionAlreadyExists && generic !is AbdException.ModuleOutdated)
         assertTrue("secret.example" !in generic.message.orEmpty())
+    }
+
+    @Test
+    fun givenAppUpdateNetworkEnabled_whenStreamingUpdate_thenBootstrapTravelsOnStdinAndDialerCloses() = runTest {
+        var closed = false
+        val dialer = object : AppUpdateDialer {
+            override fun stream(openStream: (bootstrap: String) -> Flow<String>): Flow<String> = flow {
+                try {
+                    emitAll(openStream("v1 abd-dial-0123456789abcdef ${"a".repeat(64)}\n"))
+                } finally {
+                    closed = true
+                }
+            }
+        }
+        var capturedCommand = ""
+        var capturedInput = ""
+        val shell = object : RootShell(Dispatchers.IO) {
+            override fun streamWithInitialInput(command: String, initialInput: String, label: String) = flow {
+                capturedCommand = command
+                capturedInput = initialInput
+                emit("""{"event":"start","lists":1}""")
+            }
+        }
+
+        val lines = RootTransport(shell, dialer, useAppUpdate = true)
+            .stream(listOf("update", "--json"), "update", endsWithInput = false)
+            .toList()
+
+        assertEquals(listOf("""{"event":"start","lists":1}"""), lines)
+        assertEquals("${ModulePaths.ABD} 'update' '--json' '--app-dialer'", capturedCommand)
+        assertTrue(capturedInput.startsWith("v1 abd-dial-0123456789abcdef "))
+        assertTrue(closed)
+    }
+
+    @Test
+    fun givenNativeLibraryMissing_whenStreamingAppUpdate_thenEngineMissingFailsWithoutRootFallback() = runTest {
+        var rootStreamCalled = false
+        val dialer = NativeAppUpdateDialer(FakeDialerEngineApi(available = false), StandardTestDispatcher(testScheduler))
+        val shell = object : RootShell(Dispatchers.IO) {
+            override fun stream(command: String, label: String) = flow<String> { rootStreamCalled = true }
+        }
+
+        assertFailsWith<AbdException.EngineMissing> {
+            RootTransport(shell, dialer, useAppUpdate = true)
+                .stream(listOf("update", "--json"), "update", endsWithInput = false)
+                .toList()
+        }
+        assertTrue(!rootStreamCalled)
+    }
+
+    @Test
+    fun givenCancellationDuringDialerOpen_whenStreamingAppUpdate_thenNativeHandleIsReleased() = runTest {
+        // Queue IO work manually so openUpdateDialer() finishes while the
+        // caller's resumption is still pending, reproducing cancellation in flight.
+        val io = QueuedDispatcher()
+        val api = FakeDialerEngineApi(available = true)
+        val dialer = NativeAppUpdateDialer(api, io)
+        val shell = object : RootShell(io) {
+            override fun streamWithInitialInput(command: String, initialInput: String, label: String) = flow {
+                emit("done")
+            }
+        }
+        val transport = RootTransport(shell, dialer, useAppUpdate = true)
+        val job = async {
+            transport.stream(listOf("update", "--json"), "update", endsWithInput = false).first()
+        }
+        testScheduler.runCurrent()
+        io.drain()
+        assertEquals(1, api.opened)
+        assertEquals(0, api.closed)
+        job.cancel(CancellationException("cancelled during open"))
+        testScheduler.advanceUntilIdle()
+        io.drain()
+        testScheduler.advanceUntilIdle()
+        assertEquals(1, api.opened)
+        assertEquals(1, api.closed)
+    }
+
+    @Test
+    fun givenStreamWithInitialInput_whenCollectorCancels_thenStdinClosesAndChildExitsCleanly() = runTest {
+        val process = ProcessBuilder("sh", "-c", "IFS= read -r line; printf '%s\\n' \"\$line\"; cat >/dev/null").start()
+        val first = streamProcess("initial-input", initialInput = "v1 sock tok\n", closeGraceMillis = 2_000L) { process }.first()
+        assertEquals("v1 sock tok", first)
+        assertTrue(process.waitFor(2, TimeUnit.SECONDS))
+        assertEquals(0, process.exitValue())
+    }
+
+    @Test
+    fun givenBootstrapWriteFailure_whenChildExitsZero_thenWriteFailurePropagates() = runTest {
+        val broken = object : Process() {
+            override fun getOutputStream() = object : java.io.OutputStream() {
+                override fun write(b: Int) = throw IOException("broken pipe")
+            }
+
+            override fun getInputStream() = ByteArrayInputStream(ByteArray(0))
+
+            override fun getErrorStream() = ByteArrayInputStream(ByteArray(0))
+
+            override fun waitFor() = 0
+
+            override fun exitValue() = 0
+
+            override fun destroy() = Unit
+        }
+        assertFailsWith<IOException> {
+            streamProcess("broken-stdin", initialInput = "v1 sock tok\n") { broken }.toList()
+        }
+    }
+
+    private class FakeDialerEngineApi(override val available: Boolean) : EngineApi {
+        var opened = 0
+        var closed = 0
+
+        override fun open(dataDir: String, roots: Array<ByteArray>, localeTags: Array<String>, timeZoneId: String, callbacks: Callbacks) = 0L
+
+        override fun command(handle: Long, args: Array<String>, stdin: ByteArray?) = EngineResult(1, ByteArray(0), ByteArray(0))
+
+        override fun stream(handle: Long, args: Array<String>, sink: LineSink) = 0L
+
+        override fun cancel(handle: Long, id: Long) = Unit
+
+        override fun start(handle: Long, tunFd: Int, ipv6: Boolean, dnsServers: Array<String>) = 1
+
+        override fun setDnsServers(handle: Long, dnsServers: Array<String>) = false
+
+        override fun stop(handle: Long) = Unit
+
+        override fun openUpdateDialer(): String {
+            opened++
+            return "$opened v1 abd-dial-0123456789abcdef ${"b".repeat(64)}"
+        }
+
+        override fun closeUpdateDialer(handle: Long) {
+            closed++
+        }
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queue = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queue.addLast(block)
+        }
+
+        fun drain() {
+            while (queue.isNotEmpty()) {
+                queue.removeFirst().run()
+            }
+        }
     }
 }

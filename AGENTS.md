@@ -245,11 +245,14 @@ Run the last line after a change to `abd/src/rules.rs`, `abd/src/trust.rs`,
 - The authority's key stays in `/data/adb/adblocker/ca`, readable by root
   only, and is destroyed on uninstall. Without root it stays in the app's
   private directory, and is destroyed when the app is uninstalled.
-- The app declares the network permission for the VPN method only: the
-  engine downloads the lists and connects onward for the filtered apps from
-  the app's process. With the root method the module does both, as root,
-  and the app itself does not connect. One APK carries both methods, so
-  the permission is there with either.
+- The app declares the network permission for the VPN method and for root-mode
+  list updates started from the app: in VPN mode the in-process engine forwards
+  allowed connections and downloads lists; in root mode the module forwards
+  filtered traffic as each app, and app-initiated `abd update --app-dialer`
+  opens outbound TCP connections inside the app process by default (passing
+  connected sockets over `SCM_RIGHTS` so app firewall and VPN rules apply)
+  unless the user disables **Use app network for updates** or runs `abd update`
+  directly as root.
 - The app collects hosts and URLs from `abd watch` only during a recording
   the user explicitly started. A recording can continue in the background.
   Its bounded results stay in memory and are never written or logged.

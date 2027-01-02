@@ -33,6 +33,8 @@
     <string name="feature_settings_interval_never">Never</string>
     <string name="feature_settings_wifi_only">Update on Wi-Fi only</string>
     <string name="feature_settings_wifi_only_text">Lists are not downloaded over mobile data</string>
+    <string name="feature_settings_update_via_app">Use app network for updates</string>
+    <string name="feature_settings_update_via_app_text">Apply firewall and VPN rules for ADBlocker when downloading lists. Turn off to download in root mode.</string>
     <string name="feature_settings_app_list">App list</string>
     <string name="feature_settings_system_apps">Show system apps</string>
     <string name="feature_settings_system_apps_text">Hidden by default</string>

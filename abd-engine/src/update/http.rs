@@ -12,15 +12,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use std::collections::HashSet;
 use std::fs::File;
-use std::future::{Future, poll_fn};
+use std::future::Future;
 use std::io::{self, BufWriter, Seek as _};
-use std::net::SocketAddr;
 use std::path::Path;
-use std::pin::Pin;
-use std::sync::Arc;
-use std::task::Poll;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
@@ -39,32 +34,18 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
+use super::connect::{CONNECT_TIMEOUT, Transport, connect_tcp};
 use crate::encoding::{Coding, ContentEncoding, parse_content_encoding};
 use crate::list_url::{same_origin, split, trusted_download, valid};
 use crate::protocol_types::Failure;
 use crate::sources::Validator;
 
 const MAX_REDIRECTS: usize = 3;
-/// Fails blackholed or stalled connections quickly while still giving large
-/// list bodies the full transfer timeout in `super::TIMEOUT`.
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Bounds each individual address attempt so stalled slots free up and later
-/// resolved candidates can still be dialed before `CONNECT_TIMEOUT`.
-const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(20);
-const HAPPY_EYEBALLS_DELAY: Duration = Duration::from_millis(250);
-const MAX_CONNECT_ADDRS: usize = 8;
-const MAX_PARALLEL_CONNECTS: usize = 4;
-
-pub type Dial = Arc<
-    dyn Fn(String, u16) -> Pin<Box<dyn Future<Output = io::Result<Option<TcpStream>>> + Send>>
-        + Send
-        + Sync,
->;
 
 pub(super) struct Client {
     pub(super) tls: TlsConnector,
-    pub(super) dial: Option<Dial>,
+    pub(super) transport: Transport,
 }
 
 pub(super) enum Download {
@@ -152,123 +133,23 @@ pub(super) fn validator(url: &str, headers: &hyper::HeaderMap) -> Option<Validat
     })
 }
 
-/// Interleaves address families starting with the resolver's preferred family
-/// so a blackholed family does not starve the other behind OS SYN timeouts.
-pub(super) fn interleave_addrs(addrs: impl IntoIterator<Item = SocketAddr>) -> Vec<SocketAddr> {
-    let mut seen = HashSet::new();
-    let mut primary = Vec::new();
-    let mut secondary = Vec::new();
-    let mut first_is_v6 = None;
-    for addr in addrs {
-        if !seen.insert(addr) {
-            continue;
-        }
-        let prefer_v6 = *first_is_v6.get_or_insert(addr.is_ipv6());
-        if addr.is_ipv6() == prefer_v6 {
-            primary.push(addr);
-        } else {
-            secondary.push(addr);
-        }
-    }
-    let mut ordered = Vec::with_capacity((primary.len() + secondary.len()).min(MAX_CONNECT_ADDRS));
-    let (mut first, mut other) = (primary.into_iter(), secondary.into_iter());
-    while ordered.len() < MAX_CONNECT_ADDRS {
-        let before = ordered.len();
-        if let Some(a) = first.next() {
-            ordered.push(a);
-        }
-        if ordered.len() < MAX_CONNECT_ADDRS
-            && let Some(a) = other.next()
-        {
-            ordered.push(a);
-        }
-        if ordered.len() == before {
-            break;
-        }
-    }
-    ordered
-}
-
-pub(super) async fn connect_happy_eyeballs<T, C, F>(
-    addrs: &[SocketAddr],
-    stagger: Duration,
-    attempt_timeout: Duration,
-    dial: C,
-) -> io::Result<T>
-where
-    C: Fn(SocketAddr) -> F,
-    F: Future<Output = io::Result<T>>,
-{
-    type DialFuture<'a, T> = Pin<Box<dyn Future<Output = io::Result<T>> + 'a>>;
-    let start_attempt = |addr| -> DialFuture<'_, T> {
-        let fut = dial(addr);
-        Box::pin(async move {
-            match tokio::time::timeout(attempt_timeout, fut).await {
-                Ok(result) => result,
-                Err(_) => Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "connect attempt timed out",
-                )),
-            }
-        })
-    };
-    let mut next = 0;
-    let mut active: Vec<DialFuture<'_, T>> = Vec::new();
-    let mut last_err = None;
-    let mut timer: Option<Pin<Box<tokio::time::Sleep>>> = None;
-
-    while next < addrs.len() || !active.is_empty() {
-        if active.is_empty() && next < addrs.len() {
-            active.push(start_attempt(addrs[next]));
-            next += 1;
-            timer = (next < addrs.len()).then(|| Box::pin(tokio::time::sleep(stagger)));
-        }
-        let step = poll_fn(|cx| {
-            for (index, fut) in active.iter_mut().enumerate() {
-                if let Poll::Ready(result) = fut.as_mut().poll(cx) {
-                    return Poll::Ready(Some((index, result)));
-                }
-            }
-            if active.len() < MAX_PARALLEL_CONNECTS
-                && next < addrs.len()
-                && let Some(sleep) = timer.as_mut()
-                && sleep.as_mut().poll(cx).is_ready()
-            {
-                return Poll::Ready(None);
-            }
-            Poll::Pending
-        })
-        .await;
-        match step {
-            Some((_, Ok(stream))) => return Ok(stream),
-            Some((index, Err(err))) => {
-                drop(active.swap_remove(index));
-                last_err = Some(err);
-                if next < addrs.len() && active.len() < MAX_PARALLEL_CONNECTS {
-                    active.push(start_attempt(addrs[next]));
-                    next += 1;
-                    timer = (next < addrs.len()).then(|| Box::pin(tokio::time::sleep(stagger)));
-                }
-            }
-            None => {
-                active.push(start_attempt(addrs[next]));
-                next += 1;
-                timer = (next < addrs.len()).then(|| Box::pin(tokio::time::sleep(stagger)));
-            }
-        }
-    }
-    Err(last_err.unwrap_or_else(|| io::Error::new(io::ErrorKind::AddrNotAvailable, "no addresses")))
-}
-
 async fn connect_tls(host: &str, port: u16, client: &Client) -> Result<TlsStream<TcpStream>> {
     let connect = async {
-        let dialed = match &client.dial {
-            Some(dial) => dial(host.to_owned(), port).await.map_err(not_connected)?,
-            None => None,
-        };
-        let tcp = match dialed {
-            Some(tcp) => tcp,
-            None => connect_tcp(host, port).await?,
+        let tcp = match &client.transport {
+            Transport::Direct => connect_tcp(host, port)
+                .await
+                .map_err(|e| anyhow!("{e}").context(e.failure()))?,
+            Transport::OptionalProxy(dial) => {
+                match dial(host.to_owned(), port).await.map_err(not_connected)? {
+                    Some(tcp) => tcp,
+                    None => connect_tcp(host, port)
+                        .await
+                        .map_err(|e| anyhow!("{e}").context(e.failure()))?,
+                }
+            }
+            Transport::Required(dial) => dial(host.to_owned(), port)
+                .await
+                .map_err(|e| anyhow!("{e}").context(e.failure()))?,
         };
         client
             .tls
@@ -277,21 +158,6 @@ async fn connect_tls(host: &str, port: u16, client: &Client) -> Result<TlsStream
             .map_err(not_connected)
     };
     in_time(CONNECT_TIMEOUT, connect).await?
-}
-
-async fn connect_tcp(host: &str, port: u16) -> Result<TcpStream> {
-    let resolved = tokio::net::lookup_host((host, port))
-        .await
-        .context(Failure::Dns)?;
-    let addrs = interleave_addrs(resolved);
-    connect_happy_eyeballs(
-        &addrs,
-        HAPPY_EYEBALLS_DELAY,
-        ATTEMPT_TIMEOUT,
-        TcpStream::connect,
-    )
-    .await
-    .map_err(not_connected)
 }
 
 fn not_connected(error: io::Error) -> anyhow::Error {

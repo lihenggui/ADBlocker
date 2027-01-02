@@ -97,6 +97,7 @@ fun SettingsScreen(
         onDynamicColor = viewModel::setUseDynamicColor,
         onUpdateInterval = viewModel::setUpdateInterval,
         onWifiOnly = viewModel::setUpdateOnWifiOnly,
+        onRootUpdateViaApp = viewModel::setRootUpdateViaApp,
         onShowSystemApps = viewModel::setShowSystemApps,
         onFilteringScope = viewModel::setFilteringScope,
         onUrlFiltering = viewModel::setUrlFiltering,
@@ -148,6 +149,7 @@ internal fun SettingsScreen(
     onUrlFiltering: (Boolean) -> Unit,
     onExportLogs: () -> Unit,
     modifier: Modifier = Modifier,
+    onRootUpdateViaApp: (Boolean) -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
     onOpenDns: () -> Unit = {},
@@ -164,7 +166,6 @@ internal fun SettingsScreen(
     var choosingInterval by rememberSaveable { mutableStateOf(false) }
     var activeSheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     val context = LocalContext.current
-    val openCosmeticSecurity = { context.openLink(context.securityUrl()) }
     val data = state.userData
     val service = state.service
     val pinnedShown = activeSheet == SettingsSheet.Pinned && !service.pinned.valueOrNull.isNullOrEmpty()
@@ -179,6 +180,7 @@ internal fun SettingsScreen(
                 .verticalScroll(rememberScrollState()).padding(horizontal = pageMargin(LocalCompactWindow.current)),
         ) {
             val usesVpn = data.capabilities.usesVpn
+            val openCosmeticSecurity = { context.openLink(context.securityUrl()) }
             if (usesVpn) {
                 VpnSettings(state, vpnActions, rootActions.onRemove, onUrlFiltering, onCosmetic, openCosmeticSecurity) { activeSheet = SettingsSheet.Pinned }
             } else {
@@ -188,25 +190,11 @@ internal fun SettingsScreen(
                 }
             }
             AppearanceRows(data.themeMode, data.useDynamicColor, onThemeMode, onDynamicColor)
-            UpdateRows(data.updateInterval, data.updateOnWifiOnly, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly)
+            UpdateRows(data, choosingInterval, { choosingInterval = it }, onUpdateInterval, onWifiOnly, onRootUpdateViaApp)
             AppListSettingsRows(service, data.showSystemApps, onFilteringScope, onShowSystemApps)
             val readContext = state.settingReadContext()
-            DnsSettingsSection(
-                config = service.dnsConfig,
-                busy = service.busy,
-                onOpen = onOpenDns,
-                proxyConfig = service.proxyConfig.takeIf { usesVpn },
-                onOpenProxy = { activeSheet = SettingsSheet.Proxy },
-                readContext = readContext,
-            )
-            PrivacySettingsSection(
-                stealth = service.stealthConfig,
-                userscripts = service.userscripts,
-                busy = service.busy,
-                onOpenStealth = onOpenStealth,
-                onOpenUserscripts = onOpenUserscripts,
-                readContext = readContext,
-            )
+            DnsSettingsSection(service.dnsConfig, service.busy, onOpenDns, service.proxyConfig.takeIf { usesVpn }, { activeSheet = SettingsSheet.Proxy }, readContext)
+            PrivacySettingsSection(service.stealthConfig, service.userscripts, service.busy, onOpenStealth, onOpenUserscripts, readContext)
             if (!usesVpn) {
                 RootHttpsRows(service, onUrlFiltering, onCosmetic, openCosmeticSecurity)
                 ModuleService(state, rootActions) { activeSheet = SettingsSheet.Pinned }

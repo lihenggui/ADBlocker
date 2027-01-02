@@ -97,9 +97,10 @@ android {
         includeInBundle = false
     }
 
-    // The engine for filtering without root, as scripts/build.sh builds it:
-    // out/jni/<abi>/libabd_vpn.so, packaged as lib/<abi>/. A build without
-    // it goes on, and the VPN method reports itself unavailable.
+    // Native library for VPN filtering and the root-mode app update dialer, as
+    // scripts/build.sh builds it: out/jni/<abi>/libabd_vpn.so, packaged as
+    // lib/<abi>/. A build without it goes on, reporting VPN and app-network
+    // updates unavailable.
     sourceSets.named("main") {
         jniLibs.directories.add(rootDir.resolve("../out/jni").path)
     }

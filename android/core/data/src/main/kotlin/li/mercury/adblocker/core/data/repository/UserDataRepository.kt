@@ -36,6 +36,8 @@ interface UserDataRepository {
 
     suspend fun setUpdateOnWifiOnly(wifiOnly: Boolean)
 
+    suspend fun setRootUpdateViaApp(useApp: Boolean)
+
     suspend fun setShowSystemApps(show: Boolean)
 
     suspend fun setOnboardingDone(done: Boolean)
@@ -105,6 +107,10 @@ internal class DataStoreUserDataRepository @Inject constructor(
 
     override suspend fun setUpdateOnWifiOnly(wifiOnly: Boolean) {
         source.setUpdateOnWifiOnly(wifiOnly)
+    }
+
+    override suspend fun setRootUpdateViaApp(useApp: Boolean) {
+        source.setRootUpdateViaApp(useApp)
     }
 
     override suspend fun setShowSystemApps(show: Boolean) {

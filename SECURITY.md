@@ -380,7 +380,13 @@ Installing a certificate is a separate choice.
   User-installed roots, including ADBlocker's, do not participate in this
   check.
 - The app uses its network permission to forward allowed connections and
-  download lists. In root mode, the module does both instead.
+  download lists in VPN mode. In root mode, the module forwards filtered
+  connections as each app. List updates started from the app use the app's
+  network access by default (the app opens the TCP connection and passes the
+  socket to `abd update`, which handles TLS verification and publication);
+  turning off **Use app network for updates** or running `abd update` from a
+  root shell downloads lists as root instead. System DNS resolution still
+  relies on the firewall permitting Android's resolver.
 - The filtered apps' traffic leaves the device from ADBlocker's process. The
   system's data usage counts it under ADBlocker, and it does not pass
   through another VPN.

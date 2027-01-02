@@ -14,6 +14,8 @@
 
 //! Downloads the filter lists.
 
+mod connect;
+pub mod dialer_wire;
 mod http;
 mod includes;
 mod kind;
@@ -32,7 +34,7 @@ use bytes::Bytes;
 use tokio::time::Instant;
 use tokio_rustls::TlsConnector;
 
-pub use http::Dial;
+pub use connect::{Dial, DialError, RequiredDial, Transport, connect_tcp};
 use http::{Client, Download, Redirects, get};
 pub(crate) use kind::ListKind;
 
@@ -60,7 +62,7 @@ const MAX_ERROR: usize = 200;
 pub(crate) async fn refresh(
     paths: &Paths,
     roots: Arc<rustls::RootCertStore>,
-    dial: Option<Dial>,
+    transport: Transport,
     only: Option<&str>,
     changed: &Cell<bool>,
     report: &mut dyn FnMut(ListKind, Update),
@@ -71,7 +73,7 @@ pub(crate) async fn refresh(
         .with_no_client_auth();
     let client = &Client {
         tls: TlsConnector::from(Arc::new(config)),
-        dial,
+        transport,
     };
     let fetch = |dir: PathBuf, limit| {
         move |url: String, saved: Option<Validator>, redirects| {
