@@ -242,12 +242,18 @@ async fn accept_client(
         Ok(Err(e)) => {
             trace!(ctx, "reject  {package} {host} ({e})");
             let policy = &ctx.services.policy;
+            let end = HandshakeEnd::of(&e);
             let pinned = if let Some(ticket) = peer.retry {
                 // The try is spent; the host was pinned before.
-                policy.try_refused(package, host, ticket);
+                match end {
+                    HandshakeEnd::Refused | HandshakeEnd::Silent => {
+                        policy.try_refused(package, host, ticket);
+                    }
+                    HandshakeEnd::Other => policy.try_unused(package, host, ticket),
+                }
                 false
             } else {
-                match HandshakeEnd::of(&e) {
+                match end {
                     HandshakeEnd::Other => false,
                     HandshakeEnd::Refused if trusting == Trusting::Newly => {
                         policy.hold(package, host);
@@ -266,7 +272,7 @@ async fn accept_client(
         Err(_) => {
             // It was shown our certificate, and did not go on.
             if let Some(ticket) = peer.retry {
-                ctx.services.policy.try_refused(package, host, ticket);
+                ctx.services.policy.try_unused(package, host, ticket);
             }
             Err(anyhow!("client handshake timed out"))
         }
@@ -409,9 +415,13 @@ fn record_unused(ctx: &Ctx, peer: &Peer, closed_at_once: bool, ended: bool) {
     let Peer { package, host, .. } = peer;
     let policy = &ctx.services.policy;
     if let Some(ticket) = peer.retry {
-        // However and whenever it ended, a try without a request is one
-        // the app refused.
-        policy.try_refused(package, host, ticket);
+        // A reset can hide that the app ended the session. The host was
+        // pinned before, so any close at once counts as a refusal.
+        if closed_at_once {
+            policy.try_refused(package, host, ticket);
+        } else {
+            policy.try_unused(package, host, ticket);
+        }
         return;
     }
     if closed_at_once && (ended || !peer.new) {
