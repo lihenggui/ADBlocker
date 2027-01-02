@@ -24,7 +24,7 @@ use crate::processes::cgroup::CacheAnchor;
 /// How long an app stays encrypted after a late mount (and its broadcast) so it
 /// can reload roots before being shown a local certificate.
 pub const SETTLE_TIME: Duration = Duration::from_secs(1);
-/// How long after a mount refusals are not recorded as 30-day pins.
+/// How long after a late mount refusals are not recorded as 30-day pins.
 pub const NEW_TIME: Duration = Duration::from_secs(10);
 /// Maximum total time a connection waits in `ensure()` (fast path + slow path).
 pub const ENSURE_WAIT: Duration = Duration::from_millis(500);
@@ -92,6 +92,8 @@ pub struct Traffic {
 pub struct EndedSession {
     pub observed: u64,
     pub last_observed_tick: Option<u64>,
+    /// `UidState::newly_until`, for late mounts of that session.
+    pub newly_until: Option<Instant>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

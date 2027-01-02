@@ -258,7 +258,9 @@ Apps can cache their trusted roots. The module mounts the stores when a
 process starts, before it reads them. If it misses that window, it mounts
 the stores on the app's next connection and notifies the app of the change.
 The daemon briefly defers decryption and gives the app time to reload its
-roots before treating a certificate rejection as evidence of pinning.
+roots before treating a certificate rejection as evidence of pinning. Until
+then, a host whose certificate the app rejects passes through encrypted for
+30 seconds and is not remembered.
 
 The authority is created on the device at first start. Its key never leaves
 `/data/adb/adblocker` and is destroyed on uninstall. If a certificate file
@@ -295,10 +297,12 @@ disabled system roots. See [SECURITY.md](../SECURITY.md#work-profiles).
 An app can require a particular certificate or public key for a host
 (certificate pinning). The daemon detects rejection when the app sends a
 certificate alert or repeatedly completes the handshake and closes the
-connection before sending a request. Subsequent connections from that app
-to that host pass through encrypted. The daemon remembers the app
-identity, including its work profile serial, and the host for 30 days,
-then checks again.
+connection before sending a request. Browsers drop unused connections as
+they start, so during an app's first ten seconds such a close counts only if
+the app ended the TLS session. Subsequent connections from that app to that
+host pass through encrypted. The daemon remembers the app identity,
+including its work profile serial, and the host for 30 days, then checks
+again.
 
 In root mode, when a process of an app is given the mounts as it starts,
 each host remembered for the app gets one try: the next connection of the

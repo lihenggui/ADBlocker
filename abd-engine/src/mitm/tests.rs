@@ -608,6 +608,9 @@ use hyper::header::HOST as HOST_HEADER;
 
 const H1: &[&str] = &["http/1.1"];
 const BOTH: &[&str] = &["h2", "http/1.1"];
+/// What a client sends before its first request: the preface and empty
+/// settings.
+const HTTP2_START: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\0\0\0\x04\0\0\0\0\0";
 
 #[tokio::test]
 async fn status_snapshots_use_the_current_root_selection_and_the_supplied_vpn_count() {
@@ -2418,8 +2421,55 @@ async fn an_app_that_cannot_be_made_to_trust_us_is_not_shown_our_certificate() {
     assert_eq!(rig.count(Counter::Decrypted), 0);
 }
 
+/// Ends the TLS session, then reads what is left: closing a socket with
+/// unread data resets the connection.
+async fn end_session(mut tls: tokio_rustls::client::TlsStream<TcpStream>) {
+    tls.shutdown().await.unwrap();
+    tls.read_to_end(&mut Vec::new()).await.unwrap();
+}
+
+/// Waits for what the daemon does once a connection has ended.
+async fn until(done: impl Fn() -> bool) {
+    tokio::time::timeout(HANDSHAKE_TIME, async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+impl Rig {
+    fn is_refused(&self) -> bool {
+        self.ctx.services.policy.is_refused(PACKAGE, HOST)
+    }
+
+    /// A client that finds after the handshake that a pin does not match.
+    async fn fail_pin_check(&self) {
+        let tls = self.handshake(Trust::System, H1).await.unwrap();
+        end_session(tls).await;
+    }
+
+    /// A client that is gone once its hello begins to be answered.
+    async fn hang_up(&self) {
+        let mut config = rustls::ClientConfig::builder_with_provider(provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(RootCertStore::empty())
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"http/1.1".to_vec()];
+        let name = ServerName::try_from(HOST).unwrap();
+        let mut client = rustls::ClientConnection::new(Arc::new(config), name).unwrap();
+        let mut hello = Vec::new();
+        client.write_tls(&mut hello).unwrap();
+        let mut tcp = TcpStream::connect(self.proxy).await.unwrap();
+        tcp.write_all(&hello).await.unwrap();
+        tcp.read_u8().await.unwrap();
+    }
+}
+
 #[tokio::test]
-async fn an_app_only_just_made_to_trust_us_is_not_held_to_what_it_refuses() {
+async fn an_app_only_just_made_to_trust_us_loses_one_connection_and_pins_nothing() {
     let rig = rig(Setup {
         trusting: Trusting::Newly,
         ..Setup::default()
@@ -2427,11 +2477,100 @@ async fn an_app_only_just_made_to_trust_us_is_not_held_to_what_it_refuses() {
     .await;
     // It refuses us: for roots it read before, as far as can be told.
     assert!(rig.handshake(Trust::ServerOnly, H1).await.is_err());
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    until(|| rig.is_refused()).await;
+    for _ in 0..3 {
+        let (_, _, real) = rig.get(Trust::ServerOnly, H1, "/", None).await.unwrap();
+        assert!(real);
+    }
     assert_eq!(rig.count(Counter::Pinned), 0);
-    // And is decrypted once it has read them again.
-    let (_, _, real) = rig.get(Trust::System, H1, "/", None).await.unwrap();
-    assert!(!real);
+}
+
+#[tokio::test]
+async fn a_pin_check_after_the_handshake_counts_also_in_an_app_that_is_new() {
+    for trusting in [Trusting::Yes, Trusting::Newly] {
+        let rig = rig(Setup {
+            trusting,
+            ..Setup::default()
+        })
+        .await;
+        rig.ctx.services.policy.process_started(PACKAGE);
+        for _ in 0..3 {
+            rig.fail_pin_check().await;
+        }
+        until(|| rig.count(Counter::Pinned) == 1).await;
+        assert_eq!(rig.count(Counter::Decrypted), 3);
+        let (_, _, real) = rig.get(Trust::ServerOnly, H1, "/", None).await.unwrap();
+        assert!(real);
+    }
+}
+
+#[tokio::test]
+async fn connections_a_browser_drops_unused_as_it_starts_pin_nothing() {
+    for trusting in [Trusting::Yes, Trusting::Newly] {
+        let rig = rig(Setup {
+            trusting,
+            alpn: BOTH,
+            ..Setup::default()
+        })
+        .await;
+        let policy = &rig.ctx.services.policy;
+        policy.process_started(PACKAGE);
+        let idle = Arc::strong_count(&rig.ctx);
+        for _ in 0..4 {
+            rig.hang_up().await;
+            drop(rig.handshake(Trust::System, H1).await.unwrap());
+            let mut begun = rig.handshake(Trust::System, BOTH).await.unwrap();
+            begun.write_all(HTTP2_START).await.unwrap();
+            end_session(begun).await;
+        }
+        until(|| rig.count(Counter::Decrypted) == 8 && Arc::strong_count(&rig.ctx) == idle).await;
+        assert!(!rig.is_refused());
+        // None of them was counted.
+        assert!(!policy.closed_silent(PACKAGE, HOST));
+        assert!(!policy.closed_silent(PACKAGE, HOST));
+    }
+}
+
+#[tokio::test]
+async fn an_app_only_just_made_to_trust_us_leaves_the_try_of_a_pinned_host() {
+    let rig = rig(Setup {
+        trusting: Trusting::Newly,
+        ..Setup::default()
+    })
+    .await;
+    let policy = &rig.ctx.services.policy;
+    policy.rejected(PACKAGE, HOST);
+    policy.process_started(PACKAGE);
+    let (_, _, real) = rig.get(Trust::ServerOnly, H1, "/", None).await.unwrap();
+    assert!(real);
+    assert!(policy.take_try(PACKAGE, HOST).is_some());
+}
+
+#[tokio::test]
+async fn a_connection_under_way_while_the_app_refuses_another_is_handed_on() {
+    for trusting in [Trusting::Yes, Trusting::Newly] {
+        let (arrived, upstream_started) = tokio::sync::oneshot::channel();
+        let (resume, paused) = tokio::sync::oneshot::channel();
+        let rig = rig(Setup {
+            trusting,
+            before_first_server_handshake: Some((arrived, paused)),
+            ..Setup::default()
+        })
+        .await;
+        let first = rig.get(Trust::ServerOnly, H1, "/", None);
+        let second = async {
+            upstream_started.await.unwrap();
+            assert!(rig.handshake(Trust::ServerOnly, H1).await.is_err());
+            until(|| rig.is_refused()).await;
+            resume.send(()).unwrap();
+        };
+        let (result, ()) =
+            tokio::time::timeout(HANDSHAKE_TIME, async { tokio::join!(first, second) })
+                .await
+                .unwrap();
+        let (_, _, real) = result.unwrap();
+        assert!(real);
+    }
 }
 
 #[tokio::test]
@@ -2960,24 +3099,7 @@ fn only_a_missing_way_counts_against_the_network() {
 #[tokio::test]
 async fn a_handshake_that_just_ends_is_not_taken_for_a_refusal_at_once() {
     let rig = rig(Setup::default()).await;
-    // A client that hangs up in the middle of its hello's answer.
-    let hello = {
-        let mut config = rustls::ClientConfig::builder_with_provider(provider())
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_root_certificates(RootCertStore::empty())
-            .with_no_client_auth();
-        config.alpn_protocols = vec![b"http/1.1".to_vec()];
-        let name = ServerName::try_from(HOST).unwrap();
-        let mut conn = rustls::ClientConnection::new(Arc::new(config), name).unwrap();
-        let mut out = Vec::new();
-        conn.write_tls(&mut out).unwrap();
-        out
-    };
-    let mut tcp = TcpStream::connect(rig.proxy).await.unwrap();
-    tcp.write_all(&hello).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    drop(tcp);
+    rig.hang_up().await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(rig.count(Counter::Pinned), 0);
     // And the host is still decrypted.

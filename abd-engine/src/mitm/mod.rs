@@ -24,6 +24,7 @@
 //! app sees the failure itself. Nothing is signed for a server that was
 //! not verified.
 
+mod closing;
 mod config;
 mod decrypt;
 mod peek;
@@ -131,9 +132,10 @@ pub enum Trusting {
     /// Not, or not yet: its connections are not decrypted.
     No,
     Yes,
-    /// Yes, but one of them only just: if the app refuses a certificate of
-    /// ours now, that may be for roots it read before and has not read
-    /// again, and says nothing of the host being pinned.
+    /// Yes, but one of them only just, and after it had started: if the app
+    /// refuses a certificate of ours now, that may be for roots it read
+    /// before and has not read again, and says nothing of the host being
+    /// pinned.
     Newly,
 }
 
@@ -692,6 +694,7 @@ async fn inspect_tls(
         .sni
         .clone()
         .unwrap_or_else(|| origin.dst.ip().to_string());
+    let new = trusting == Trusting::Newly || ctx.services.policy.just_started(&package);
     // An idle tunnel must not keep a superseded generation alive.
     let verdict = {
         let exclusions = ctx.lists.exclusions.read().unwrap().clone();
@@ -717,8 +720,9 @@ async fn inspect_tls(
             Ok(())
         }
         // A pinned host is decrypted only as its one try, given at its app's
-        // start, and only by a connection that can be.
-        Verdict::Passthrough(Reason::Pinned) if trusting != Trusting::No => {
+        // start, and only by a connection that can be and whose refusal
+        // would say something of the pin.
+        Verdict::Passthrough(Reason::Pinned) if trusting == Trusting::Yes => {
             let Some(ticket) = ctx.services.policy.take_try(&package, &host) else {
                 trace!(ctx, "pass    {package} {host} (Pinned)");
                 ctx.passed(&package, &host, Reason::Pinned);
@@ -730,6 +734,7 @@ async fn inspect_tls(
                 package: package.to_string(),
                 host: host.clone(),
                 retry: Some(ticket),
+                new,
             };
             let result = mitm(ctx.clone(), app, peer, hello, trusting).await;
             ctx.services.policy.try_over(&package, &host, ticket);
@@ -753,6 +758,7 @@ async fn inspect_tls(
                 package: package.to_string(),
                 host,
                 retry: None,
+                new,
             };
             mitm(ctx, app, peer, hello, trusting).await
         }
