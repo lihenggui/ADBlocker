@@ -115,6 +115,11 @@
     <string name="feature_settings_forget_all">清除所有記錄</string>
     <string name="feature_settings_forget_all_title">要清除所有網域的拒絕記錄嗎？</string>
     <string name="feature_settings_forget_all_text">這些網域各自於下次連線時都會再嘗試解密。</string>
+    <string name="feature_settings_certificate_apps">讓應用程式接受憑證</string>
+    <string name="feature_settings_certificate_apps_text">銀行和付款應用程式可能會偵測到此變更而無法使用。</string>
+    <string name="feature_settings_certificate_apps_all">全選</string>
+    <string name="feature_settings_certificate_apps_request">要求授權</string>
+    <string name="feature_settings_certificate_apps_request_count">要求授權 (%1$d)</string>
     <string name="feature_settings_method">過濾方式</string>
     <string name="feature_settings_method_vpn">VPN 模式</string>
     <string name="feature_settings_method_vpn_text">使用中 · 不需 root 權限</string>

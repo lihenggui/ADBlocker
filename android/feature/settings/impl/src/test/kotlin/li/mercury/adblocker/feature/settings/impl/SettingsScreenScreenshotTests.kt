@@ -50,6 +50,7 @@ import li.mercury.adblocker.core.screenshottesting.DemoClockRule
 import li.mercury.adblocker.core.screenshottesting.DemoData
 import li.mercury.adblocker.core.screenshottesting.captureForDevice
 import li.mercury.adblocker.core.screenshottesting.captureMultiDevice
+import li.mercury.adblocker.core.ui.AdaptiveSheet
 import li.mercury.adblocker.core.ui.LocalSnackbarHostState
 import li.mercury.adblocker.core.ui.MessageEffect
 import li.mercury.adblocker.core.ui.MessageQueue
@@ -237,14 +238,45 @@ class SettingsScreenScreenshotTests {
     }
 
     @Test
+    fun givenSeveralAppsThatRefused_whenPinnedHostsAreOpened_thenTheyCanBeLetAcceptTogether() {
+        val certificates = mapOf(
+            DemoApp.Bank.packageName to CertificateOption(accepts = false),
+            DemoApp.Video.packageName to CertificateOption(accepts = false),
+        )
+        capturePhone("SettingsPinnedSheetSeveral") { Pinned(certificates) }
+    }
+
+    @Test
+    fun givenSeveralAppsThatRefused_whenChoosing_thenNoneIsPreselected() {
+        capturePhone("SettingsCertificateApps") { ChooseApps() }
+    }
+
+    @Test
+    fun givenSomeAppsChosen_whenShown_thenTheyStandOutAndAreCounted() {
+        val chosen = setOf(DemoApp.News.packageName, DemoApp.Video.packageName)
+        composeTestRule.captureMultiDevice("SettingsCertificateAppsChosen") { ChooseApps(chosen) }
+        capturePhone("SettingsCertificateAppsChosen", darkMode = true) { ChooseApps(chosen) }
+    }
+
+    @Test
     fun givenTheUserIsAsked_whenShown_thenSaysWhereToAllowIt() {
-        val asked = state.copy(service = state.service.copy(certificateRequest = CertificateRequest(DemoApp.Bank.packageName, "Vector")))
+        val asked = state.copy(service = state.service.copy(certificateRequest = CertificateRequest(setOf(DemoApp.News.packageName, DemoApp.Video.packageName), "Vector")))
         capturePhone("SettingsCertificateWaiting") { Settings(asked) }
     }
 
     @Composable
+    private fun ChooseApps(chosen: Set<String> = emptySet()) {
+        val apps = listOf(DemoApp.News, DemoApp.Bank, DemoApp.Video, DemoApp.Weather)
+        AdaptiveSheet(onDismiss = {}, title = null, scrollable = false) {
+            CertificateAppsPage(apps.map(DemoApp::packageName), demoApps, chosen, onChoose = {}, onRequest = {}, onBack = {})
+        }
+    }
+
+    private val demoApps get() = DemoApp.entries.associate { it.packageName to it.installedApp }
+
+    @Composable
     private fun Pinned(certificates: Map<String, CertificateOption>) {
-        PinnedSheet(DemoData.pinned, emptyMap(), certificates, PinnedActions(), onDismiss = {})
+        PinnedSheet(DemoData.pinned, demoApps, certificates, PinnedActions(), onDismiss = {})
     }
 
     @Test

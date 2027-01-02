@@ -175,7 +175,7 @@ class AppDetailScreenScreenshotTests {
 
     @Test
     fun givenTheUserDidNotAllowIt_whenShown_thenSaysHowToSelectTheApp() {
-        val refused = CertificateRequest(DemoApp.Bank.packageName, "Vector", refused = true)
+        val refused = CertificateRequest(setOf(DemoApp.Bank.packageName), "Vector", refused = true)
         capturePhone("AppDetailCertificateRefused") { Detail(state(DemoApp.Bank).copy(certificate = CertificateOption(accepts = false), certificateRequest = refused)) }
     }
 

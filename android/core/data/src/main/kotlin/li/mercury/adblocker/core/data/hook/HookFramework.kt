@@ -31,8 +31,12 @@ internal interface HookFramework {
 
     fun scope(): Set<String>
 
-    /** Has the framework ask the user. [onAnswer] runs on a binder thread, or never. */
-    fun requestScope(packageName: String, onAnswer: (approved: Boolean) -> Unit)
+    /**
+     * Has the framework ask the user. [onAnswer] gets the apps they allowed,
+     * on a binder thread. It may never run, and runs more than once in a
+     * framework that asks for each app separately.
+     */
+    fun requestScope(packages: Set<String>, onAnswer: (approved: Set<String>) -> Unit)
 
     fun removeScope(packageName: String)
 
@@ -69,15 +73,15 @@ private data class XposedFramework(private val service: XposedService) : HookFra
 
     override fun scope(): Set<String> = service.scope.toSet()
 
-    override fun requestScope(packageName: String, onAnswer: (Boolean) -> Unit) {
+    override fun requestScope(packages: Set<String>, onAnswer: (Set<String>) -> Unit) {
         service.requestScope(
-            listOf(packageName),
+            packages.toList(),
             object : XposedService.OnScopeEventListener {
-                override fun onScopeRequestApproved(approved: List<String>) = onAnswer(packageName in approved)
+                override fun onScopeRequestApproved(approved: List<String>) = onAnswer(approved.toSet())
 
                 override fun onScopeRequestFailed(message: String) {
                     Timber.i("The framework did not extend the module's scope")
-                    onAnswer(false)
+                    onAnswer(emptySet())
                 }
             },
         )

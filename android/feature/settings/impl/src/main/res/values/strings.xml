@@ -132,6 +132,11 @@
     <string name="feature_settings_forget_all_title">Forget all domains?</string>
     <!-- Security: HTTPS decryption will be attempted again at the next connection. -->
     <string name="feature_settings_forget_all_text">Decryption is retried for each of these domains at its next connection.</string>
+    <string name="feature_settings_certificate_apps">Let apps accept the certificate</string>
+    <string name="feature_settings_certificate_apps_text">Banking and payment apps may detect this and stop working.</string>
+    <string name="feature_settings_certificate_apps_all">Select all</string>
+    <string name="feature_settings_certificate_apps_request">Request approval</string>
+    <string name="feature_settings_certificate_apps_request_count">Request approval (%1$d)</string>
     <string name="feature_settings_method">Filtering method</string>
     <string name="feature_settings_method_vpn">VPN mode</string>
     <string name="feature_settings_method_vpn_text">In use · No root needed</string>

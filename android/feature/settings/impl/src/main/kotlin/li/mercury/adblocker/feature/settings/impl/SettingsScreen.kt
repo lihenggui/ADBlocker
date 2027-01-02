@@ -112,7 +112,8 @@ fun SettingsScreen(
         pinnedActions = PinnedActions(
             onForget = viewModel::forgetPinned,
             onForgetAll = viewModel::forgetAllPinned,
-            onCertificateChange = viewModel::setCertificateAccepted,
+            onAcceptCertificate = viewModel::acceptCertificate,
+            onRejectCertificate = viewModel::rejectCertificate,
             onDismissCertificateRequest = viewModel::dismissCertificateRequest,
         ),
         rootActions = RootActions(
@@ -232,7 +233,7 @@ private fun SettingsModalSheet(
                 // A host refused later must not reopen the sheet.
                 LaunchedEffect(Unit) { onDismiss() }
             } else {
-                PinnedSheet(pinned, service.pinnedLabels, service.certificates, pinnedActions, onDismiss)
+                PinnedSheet(pinned, service.pinnedApps, service.certificates, pinnedActions, onDismiss)
             }
         }
 
@@ -243,7 +244,7 @@ private fun SettingsModalSheet(
         null -> Unit
     }
     service.certificateRequest?.let { request ->
-        CertificateRequestDialog(request, service.pinnedLabels[request.packageName] ?: request.packageName, pinnedActions.onDismissCertificateRequest)
+        CertificateRequestDialog(request, { service.pinnedApps[it]?.label ?: it }, pinnedActions.onDismissCertificateRequest)
     }
 }
 

@@ -59,6 +59,8 @@ import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.DnsConfig
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.HookEffect
+import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.PinnedHost
 import li.mercury.adblocker.core.model.ProxyConfig
@@ -109,7 +111,8 @@ data class ServiceInfo(
     val checkingRoot: Boolean = false,
     /** Whether the app may show notifications: the VPN's, with its pause action. */
     val notificationsAllowed: Boolean = true,
-    val pinnedLabels: Map<String, String> = emptyMap(),
+    /** The personal apps in [pinned] that are installed, by package. */
+    val pinnedApps: Map<String, InstalledApp> = emptyMap(),
     /** The personal apps in [pinned] that the LSPosed module can let accept our certificate, by package. */
     val certificates: Map<String, CertificateOption> = emptyMap(),
     val certificateRequest: CertificateRequest? = null,
@@ -185,14 +188,14 @@ class SettingsViewModel @Inject constructor(
         val rootManager = suspendRunCatching { module.rootManager() }.getOrNull()
         val vpnAvailable = installation.module == ModuleState.NotInstalled && suspendRunCatching { vpn.engineAvailable() }.getOrDefault(false)
         val pinned = readSection { apps.pinned() }
-        val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
+        val pinnedApps = pinned.valueOrNull?.let { platform.personalApps(personalPackages(it)) }.orEmpty()
         service.update {
             installation.applyTo(it).copy(
                 status = statusAfterRead(it.status, status, revision),
                 rootManager = rootManager,
                 vpnAvailable = vpnAvailable,
                 pinned = pinned,
-                pinnedLabels = labels,
+                pinnedApps = pinnedApps,
             )
         }
         val certificates = pinned.valueOrNull?.let { certificate.options(personalPackages(it), it) }.orEmpty()
@@ -235,7 +238,7 @@ class SettingsViewModel @Inject constructor(
         if (service.value.rootAvailable == null) readRoot(reportMissing = false)
         val status = readSection { daemon.status() }
         val pinned = readSection { apps.pinned() }
-        val labels = pinned.valueOrNull?.let { pinnedLabels(it) }.orEmpty()
+        val pinnedApps = pinned.valueOrNull?.let { platform.personalApps(personalPackages(it)) }.orEmpty()
         val installed = https.certificateInstalled()
         val notifications = platform.notificationsAllowed()
         // An installation left by a cancelled switch is removed from here.
@@ -249,7 +252,7 @@ class SettingsViewModel @Inject constructor(
                 certificates = emptyMap(),
                 certificateInstalled = installed,
                 notificationsAllowed = notifications,
-                pinnedLabels = labels,
+                pinnedApps = pinnedApps,
             )
         }
         val dns = readSection { daemon.dnsConfig() }
@@ -268,8 +271,6 @@ class SettingsViewModel @Inject constructor(
     private suspend fun readModule(): ModuleState = suspendRunCatching { module.state() }.getOrElse {
         if (it is AbdException.NoRoot) ModuleState.NoRoot else ModuleState.Unavailable
     }
-
-    private suspend fun pinnedLabels(pinned: List<PinnedHost>): Map<String, String> = platform.personalAppLabels(personalPackages(pinned))
 
     private fun personalPackages(pinned: List<PinnedHost>): Set<String> = pinned.asSequence()
         .filter { it.profileSerial == null && !it.packageName.startsWith('@') }
@@ -516,21 +517,26 @@ class SettingsViewModel @Inject constructor(
 
     fun forgetAllPinned() = busy {
         val pinned = service.value.pinned.valueOrNull?.takeIf { it.isNotEmpty() } ?: return@busy
-        pinned.map(PinnedHost::appKey).distinct().forEach { apps.forgetPinned(it, null) }
+        apps.forgetPinned(pinned.map(PinnedHost::appKey).toSet())
         messages.show(UiMessage(R.string.feature_settings_pinned_forgotten))
     }
 
-    /** Has an app accept our certificate through the LSPosed module, or no longer. */
-    fun setCertificateAccepted(packageName: String, accept: Boolean) = launch {
-        val label = service.value.pinnedLabels[packageName] ?: packageName
-        certificate.set(packageName, accept)?.let { effect -> messages.show(certificateMessage(effect, label) { forceStop(packageName) }) }
+    /** Has apps accept our certificate through the LSPosed module. */
+    fun acceptCertificate(packages: Set<String>) = changeCertificate { certificate.accept(packages) }
+
+    fun rejectCertificate(packageName: String) = changeCertificate { certificate.remove(packageName) }
+
+    private fun changeCertificate(change: suspend () -> HookEffect?) = launch {
+        // Forgetting removes an app from the list, and its label.
+        val apps = service.value.pinnedApps
+        change()?.let { effect -> messages.show(certificateMessage(effect, { apps[it]?.label ?: it }) { forceStop(effect.packages) }) }
     }
 
     fun dismissCertificateRequest() = certificate.dismiss()
 
-    private fun forceStop(packageName: String) = launch {
-        certificate.forceStop(packageName)
-        messages.show(UiMessage(UiR.string.core_ui_force_stopped))
+    private fun forceStop(packages: Set<String>) = launch {
+        certificate.forceStop(packages)
+        messages.show(UiMessage(if (packages.size == 1) UiR.string.core_ui_force_stopped else UiR.string.core_ui_apps_force_stopped))
     }
 
     fun exportLogs(uri: Uri) = busy {

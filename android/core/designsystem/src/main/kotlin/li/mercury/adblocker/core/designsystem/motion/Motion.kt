@@ -61,8 +61,8 @@ val ScreenSlideDistance = 96.dp
 
 private const val ENTER_MS = 350
 private const val EXIT_MS = 200
-private const val TOP_LEVEL_OUT_MS = 90
-private const val TOP_LEVEL_IN_MS = 210
+private const val FADE_THROUGH_OUT_MS = 90
+private const val FADE_THROUGH_IN_MS = 210
 private const val LATERAL_MS = 300
 
 /** The transitions between screens, with the slide distance in pixels for the current density. */
@@ -75,6 +75,18 @@ class ScreenTransitions internal constructor(distance: Int, isRtl: Boolean) {
     val backward: ContentTransform
         get() = slide(backwardOffset)
 
+    /**
+     * [forward] and [backward] for pages inside a sheet. They have no
+     * background of their own, so the old one fades out before the new one
+     * fades in: their texts would show through each other.
+     */
+    val pageForward: ContentTransform
+        get() = slidePage(forwardOffset)
+
+    /** The mirror of [pageForward]. */
+    val pageBackward: ContentTransform
+        get() = slidePage(backwardOffset)
+
     private val forwardOffset = enterOffset(distance, forward = true, isRtl)
     private val backwardOffset = enterOffset(distance, forward = false, isRtl)
 
@@ -86,10 +98,18 @@ class ScreenTransitions internal constructor(distance: Int, isRtl: Boolean) {
             fadeOut(tween(EXIT_MS, easing = EmphasizedAccelerateEasing))
         )
 
+    private fun slidePage(offset: Int): ContentTransform = (
+        slideInHorizontally(tween(ENTER_MS, easing = EmphasizedDecelerateEasing)) { offset } +
+            fadeIn(tween(FADE_THROUGH_IN_MS, delayMillis = FADE_THROUGH_OUT_MS, easing = EmphasizedDecelerateEasing))
+        ) togetherWith (
+        slideOutHorizontally(tween(EXIT_MS, easing = EmphasizedAccelerateEasing)) { -offset } +
+            fadeOut(tween(FADE_THROUGH_OUT_MS, easing = EmphasizedAccelerateEasing))
+        )
+
     /** Between top-level destinations: the old one fades out quickly, then the new one fades in, without sliding. */
     val topLevel: ContentTransform
-        get() = fadeIn(tween(TOP_LEVEL_IN_MS, delayMillis = TOP_LEVEL_OUT_MS, easing = EmphasizedDecelerateEasing)) togetherWith
-            fadeOut(tween(TOP_LEVEL_OUT_MS, easing = EmphasizedAccelerateEasing))
+        get() = fadeIn(tween(FADE_THROUGH_IN_MS, delayMillis = FADE_THROUGH_OUT_MS, easing = EmphasizedDecelerateEasing)) togetherWith
+            fadeOut(tween(FADE_THROUGH_OUT_MS, easing = EmphasizedAccelerateEasing))
 }
 
 /** The screen transitions at this density and layout direction. */

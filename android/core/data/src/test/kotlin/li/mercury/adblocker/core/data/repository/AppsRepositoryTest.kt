@@ -88,6 +88,22 @@ class AppsRepositoryTest {
     }
 
     @Test
+    fun givenSeveralApps_whenTheirHostsAreForgotten_thenTheScreensReadAgainOnce() = runTest {
+        val forgotten = mutableListOf<Pair<String, String?>>()
+        val abd = object : AbdClient by unexpected() {
+            override suspend fun forgetPinned(packageName: String, host: String?) {
+                forgotten += packageName to host
+            }
+        }
+        val notified = notifications()
+
+        repository(abd).forgetPinned(setOf("com.example.news", "com.example.bank"))
+
+        assertEquals(listOf<Pair<String, String?>>("com.example.news" to null, "com.example.bank" to null), forgotten)
+        assertEquals(1, notified.size)
+    }
+
+    @Test
     fun givenRootInventoryFailure_whenMergingInventories_thenPersonalAppsRemain() = runTest {
         val personal = InstalledApp("com.example.news", "News", AppIconSource("com.example.news", "test"), isSystem = false)
         val work = InstalledApp("com.example.work", "Work", AppIconSource("com.example.work", "test"), isSystem = false)

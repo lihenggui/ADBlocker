@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import li.mercury.adblocker.core.common.dispatchers.ADBlockerDispatchers.IO
 import li.mercury.adblocker.core.common.dispatchers.Dispatcher
 import li.mercury.adblocker.core.model.APP_LIST_PERMISSION
+import li.mercury.adblocker.core.model.InstalledApp
 import javax.inject.Inject
 
 /** Android metadata and capabilities shown in Settings. */
@@ -38,8 +39,8 @@ interface AppPlatformInfo {
     /** Asks the notification manager, a binder call: off the main thread. */
     suspend fun notificationsAllowed(): Boolean
 
-    /** Personal app labels, falling back to the package name if Android cannot resolve one. */
-    suspend fun personalAppLabels(packages: Set<String>): Map<String, String>
+    /** The labels and icons of those of [packages] that are installed in the personal profile, by package. */
+    suspend fun personalApps(packages: Set<String>): Map<String, InstalledApp>
 
     /**
      * Whether this system shows the installed apps only to an app granted
@@ -53,17 +54,13 @@ interface AppPlatformInfo {
 internal class AndroidAppPlatformInfo @Inject constructor(
     @ApplicationContext private val context: Context,
     @Dispatcher(IO) private val io: CoroutineDispatcher,
+    private val installed: InstalledAppsSource,
 ) : AppPlatformInfo {
     override suspend fun versionName(): String = withContext(io) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
 
     override suspend fun notificationsAllowed(): Boolean = withContext(io) { NotificationManagerCompat.from(context).areNotificationsEnabled() }
 
-    override suspend fun personalAppLabels(packages: Set<String>): Map<String, String> = withContext(io) {
-        val pm = context.packageManager
-        packages.associateWith { name ->
-            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(name, 0)).toString() }.getOrDefault(name)
-        }
-    }
+    override suspend fun personalApps(packages: Set<String>): Map<String, InstalledApp> = installed.apps(packages)
 
     override suspend fun appListWithheld(): Boolean = withContext(io) {
         val pm = context.packageManager

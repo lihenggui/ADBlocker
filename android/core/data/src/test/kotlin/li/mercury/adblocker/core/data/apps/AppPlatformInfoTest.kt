@@ -19,15 +19,18 @@ package li.mercury.adblocker.core.data.apps
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PermissionInfo
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import li.mercury.adblocker.core.model.APP_LIST_PERMISSION
+import li.mercury.adblocker.core.model.AppIconSource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -35,7 +38,7 @@ import kotlin.test.assertTrue
 @Config(manifest = Config.NONE)
 class AppPlatformInfoTest {
     private val application get() = RuntimeEnvironment.getApplication()
-    private val platform get() = AndroidAppPlatformInfo(application, Dispatchers.Unconfined)
+    private val platform get() = AndroidAppPlatformInfo(application, Dispatchers.Unconfined, InstalledAppsSource(application, Dispatchers.Unconfined, CoroutineScope(Dispatchers.Unconfined)))
 
     private fun define(protection: Int, bySystem: Boolean = true) {
         val definer = "com.example.security"
@@ -55,6 +58,26 @@ class AppPlatformInfoTest {
                 protectionLevel = protection
             },
         )
+    }
+
+    @Test
+    fun givenAnAppThatIsNotInstalled_whenAppsAreRead_thenOnlyTheOthersAreGiven() = runTest {
+        shadowOf(application.packageManager).installPackage(
+            PackageInfo().apply {
+                packageName = "com.example.news"
+                lastUpdateTime = 7
+                applicationInfo = ApplicationInfo().apply {
+                    packageName = "com.example.news"
+                    nonLocalizedLabel = "News"
+                }
+            },
+        )
+
+        val apps = platform.personalApps(setOf("com.example.news", "com.example.missing"))
+
+        assertEquals(setOf("com.example.news"), apps.keys)
+        assertEquals("News", apps.getValue("com.example.news").label)
+        assertEquals(AppIconSource("com.example.news", "7"), apps.getValue("com.example.news").icon)
     }
 
     @Test

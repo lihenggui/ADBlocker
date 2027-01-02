@@ -192,16 +192,17 @@ private fun settingColors(): ListItemColors {
 
 /**
  * The label above a group: title small in the primary color, with an
- * optional count or note at the end.
+ * optional icon before it and an optional count or note at the end.
  */
 @Composable
-fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String? = null) {
+fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: String? = null, leading: (@Composable () -> Unit)? = null) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) Box(Modifier.padding(end = 12.dp)) { leading() }
         Text(
             title,
             style = MaterialTheme.typography.titleSmall,

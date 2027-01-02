@@ -30,8 +30,16 @@ data class CertificateOption(
     val stillRejects: Boolean = false,
 )
 
-/** The user is asked in [framework] to enable the module for an app, or has not allowed it. */
-data class CertificateRequest(val packageName: String, val framework: String, val refused: Boolean = false)
+/** The user is asked in [framework] to enable the module for [packages], or has [refused] all of them. */
+data class CertificateRequest(val packages: Set<String>, val framework: String, val refused: Boolean = false)
 
-/** When an app starts or stops accepting our certificate: the module is loaded as a process starts. */
-enum class HookEffect { AfterRestart, NextStart }
+/** When apps start or stop accepting our certificate: the module is loaded as a process starts. */
+sealed interface HookEffect {
+    val packages: Set<String>
+
+    /** [packages] are the changed apps that are running. */
+    data class AfterRestart(override val packages: Set<String>) : HookEffect
+
+    /** [packages] are all the changed apps. None is running. */
+    data class NextStart(override val packages: Set<String>) : HookEffect
+}

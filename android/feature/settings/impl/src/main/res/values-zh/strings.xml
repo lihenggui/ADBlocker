@@ -115,6 +115,11 @@
     <string name="feature_settings_forget_all">全部忘记</string>
     <string name="feature_settings_forget_all_title">忘记所有域名？</string>
     <string name="feature_settings_forget_all_text">下次连接这些域名时，将重新尝试解密。</string>
+    <string name="feature_settings_certificate_apps">让应用接受证书</string>
+    <string name="feature_settings_certificate_apps_text">银行和支付类应用可能检测到此项更改而无法使用。</string>
+    <string name="feature_settings_certificate_apps_all">全选</string>
+    <string name="feature_settings_certificate_apps_request">请求授权</string>
+    <string name="feature_settings_certificate_apps_request_count">请求授权 (%1$d)</string>
     <string name="feature_settings_method">过滤方式</string>
     <string name="feature_settings_method_vpn">VPN 模式</string>
     <string name="feature_settings_method_vpn_text">当前使用 · 无需 root 权限</string>

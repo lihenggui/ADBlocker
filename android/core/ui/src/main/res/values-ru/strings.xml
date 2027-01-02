@@ -108,11 +108,16 @@
     <string name="core_ui_certificate_still_rejected">Приложение по-прежнему отклоняет сертификат</string>
     <string name="core_ui_certificate_waiting">Ожидание разрешения</string>
     <string name="core_ui_certificate_waiting_text">Разрешите запрос «охвата» от ADBlocker в шторке уведомлений.</string>
+    <string name="core_ui_certificate_apps_waiting_text">Разрешите каждый запрос «охвата» от ADBlocker в шторке уведомлений.</string>
     <string name="core_ui_certificate_refused">Не разрешено</string>
     <string name="core_ui_certificate_refused_text">Также можно выбрать «%1$s» для ADBlocker в %2$s.</string>
+    <string name="core_ui_certificate_apps_refused_text">Также можно выбрать эти приложения для ADBlocker в %1$s.</string>
     <string name="core_ui_certificate_after_restart">Вступит в силу после перезапуска приложения «%1$s»</string>
+    <string name="core_ui_certificate_apps_after_restart">Вступит в силу после перезапуска приложений</string>
     <string name="core_ui_certificate_next_start">Вступит в силу при следующем запуске приложения «%1$s»</string>
+    <string name="core_ui_certificate_apps_next_start">Вступит в силу при следующем запуске приложений</string>
     <string name="core_ui_force_stop">Остановить</string>
     <string name="core_ui_force_stopped">Приложение остановлено</string>
+    <string name="core_ui_apps_force_stopped">Приложения остановлены</string>
     <string name="core_ui_ok">ОК</string>
 </resources>

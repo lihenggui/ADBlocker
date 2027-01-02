@@ -29,11 +29,11 @@ import java.time.Instant
 /** A framework in memory, not connected until [connect]. As in a real one, [answer] changes the scope whether or not anyone waits for it. */
 class TestHookScopeRepository : HookScopeRepository {
     private val scope = MutableStateFlow<HookScope?>(null)
-    private var question: CompletableDeferred<Boolean>? = null
+    private var question: CompletableDeferred<Set<String>>? = null
 
     var loaded = emptyMap<String, Instant>()
     var running: Set<String>? = emptySet()
-    val requested = mutableListOf<String>()
+    val requested = mutableListOf<Set<String>>()
     val forceStopped = mutableListOf<String>()
 
     override val changes: Flow<Unit> = scope.drop(1).map {}
@@ -43,8 +43,12 @@ class TestHookScopeRepository : HookScopeRepository {
     }
 
     fun answer(approved: Boolean) {
-        val packageName = checkNotNull(requested.lastOrNull()) { "Nothing was asked" }
-        if (approved) scope.update { it?.copy(packages = it.packages + packageName) }
+        val asked = checkNotNull(requested.lastOrNull()) { "Nothing was asked" }
+        answer(if (approved) asked else emptySet())
+    }
+
+    fun answer(approved: Set<String>) {
+        scope.update { it?.copy(packages = it.packages + approved) }
         question?.complete(approved)
     }
 
@@ -52,14 +56,14 @@ class TestHookScopeRepository : HookScopeRepository {
 
     override suspend fun loadedSince(packages: Set<String>): Map<String, Instant> = loaded.filterKeys(packages::contains)
 
-    override suspend fun request(packageName: String): Boolean {
-        requested += packageName
-        return CompletableDeferred<Boolean>().also { question = it }.await()
+    override suspend fun request(packages: Set<String>): Set<String> {
+        requested += packages
+        return CompletableDeferred<Set<String>>().also { question = it }.await()
     }
 
     override suspend fun remove(packageName: String) = scope.update { it?.copy(packages = it.packages - packageName) }
 
-    override suspend fun isRunning(packageName: String): Boolean = packageName in checkNotNull(running) { "The processes cannot be read" }
+    override suspend fun running(packages: Set<String>): Set<String> = packages intersect checkNotNull(running) { "The processes cannot be read" }
 
     override suspend fun forceStop(packageName: String) {
         forceStopped += packageName

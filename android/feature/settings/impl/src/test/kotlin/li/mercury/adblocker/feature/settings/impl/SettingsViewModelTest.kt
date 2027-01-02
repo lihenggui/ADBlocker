@@ -50,6 +50,7 @@ import li.mercury.adblocker.core.data.vpn.VpnController
 import li.mercury.adblocker.core.model.DaemonStatus
 import li.mercury.adblocker.core.model.FilterMethod
 import li.mercury.adblocker.core.model.FilteringScope
+import li.mercury.adblocker.core.model.InstalledApp
 import li.mercury.adblocker.core.model.LoadFailure
 import li.mercury.adblocker.core.model.ModuleState
 import li.mercury.adblocker.core.model.PinnedHost
@@ -85,7 +86,8 @@ class SettingsViewModelTest {
     private var pinsFailure: AbdException? = null
     private var logExport = LogExportResult.Complete
     private val forgotten = mutableListOf<Pair<String, String?>>()
-    private val labelRequests = mutableListOf<Set<String>>()
+    private val appRequests = mutableListOf<Set<String>>()
+    private val news = InstalledApp("com.example.news", "News", icon = null, isSystem = false)
     private var notificationsAllowed = true
     private var versionReads = 0
 
@@ -97,9 +99,9 @@ class SettingsViewModelTest {
 
         override suspend fun notificationsAllowed() = notificationsAllowed
 
-        override suspend fun personalAppLabels(packages: Set<String>): Map<String, String> {
-            labelRequests += packages
-            return packages.associateWith { if (it == "com.example.news") "News" else it }
+        override suspend fun personalApps(packages: Set<String>): Map<String, InstalledApp> {
+            appRequests += packages
+            return (packages intersect setOf(news.packageName)).associateWith { news }
         }
 
         override suspend fun appListWithheld() = false
@@ -261,6 +263,10 @@ class SettingsViewModelTest {
 
                 override suspend fun forgetPinned(packageName: String, host: String?) {
                     forgotten += packageName to host
+                }
+
+                override suspend fun forgetPinned(packages: Set<String>) {
+                    packages.forEach { forgotten += it to null }
                 }
             },
             diagnostics = object : DiagnosticsRepository by unexpected() {
@@ -433,8 +439,8 @@ class SettingsViewModelTest {
 
         assertEquals("test version", viewModel.uiState.value.appVersion)
         assertFalse(viewModel.uiState.value.service.notificationsAllowed)
-        assertEquals(listOf(setOf(personal.packageName, missing.packageName)), labelRequests)
-        assertEquals(mapOf(personal.packageName to "News", missing.packageName to missing.packageName), viewModel.uiState.value.service.pinnedLabels)
+        assertEquals(listOf(setOf(personal.packageName, missing.packageName)), appRequests)
+        assertEquals(mapOf(personal.packageName to news), viewModel.uiState.value.service.pinnedApps)
 
         notificationsAllowed = true
         viewModel.refresh()

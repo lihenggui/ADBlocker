@@ -119,6 +119,11 @@
     <string name="feature_settings_forget_all">Esquecer todos</string>
     <string name="feature_settings_forget_all_title">Esquecer todos os domínios?</string>
     <string name="feature_settings_forget_all_text">O ADBlocker tenta descriptografar de novo na próxima conexão com cada um desses domínios.</string>
+    <string name="feature_settings_certificate_apps">Permitir que apps aceitem o certificado</string>
+    <string name="feature_settings_certificate_apps_text">Apps de banco e de pagamento podem detectar isso e parar de funcionar.</string>
+    <string name="feature_settings_certificate_apps_all">Selecionar tudo</string>
+    <string name="feature_settings_certificate_apps_request">Solicitar autorização</string>
+    <string name="feature_settings_certificate_apps_request_count">Solicitar autorização (%1$d)</string>
     <string name="feature_settings_method">Método de filtragem</string>
     <string name="feature_settings_method_vpn">Modo VPN</string>
     <string name="feature_settings_method_vpn_text">Em uso · Dispensa acesso root</string>

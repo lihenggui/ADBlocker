@@ -115,6 +115,11 @@
     <string name="feature_settings_forget_all">すべての記録を消去</string>
     <string name="feature_settings_forget_all_title">すべてのドメインの記録を消去しますか？</string>
     <string name="feature_settings_forget_all_text">各ドメインへの次回接続時に、もう一度復号を試みます。</string>
+    <string name="feature_settings_certificate_apps">アプリに証明書を受け入れさせる</string>
+    <string name="feature_settings_certificate_apps_text">銀行や決済のアプリは、これを検出して動作しなくなることがあります。</string>
+    <string name="feature_settings_certificate_apps_all">すべて選択</string>
+    <string name="feature_settings_certificate_apps_request">許可をリクエスト</string>
+    <string name="feature_settings_certificate_apps_request_count">許可をリクエスト (%1$d)</string>
     <string name="feature_settings_method">フィルタリング方式</string>
     <string name="feature_settings_method_vpn">VPN モード</string>
     <string name="feature_settings_method_vpn_text">使用中（root 権限不要）</string>

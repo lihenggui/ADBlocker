@@ -17,9 +17,11 @@
 package li.mercury.adblocker.core.ui
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -43,6 +45,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -51,36 +55,33 @@ import androidx.compose.ui.window.DialogProperties
  * Supplementary content over the screen: a modal bottom sheet in compact and
  * medium windows, a dialog in expanded and wider ones, where M3 swaps bottom
  * sheets out. The sheet opens fully, slides rather than fades, and has the
- * drag handle; both close on a tap outside and on back. [snackbarHost] shows
- * the messages of a sheet that stays open over the screen's own host.
+ * drag handle; both close on a tap outside and on back. [content] that has
+ * pages begins each with a [SheetHeading] and leaves [title] out.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdaptiveSheet(
     onDismiss: () -> Unit,
-    title: String,
+    title: String?,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
-    snackbarHost: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val currentContent by rememberUpdatedState(content)
-    val currentSnackbarHost by rememberUpdatedState(snackbarHost)
     // One body for both containers, so that what it remembers survives the
     // window crossing the expanded breakpoint while it is open.
     val body = remember {
-        movableContentOf { modifier: Modifier, heading: String ->
-            Box {
-                Column(modifier) {
-                    Text(heading, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp))
-                    currentContent()
-                }
-                Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { currentSnackbarHost() }
+        movableContentOf { modifier: Modifier, heading: String? ->
+            Column(modifier) {
+                if (heading != null) SheetHeading(heading)
+                currentContent()
             }
         }
     }
     if (LocalWideWindow.current) {
-        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnBackPress = false)) {
+        // At the platform's width the window is measured twice a frame, narrow and wide. Text that wraps in one
+        // of them moves the rows below it back and forth, and their animations never end.
+        Dialog(onDismissRequest = onDismiss, properties = DialogProperties(dismissOnBackPress = false, usePlatformDefaultWidth = false)) {
             val progress = rememberPredictiveDismissProgress(onDismiss)
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -114,6 +115,20 @@ fun AdaptiveSheet(
             }
             body(bodyModifier, title)
         }
+    }
+}
+
+/** The title of an [AdaptiveSheet], or of one of its pages, with [navigationIcon] to leave the page. */
+@Composable
+fun SheetHeading(title: String, modifier: Modifier = Modifier, navigationIcon: (@Composable () -> Unit)? = null) {
+    // An icon button is 8dp taller than a line of the title on either side.
+    val beside = if (navigationIcon == null) 0.dp else 8.dp
+    Row(
+        modifier.padding(start = if (navigationIcon == null) 24.dp else 8.dp, end = 24.dp, bottom = 16.dp - beside),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        navigationIcon?.invoke()
+        Text(title, Modifier.padding(vertical = beside).semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
     }
 }
 

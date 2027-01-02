@@ -389,7 +389,7 @@ class AppDetailViewModelTest {
 
             override suspend fun pinned(packageName: String?) = pins
 
-            override suspend fun forgetPinned(packageName: String, host: String?) = changes.changing { pins = emptyList() }
+            override suspend fun forgetPinned(packages: Set<String>) = changes.changing { pins = emptyList() }
         }
         val viewModel = AppDetailViewModel(app.packageName, apps, pauseMutations(apps, changes), unexpected(), ActivityFilter(), TestUserDataRepository(), unexpected(), CertificateSwitch(hook, apps), changes)
         backgroundScope.launch { viewModel.uiState.collect {} }
@@ -407,7 +407,7 @@ class AppDetailViewModelTest {
 
         viewModel.setCertificateAccepted(true)
         runCurrent()
-        assertEquals(CertificateRequest(news.packageName, "Vector"), viewModel.uiState.value.certificateRequest)
+        assertEquals(CertificateRequest(setOf(news.packageName), "Vector"), viewModel.uiState.value.certificateRequest)
         hook.answer(approved = true)
         runCurrent()
 

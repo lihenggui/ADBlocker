@@ -212,13 +212,14 @@ class AppDetailViewModel @AssistedInject constructor(
     fun setCertificateAccepted(accept: Boolean) = act {
         val target = target()
         val label = loaded.value.state.entry?.app?.label ?: target
-        certificate.set(target, accept)?.let { effect -> messages.show(certificateMessage(effect, label) { forceStop(target) }) }
+        val effect = if (accept) certificate.accept(setOf(target)) else certificate.remove(target)
+        effect?.let { messages.show(certificateMessage(it, { label }) { forceStop(target) }) }
     }
 
     fun dismissCertificateRequest() = certificate.dismiss()
 
     private fun forceStop(target: String) = act {
-        certificate.forceStop(target)
+        certificate.forceStop(setOf(target))
         messages.show(UiMessage(UiR.string.core_ui_force_stopped))
     }
 

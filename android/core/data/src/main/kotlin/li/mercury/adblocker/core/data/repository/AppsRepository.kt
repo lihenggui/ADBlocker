@@ -83,6 +83,9 @@ interface AppsRepository {
     suspend fun pinned(packageName: String? = null): List<PinnedHost>
 
     suspend fun forgetPinned(packageName: String, host: String?)
+
+    /** Forgets every host of [packages], up to the first failure, and tells of the change once. */
+    suspend fun forgetPinned(packages: Set<String>)
 }
 
 internal class DefaultAppsRepository @Inject constructor(
@@ -312,6 +315,8 @@ internal class DefaultAppsRepository @Inject constructor(
     override suspend fun pinned(packageName: String?): List<PinnedHost> = abd.pinned(packageName)
 
     override suspend fun forgetPinned(packageName: String, host: String?) = changes.changing { abd.forgetPinned(packageName, host) }
+
+    override suspend fun forgetPinned(packages: Set<String>) = changes.changing { packages.forEach { abd.forgetPinned(it, null) } }
 }
 
 /** Reads work apps separately so a root or Android lookup failure leaves the personal inventory intact. */
