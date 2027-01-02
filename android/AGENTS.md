@@ -199,9 +199,10 @@ What the app relies on:
 
 ## Privacy
 
-- The network permission is for the VPN method: the engine in the app's
-  process downloads the lists and connects onward for the chosen apps.
-  With the root method the module does both, as root, and the app does not
+- The network permission is used in VPN mode (forwarding allowed traffic and
+  downloading lists) and, by default, for root-mode list updates started from
+  the app (opening outbound TCP sockets for `abd update --app-dialer`). When
+  **Use app network for updates** is off in root mode, the app does not
   connect. Nothing in the app connects anywhere else.
 - The activity recording service receives requests only after the user
   starts recording. It keeps at most `MAX_ACTIVITY_EVENTS` in memory,

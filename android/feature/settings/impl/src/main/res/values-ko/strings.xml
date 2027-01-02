@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">안 함</string>
     <string name="feature_settings_wifi_only">Wi-Fi에서만 업데이트</string>
     <string name="feature_settings_wifi_only_text">모바일 데이터로는 목록을 다운로드하지 않습니다</string>
+    <string name="feature_settings_update_via_app">앱 네트워크로 업데이트</string>
+    <string name="feature_settings_update_via_app_text">ADBlocker의 방화벽 및 VPN 규칙으로 목록을 다운로드합니다. 끄면 root 모드에서 다운로드합니다.</string>
     <string name="feature_settings_app_list">앱 목록</string>
     <string name="feature_settings_system_apps">시스템 앱 표시</string>
     <string name="feature_settings_system_apps_text">기본적으로 숨겨짐</string>

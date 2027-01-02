@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">Nie</string>
     <string name="feature_settings_wifi_only">Nur per WLAN aktualisieren</string>
     <string name="feature_settings_wifi_only_text">Filterlisten werden nicht über mobile Daten heruntergeladen</string>
+    <string name="feature_settings_update_via_app">App-Netzwerk für Updates nutzen</string>
+    <string name="feature_settings_update_via_app_text">Firewall- und VPN-Regeln für ADBlocker beim Laden von Listen anwenden. Aus: Der root-Modus lädt sie.</string>
     <string name="feature_settings_app_list">App-Liste</string>
     <string name="feature_settings_system_apps">System-Apps anzeigen</string>
     <string name="feature_settings_system_apps_text">Standardmäßig ausgeblendet</string>

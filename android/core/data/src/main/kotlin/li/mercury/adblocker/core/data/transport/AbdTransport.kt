@@ -29,6 +29,8 @@ import li.mercury.adblocker.core.data.root.ModulePaths.ABD
 import li.mercury.adblocker.core.data.root.RootShell
 import li.mercury.adblocker.core.data.root.exitFailure
 import li.mercury.adblocker.core.data.root.shellQuoted
+import li.mercury.adblocker.core.engine.AppUpdateDialer
+import li.mercury.adblocker.core.engine.AppUpdateDialerUnavailableException
 import li.mercury.adblocker.core.engine.EngineExit
 import li.mercury.adblocker.core.engine.EngineHost
 import li.mercury.adblocker.core.model.FilterMethod
@@ -57,7 +59,24 @@ interface AbdTransport {
 
 /** The module's `abd`, run as root. */
 @Singleton
-class RootTransport @Inject constructor(private val shell: RootShell) : AbdTransport {
+class RootTransport private constructor(
+    private val shell: RootShell,
+    private val updateDialer: AppUpdateDialer?,
+    private val useAppUpdateNetwork: suspend () -> Boolean,
+) : AbdTransport {
+    @Inject
+    constructor(
+        shell: RootShell,
+        updateDialer: AppUpdateDialer,
+        userData: UserDataRepository,
+    ) : this(shell, updateDialer, { userData.userData.first().rootUpdateViaApp })
+
+    internal constructor(
+        shell: RootShell,
+        updateDialer: AppUpdateDialer? = null,
+        useAppUpdate: Boolean = false,
+    ) : this(shell, updateDialer, { useAppUpdate })
+
     override suspend fun run(args: List<String>, label: String, input: String?): String {
         val command = commandLine(args)
         val result = if (input == null && args != listOf("rules", "get")) {
@@ -71,12 +90,33 @@ class RootTransport @Inject constructor(private val shell: RootShell) : AbdTrans
         return result.output
     }
 
-    override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> {
-        val command = commandLine(args)
-        return shell.stream(if (endsWithInput) command else endingWithInput(command), "abd $label").catch { e ->
-            if (e is IOException) throw AbdException.BadOutput("Could not read abd $label output").apply { initCause(e) }
-            throw e
+    override fun stream(args: List<String>, label: String, endsWithInput: Boolean): Flow<String> = flow {
+        if (args.firstOrNull() == "update" && useAppUpdateNetwork()) {
+            val dialer = updateDialer ?: throw AbdException.EngineMissing()
+            val command = commandLine(args + "--app-dialer")
+            emitAll(
+                dialer.stream { bootstrap ->
+                    shell.streamWithInitialInput(command, bootstrap, "abd $label").mapReadError(label)
+                }.catch { e ->
+                    when (e) {
+                        is AppUpdateDialerUnavailableException -> throw AbdException.EngineMissing()
+                        is IOException -> throw AbdException.CommandFailed("App update dialer did not open").apply { initCause(e) }
+                        else -> throw e
+                    }
+                },
+            )
+            return@flow
         }
+        val command = commandLine(args)
+        emitAll(
+            shell.stream(if (endsWithInput) command else endingWithInput(command), "abd $label")
+                .mapReadError(label),
+        )
+    }
+
+    private fun Flow<String>.mapReadError(label: String): Flow<String> = catch { e ->
+        if (e is IOException) throw AbdException.BadOutput("Could not read abd $label output").apply { initCause(e) }
+        throw e
     }
 
     private fun commandLine(args: List<String>) = (listOf(ABD) + args.map { it.shellQuoted() }).joinToString(" ")

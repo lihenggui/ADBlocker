@@ -74,7 +74,10 @@ effect.
 
 **Lists** holds your subscriptions. Setup suggests general lists and those for
 your language and region. You can browse the built-in lists, add a list by its
-address, or import a `.txt` file. Lists update in the background. If an update
+address, or import a `.txt` file. Lists update in the background. In root mode, updates started from the app use
+ADBlocker's network access by default so firewall and VPN rules for the app
+apply without allowing root onto the network; turn off **Settings › Use app
+network for updates** to download through root mode instead. If an update
 fails, the previous copy stays in use, and you can open the list to see the
 error and try again. AdGuard Base already includes EasyList, so you need only
 one of them. A downloaded list can be up to 24 MiB, an imported list or your own

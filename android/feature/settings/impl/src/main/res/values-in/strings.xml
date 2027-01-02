@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">Tidak pernah</string>
     <string name="feature_settings_wifi_only">Perbarui hanya via Wi-Fi</string>
     <string name="feature_settings_wifi_only_text">Daftar tidak diunduh melalui data seluler</string>
+    <string name="feature_settings_update_via_app">Gunakan jaringan aplikasi untuk pembaruan</string>
+    <string name="feature_settings_update_via_app_text">Unduh daftar sesuai aturan firewall dan VPN ADBlocker. Jika nonaktif, mode root yang mengunduhnya.</string>
     <string name="feature_settings_app_list">Daftar aplikasi</string>
     <string name="feature_settings_system_apps">Tampilkan aplikasi sistem</string>
     <string name="feature_settings_system_apps_text">Disembunyikan secara default</string>

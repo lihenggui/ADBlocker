@@ -41,6 +41,9 @@ data class Capabilities(val method: FilterMethod) {
 
     /** Decryption needs the authority in the user store, installed by the user. */
     val needsUserCa: Boolean get() = method == FilterMethod.Vpn
+
+    /** List updates can choose between app network access and the root module. */
+    val configuresUpdateNetwork: Boolean get() = method == FilterMethod.Root
 }
 
 enum class VpnTransferPart { Apps, Lists, Rules, TrustedSites, UrlFiltering }

@@ -32,6 +32,8 @@ data class UserData(
     val useDynamicColor: Boolean = true,
     val updateInterval: UpdateInterval = UpdateInterval.Daily,
     val updateOnWifiOnly: Boolean = true,
+    /** In root mode, download lists through the app's network identity instead of root. */
+    val rootUpdateViaApp: Boolean = true,
     val showSystemApps: Boolean = false,
     val onboardingDone: Boolean = false,
     /** Suggestions the user dismissed, by key, not shown again. */

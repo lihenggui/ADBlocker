@@ -42,6 +42,8 @@ class TestUserDataRepository(initial: UserData = UserData()) : UserDataRepositor
 
     override suspend fun setUpdateOnWifiOnly(wifiOnly: Boolean) = userData.update { it.copy(updateOnWifiOnly = wifiOnly) }
 
+    override suspend fun setRootUpdateViaApp(useApp: Boolean) = userData.update { it.copy(rootUpdateViaApp = useApp) }
+
     override suspend fun setShowSystemApps(show: Boolean) = userData.update { it.copy(showSystemApps = show) }
 
     override suspend fun setOnboardingDone(done: Boolean) = userData.update { it.copy(onboardingDone = done) }

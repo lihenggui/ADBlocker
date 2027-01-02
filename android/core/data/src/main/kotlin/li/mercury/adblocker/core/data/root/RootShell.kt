@@ -126,6 +126,19 @@ open class RootShell @Inject constructor(
     }.flowOn(ioDispatcher)
 
     /**
+     * Streams [command] after writing [initialInput] to its standard input and
+     * leaving the pipe open so closing it signals cancellation.
+     */
+    open fun streamWithInitialInput(command: String, initialInput: String, label: String): Flow<String> = streamProcess(
+        label = label,
+        initialInput = initialInput,
+        closeGraceMillis = CANCEL_GRACE_MS,
+    ) {
+        rootShell()
+        children.start(command)
+    }.flowOn(ioDispatcher)
+
+    /**
      * A shell with root, or [AbdException.NoRoot].
      *
      * libsu caches the shell it opens. If root was denied when that happened,
@@ -194,9 +207,27 @@ private const val MAX_STDOUT = 16 * 1024 * 1024
 private const val MAX_STDERR = 16 * 1024
 private const val STDERR_JOIN_MS = 1_000L
 private const val PIPE_FAILURE_WAIT_MS = 1_000L
+private const val CANCEL_GRACE_MS = 2_000L
 
-internal fun streamProcess(label: String, start: () -> Process): Flow<String> = callbackFlow {
+internal fun streamProcess(
+    label: String,
+    initialInput: String? = null,
+    closeGraceMillis: Long = 0L,
+    start: () -> Process,
+): Flow<String> = callbackFlow {
     val process = startRootProcess(start)
+    val writeFailure = if (initialInput != null) {
+        try {
+            process.outputStream.write(initialInput.toByteArray(Charsets.UTF_8))
+            process.outputStream.flush()
+            null
+        } catch (e: IOException) {
+            // A child rejecting arguments can exit before reading stdin.
+            e
+        }
+    } else {
+        null
+    }
     val stderr = StringBuffer()
     val errors = thread(name = "$label-stderr", isDaemon = true) {
         runCatching {
@@ -237,7 +268,7 @@ internal fun streamProcess(label: String, start: () -> Process): Flow<String> = 
                 errors.join(STDERR_JOIN_MS)
                 close(exitFailure(code, stderr.toString()))
             } else {
-                close(readFailure)
+                close(readFailure ?: writeFailure)
             }
         } catch (_: InterruptedException) {
             // The collector has already closed the stream.
@@ -245,6 +276,9 @@ internal fun streamProcess(label: String, start: () -> Process): Flow<String> = 
     }
     awaitClose {
         runCatching { process.outputStream.close() }
+        if (closeGraceMillis > 0L) {
+            runCatching { process.waitFor(closeGraceMillis, TimeUnit.MILLISECONDS) }
+        }
         process.destroy()
         reader.interrupt()
     }
@@ -309,6 +343,7 @@ internal fun timedCommand(command: String, seconds: Int, replaceShell: Boolean =
 
 /** How abd begins what it says of a command it does not know (abd/src/main.rs, abd-engine/src/cli/mod.rs). */
 private const val UNKNOWN_COMMAND = "abd: unknown command"
+private const val LEGACY_UPDATE_USAGE = "update takes [--json] [--list <https-url>]"
 private const val SUBSCRIPTION_ALREADY_EXISTS = "subscription already exists"
 
 /** The exception for an abd command that exited with [code]. */
@@ -322,7 +357,7 @@ internal fun exitFailure(code: Int, output: String): AbdException = when (code) 
         val trimmed = output.trimStart()
         val message = trimmed.removePrefix("abd: ")
         when {
-            trimmed.startsWith(UNKNOWN_COMMAND) -> AbdException.ModuleOutdated()
+            trimmed.startsWith(UNKNOWN_COMMAND) || message.startsWith(LEGACY_UPDATE_USAGE) -> AbdException.ModuleOutdated()
             message.startsWith(SUBSCRIPTION_ALREADY_EXISTS) -> AbdException.SubscriptionAlreadyExists()
             else -> AbdException.CommandRejected()
         }

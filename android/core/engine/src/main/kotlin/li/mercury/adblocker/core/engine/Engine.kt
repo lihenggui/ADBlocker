@@ -37,6 +37,10 @@ internal object Engine {
     external fun stop(handle: Long)
 
     external fun close(handle: Long)
+
+    external fun openUpdateDialer(): String?
+
+    external fun closeUpdateDialer(handle: Long)
 }
 
 /** What a command ended with: `abd`'s exit status and output. */

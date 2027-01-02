@@ -62,6 +62,7 @@ class UserPreferencesDataSource @Inject constructor(
                 useDynamicColor = preferences[USE_DYNAMIC_COLOR] ?: defaults.useDynamicColor,
                 updateInterval = preferences[UPDATE_INTERVAL].toEnum(defaults.updateInterval),
                 updateOnWifiOnly = preferences[UPDATE_ON_WIFI_ONLY] ?: defaults.updateOnWifiOnly,
+                rootUpdateViaApp = preferences[ROOT_UPDATE_VIA_APP] ?: defaults.rootUpdateViaApp,
                 showSystemApps = preferences[SHOW_SYSTEM_APPS] ?: defaults.showSystemApps,
                 onboardingDone = preferences[ONBOARDING_DONE] ?: defaults.onboardingDone,
                 dismissedTips = preferences[DISMISSED_TIPS] ?: defaults.dismissedTips,
@@ -86,6 +87,8 @@ class UserPreferencesDataSource @Inject constructor(
     suspend fun setUpdateInterval(interval: UpdateInterval) = dataStore.edit { it[UPDATE_INTERVAL] = interval.name }
 
     suspend fun setUpdateOnWifiOnly(wifiOnly: Boolean) = dataStore.edit { it[UPDATE_ON_WIFI_ONLY] = wifiOnly }
+
+    suspend fun setRootUpdateViaApp(useApp: Boolean) = dataStore.edit { it[ROOT_UPDATE_VIA_APP] = useApp }
 
     suspend fun setShowSystemApps(show: Boolean) = dataStore.edit { it[SHOW_SYSTEM_APPS] = show }
 
@@ -163,6 +166,7 @@ class UserPreferencesDataSource @Inject constructor(
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val UPDATE_INTERVAL = stringPreferencesKey("update_interval")
         val UPDATE_ON_WIFI_ONLY = booleanPreferencesKey("update_on_wifi_only")
+        val ROOT_UPDATE_VIA_APP = booleanPreferencesKey("root_update_via_app")
         val SHOW_SYSTEM_APPS = booleanPreferencesKey("show_system_apps")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val DISMISSED_TIPS = stringSetPreferencesKey("dismissed_tips")

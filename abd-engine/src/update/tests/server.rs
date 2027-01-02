@@ -79,7 +79,7 @@ pub(super) async fn serve(
         origin: format!("https://{addr}"),
         client: Client {
             tls: TlsConnector::from(Arc::new(client)),
-            dial: None,
+            transport: crate::update::Transport::Direct,
         },
         task,
     }

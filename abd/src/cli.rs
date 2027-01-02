@@ -24,13 +24,16 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::io::Write as _;
+use std::os::fd::AsRawFd as _;
 use std::sync::Arc;
 
+use abd_engine::malformed::Malformed;
+use abd_engine::update::Transport;
 use abd_engine::{ca, live, protocol, runtime};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 
 use crate::paths::{Module as _, Paths};
-use crate::{android, handoff, lifecycle, system_roots};
+use crate::{android, handoff, lifecycle, system_roots, update_dialer};
 
 pub const USAGE: &str = "\
 usage: abd <command>, as root
@@ -292,13 +295,57 @@ fn ca_export(paths: &Paths) -> Result<()> {
     Ok(())
 }
 
+fn parse_root_update_args(args: &[&str]) -> Result<(abd_engine::cli::update::Options, bool)> {
+    let mut app_dialer = false;
+    let mut forwarded = Vec::with_capacity(args.len());
+    for &arg in args {
+        if arg == "--app-dialer" {
+            if app_dialer {
+                bail!(Malformed(
+                    "update takes [--json] [--app-dialer] [--list <https-url>]".to_owned()
+                ));
+            }
+            app_dialer = true;
+        } else {
+            forwarded.push(arg);
+        }
+    }
+    let options = abd_engine::cli::parse_update_args(&forwarded).map_err(|_| {
+        Malformed("update takes [--json] [--app-dialer] [--list <https-url>]".to_owned())
+    })?;
+    Ok((options, app_dialer))
+}
+
 fn update(paths: &Paths, args: &[&str]) -> Result<()> {
-    let options = abd_engine::cli::parse_update_args(args)?;
+    let (mut options, app_dialer) = parse_root_update_args(args)?;
     ca::Authority::open(&paths.ca())?;
     let roots = Arc::new(system_roots::read(paths)?);
-    runtime::build()?.block_on(abd_engine::cli::update::run(paths, roots, options, || {
-        lifecycle::reload(paths);
-    }))
+    if !app_dialer {
+        return runtime::build()?.block_on(abd_engine::cli::update::run(
+            paths,
+            roots,
+            options,
+            || {
+                lifecycle::reload(paths);
+            },
+        ));
+    }
+    let stdin_fd = std::io::stdin().as_raw_fd();
+    let bootstrap = update_dialer::read_bootstrap(stdin_fd)?;
+    let expected_uid = android::companion_uid()?.context("ADBlocker app is unavailable")?;
+    runtime::build()?.block_on(async move {
+        let eof = update_dialer::EofMonitor::new(stdin_fd)?;
+        let client = update_dialer::Client::connect(&bootstrap, expected_uid).await?;
+        options.transport = Transport::Required(client.required_dial());
+        abd_engine::cli::update::run_cancellable(
+            paths,
+            roots,
+            options,
+            || lifecycle::reload(paths),
+            eof.wait(),
+        )
+        .await
+    })
 }
 
 fn watch(paths: &Paths, args: &[&str]) -> Result<()> {

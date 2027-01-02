@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">Không bao giờ</string>
     <string name="feature_settings_wifi_only">Chỉ cập nhật qua Wi-Fi</string>
     <string name="feature_settings_wifi_only_text">Không tải danh sách qua dữ liệu di động</string>
+    <string name="feature_settings_update_via_app">Dùng mạng ứng dụng để cập nhật</string>
+    <string name="feature_settings_update_via_app_text">Tải danh sách theo quy tắc tường lửa và VPN của ADBlocker. Khi tắt, chế độ root sẽ tải xuống.</string>
     <string name="feature_settings_app_list">Danh sách ứng dụng</string>
     <string name="feature_settings_system_apps">Hiện ứng dụng hệ thống</string>
     <string name="feature_settings_system_apps_text">Ẩn theo mặc định</string>

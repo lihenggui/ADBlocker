@@ -31,6 +31,8 @@
     <string name="feature_settings_interval_never">Никогда</string>
     <string name="feature_settings_wifi_only">Обновлять только по Wi-Fi</string>
     <string name="feature_settings_wifi_only_text">Списки не загружаются через мобильный интернет</string>
+    <string name="feature_settings_update_via_app">Сеть приложения для обновлений</string>
+    <string name="feature_settings_update_via_app_text">Загружать списки по правилам брандмауэра и VPN для ADBlocker. Если выключено, списки загружает режим root.</string>
     <string name="feature_settings_app_list">Список приложений</string>
     <string name="feature_settings_system_apps">Системные приложения</string>
     <string name="feature_settings_system_apps_text">Скрыты по умолчанию</string>

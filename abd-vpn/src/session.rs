@@ -372,7 +372,10 @@ impl Session {
             return 0;
         };
         let direct: Connect = Arc::new(|address| Box::pin(TcpStream::connect(address)));
-        options.dial = Some(crate::proxy::dial(direct, self.engine.paths().proxy()));
+        options.transport = abd_engine::update::Transport::OptionalProxy(crate::proxy::dial(
+            direct,
+            self.engine.paths().proxy(),
+        ));
         let (engine, roots) = (self.engine.clone(), self.roots.clone());
         let (cancelled, ended) = self.register_stream(id);
         // On a thread of its own: what it holds while it waits is

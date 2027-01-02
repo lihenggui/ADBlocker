@@ -20,7 +20,9 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import li.mercury.adblocker.core.engine.AppUpdateDialer
 import li.mercury.adblocker.core.engine.EngineApi
+import li.mercury.adblocker.core.engine.NativeAppUpdateDialer
 import li.mercury.adblocker.core.engine.NativeEngineApi
 
 @Module
@@ -28,4 +30,7 @@ import li.mercury.adblocker.core.engine.NativeEngineApi
 internal abstract class EngineModule {
     @Binds
     abstract fun engineApi(impl: NativeEngineApi): EngineApi
+
+    @Binds
+    abstract fun appUpdateDialer(impl: NativeAppUpdateDialer): AppUpdateDialer
 }

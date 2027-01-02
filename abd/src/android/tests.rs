@@ -847,11 +847,7 @@ package:li.mercury.adblocker uid:10105
     // Mixed system+user shared group is excluded so system traffic stays outside user scope.
     assert_eq!(
         allowed,
-        BTreeSet::from([
-            "@com.user.group".to_owned(),
-            "com.user.browser".to_owned(),
-            "li.mercury.adblocker".to_owned(),
-        ])
+        BTreeSet::from(["@com.user.group".to_owned(), "com.user.browser".to_owned(),])
     );
 
     let installed = Installed {
@@ -889,5 +885,75 @@ package:li.mercury.adblocker uid:10105
     assert_eq!(
         retained_user,
         BTreeMap::from([(10103, "@com.user.group".to_owned())])
+    );
+}
+
+#[test]
+fn companion_app_is_never_selectable_while_its_personal_uid_is_verified() {
+    let list = "package:com.example.news uid:10101\npackage:li.mercury.adblocker uid:10200\n";
+    let known = "com.example.news 10101 0 /data/user/0/com.example.news default none 0 1 1 @null\n\
+                 li.mercury.adblocker 10200 0 /data/user/0/li.mercury.adblocker default none 0 1 1 @null\n";
+    let shared = SharedUsers::default();
+    let resolved = resolved_packages(0, list, &package_owners(known), Some(&shared));
+    assert_eq!(resolved.companion_uid, Some(10200));
+    assert_eq!(resolved.resolve(COMPANION_PACKAGE), Resolution::Unavailable);
+    assert_eq!(
+        resolved.resolve("com.example.news"),
+        Resolution::Eligible(10101)
+    );
+
+    // Explicit add / validation must reject the companion package.
+    let err = validate_new_apps(
+        &[COMPANION_PACKAGE],
+        || Ok(Vec::new()),
+        |_| {
+            Ok(resolved_packages(
+                0,
+                list,
+                &package_owners(known),
+                Some(&shared),
+            ))
+        },
+    );
+    assert!(err.is_err());
+
+    // Even a manually edited selection file naming the companion UID is excluded.
+    let installed = Installed {
+        selectable: BTreeMap::from([
+            ("com.example.news".to_owned(), 10101),
+            (COMPANION_PACKAGE.to_owned(), 10200),
+        ]),
+        retained: BTreeMap::new(),
+        registry_available: true,
+        own_uid: Some(10200),
+        aliases: BTreeMap::new(),
+    };
+    let (chosen, unavailable) = resolve(
+        vec!["com.example.news", COMPANION_PACKAGE],
+        &[],
+        &BTreeMap::new(),
+        |_| {
+            Ok(Installed {
+                selectable: installed.selectable.clone(),
+                retained: installed.retained.clone(),
+                registry_available: installed.registry_available,
+                own_uid: installed.own_uid,
+                aliases: installed.aliases.clone(),
+            })
+        },
+    );
+    assert!(!unavailable);
+    assert_eq!(
+        chosen,
+        BTreeMap::from([(10101, "com.example.news".to_owned())])
+    );
+
+    // A non-personal user (e.g. work profile) does not supply personal companion_uid.
+    let work_list = "package:li.mercury.adblocker uid:1010200\n";
+    let work_resolved = resolved_packages(10, work_list, &package_owners(known), Some(&shared));
+    assert_eq!(work_resolved.companion_uid, None);
+    assert_eq!(
+        work_resolved.resolve(COMPANION_PACKAGE),
+        Resolution::Unavailable
     );
 }

@@ -38,6 +38,11 @@ pub fn companion_installed() -> Option<bool> {
     companion_listed(&package_list().ok()?)
 }
 
+/// Verified personal user-0 UID of the companion app, if installed.
+pub fn companion_uid() -> Result<Option<u32>> {
+    Ok(query_resolved_packages(0)?.companion_uid)
+}
+
 pub(super) fn companion_listed(packages: &str) -> Option<bool> {
     let known = package_owners(packages).packages;
     known
@@ -102,6 +107,7 @@ pub(super) struct ResolvedPackages {
     pub(super) apps: BTreeMap<String, Resolution>,
     pub(super) groups: BTreeMap<String, (u32, Vec<String>)>,
     pub(super) shared_registry_available: bool,
+    pub(super) companion_uid: Option<u32>,
 }
 
 impl ResolvedPackages {
@@ -165,10 +171,25 @@ pub(super) fn resolved_packages(
                     Resolution::Eligible(uid)
                 }
             });
+        // ADBlocker must never be captured by its own packet filter rules,
+        // while keeping its verified personal UID available for app-dialer checks.
+        let resolution = if package == COMPANION_PACKAGE {
+            if let Resolution::Eligible(uid) = resolution
+                && PERSONAL_APP_UIDS.contains(&uid)
+            {
+                resolved.companion_uid = Some(uid);
+            }
+            Resolution::Unavailable
+        } else {
+            resolution
+        };
         resolved.apps.insert(package.to_owned(), resolution);
     }
     if let Some(shared) = shared {
         for (uid, members) in reported.owners {
+            if members.contains(&COMPANION_PACKAGE) {
+                continue;
+            }
             let id = uid % PER_USER_RANGE;
             let Some(name) = shared.confirmed(id, known) else {
                 continue;
