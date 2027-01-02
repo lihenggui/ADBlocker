@@ -92,7 +92,7 @@ class CertificateSwitch @Inject constructor(private val hook: HookScopeRepositor
     /** Those of the [changed] apps that are running: all of them if the processes cannot be read. */
     private suspend fun running(changed: Set<String>): Set<String> = suspendRunCatching("app processes") { hook.running(changed) }.getOrDefault(changed)
 
-    /** Best effort. If it fails, the daemon still tries each host once when the app starts. */
+    /** Best effort. If it fails, the daemon still tries each host again when the app starts, at most once a day after a refusal. */
     private suspend fun forgetRefusals(packages: Set<String>) {
         if (packages.isNotEmpty()) suspendRunCatching("forget refused hosts") { apps.forgetPinned(packages) }
     }

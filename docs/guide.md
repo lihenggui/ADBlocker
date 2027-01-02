@@ -122,8 +122,9 @@ appears, then open the app again. ADBlocker clears the list, tries those sites
 again and filters them by URL if the app now accepts the certificate. This does
 not work for every app. The switch is not shown for work apps, nor for apps that
 share one Android identity. The app must also be filtered in **Apps**. If you
-restart the app without **Force stop** and a site is still in the list, wait a
-minute and restart it once more. Read the
+restarted the app without **Force stop**, or selected it in LSPosed or Vector
+yourself, and a site is still in the list, force stop the app in Android's
+settings, tap **Forget** next to the site and open the app again. Read the
 [limits of HTTPS inspection](../SECURITY.md#limits-of-https-inspection) before
 you do this for an app that handles sensitive data.
 

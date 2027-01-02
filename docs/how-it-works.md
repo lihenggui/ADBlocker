@@ -307,19 +307,19 @@ again.
 In root mode, when a process of an app is given the mounts as it starts,
 each host remembered for the app gets one try: the next connection of the
 app to the host that would pass through as pinned, and that can be
-decrypted, is decrypted instead. If the app sends a request on it, the
-host is no longer remembered. If the app refuses, or the connection ends
-without a request, even one the app opened and never used, the host stays
-remembered for another 30 days from then, and the app has lost that one
-connection. Its other connections to the host pass through. A connection
-that never shows the app our certificate, such as one to a server the
-daemon cannot verify, leaves the try for the next. A host refused in a
-try is not tried again within a minute, however often the app's processes
-start. Lookups go by the pin, and a remembered host that a domain rule
-blocks stays refused, without a try. A process given the mounts later, at
-a connection, brings no try. Work apps, which are not mounted into, and
-VPN mode, where no process start is seen, are checked again only after
-the 30 days.
+decrypted, is decrypted instead. Its other connections to the host pass
+through. If the app sends a request on it, the host is no longer remembered.
+If the app refuses, or closes at once without a request, it has lost that
+one connection. The host then stays remembered for another 30 days, and is
+not tried again for 24 hours or until the daemon restarts, however often the
+app's processes start. After any other end without a request, such as that
+of a connection the app left idle, the host can be tried again in a minute.
+A connection that never shows the app our certificate, such as one to a
+server the daemon cannot verify, leaves the try for the next. Lookups go by
+the pin, and a remembered host that a domain rule blocks stays refused,
+without a try. A process given the mounts later, at a connection, brings no
+try. Work apps, which are not mounted into, and VPN mode, where no process
+start is seen, are checked again only after the 30 days.
 
 The APK is also a module for LSPosed/Vector (`android/hook`, Xposed API
 102), which the user enables for the apps of their choice, in
@@ -366,7 +366,7 @@ OkHttp a trust manager it wrote.
 When the user enables the module for an app in ADBlocker, the daemon forgets
 the hosts remembered for it: at once if the app is not running, otherwise
 when the user stops it from ADBlocker, since running processes do not have
-the module loaded. After any other restart, each host gets one try, as above.
+the module loaded. After any other restart, the hosts are tried as above.
 
 ## Filtering
 

@@ -223,7 +223,7 @@ and `dns/rules.rs` its lookups.
   them after 30 days, when the app is no longer filtered, and when a process
   of the app accepts its one try at its start (`policy/retry.rs`, in memory
   only: a try costs at most one connection per host per process start, and
-  per `retry::INTERVAL` after a refused one). A try is no part of a
+  per `retry::AFTER_REFUSAL` after a refused one). A try is no part of a
   decision: only the connection holding its ticket takes, ends or forgets
   it.
 - Every table that grows with what apps do is bounded:

@@ -131,8 +131,9 @@ The filtering method determines which apps can see or trust the local CA.
   connections from that app to that site are filtered by domain only. In
   root mode, ADBlocker tries one connection to such a site again when the
   app starts, and filters the site by URL if the app accepts it. An app
-  that still pins loses that one connection. A site that a domain rule
-  blocks stays blocked and is not tried.
+  that still pins loses that one connection, and the site is not tried again
+  for 24 hours or until the filtering service restarts. A site that a domain
+  rule blocks stays blocked and is not tried.
 - In root mode with LSPosed/Vector, enabling ADBlocker's module for an
   app makes that app's own certificate checks accept a chain that ends in
   ADBlocker's local CA for this device, once Android has validated it as

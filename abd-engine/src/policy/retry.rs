@@ -22,8 +22,9 @@
 //! passed through as pinned, and that can be decrypted, is decrypted. A
 //! request on it shows that the app accepts us, and the host is no longer
 //! taken as pinned. A refusal, or a connection that ends without a
-//! request, spends the try: the host stays pinned, and the app has lost
-//! that one connection. A connection that never showed the app our
+//! request, spends the try: the host stays pinned. If the app refused, or
+//! closed at once, the host is not tried again for a day, and after any
+//! other end not for a minute. A connection that never showed the app our
 //! certificate leaves the try for the next.
 //!
 //! Only the connection that holds a try's ticket ends it: another one of
@@ -31,16 +32,19 @@
 //!
 //! Kept in memory only. What a try costs is bounded: one connection per
 //! host per process start, and for one host no more than one refused try
-//! per [`INTERVAL`], however often the app's processes start.
+//! per [`AFTER_REFUSAL`], however often the app's processes start.
 
 use std::collections::HashMap;
 
-/// The least time, in seconds, between a refused try of a host and the
-/// next: an app that crashes as it starts must not lose a connection to
-/// each of its hosts at every start.
-pub const INTERVAL: u64 = 60;
+/// The least time, in seconds, between a try the app refused and the next:
+/// an app that still pins must not lose a connection to each of its hosts
+/// whenever the user opens it.
+pub(super) const AFTER_REFUSAL: u64 = 24 * 3600;
+/// The same after a try that ended without a request in another way, as a
+/// connection opened ahead of need and left idle does.
+pub(super) const AFTER_UNUSED: u64 = 60;
 /// How long, in seconds, a try may be under way: one whose connection never
-/// said how it ended counts as refused.
+/// said how it ended counts as unused.
 const RESOLVE_TIME: u64 = 120;
 /// The most hosts with a try remembered. There are no more than there are
 /// pinned hosts; this bounds them should that table grow.
@@ -52,8 +56,8 @@ enum Retry {
     Granted,
     /// Decrypted by the connection that holds this ticket, since then.
     Trying { ticket: u64, since: u64 },
-    /// Refused at this time.
-    Refused { at: u64 },
+    /// Spent, with no other before this time.
+    Spent { until: u64 },
 }
 
 #[derive(Default)]
@@ -64,9 +68,9 @@ pub(super) struct Retries {
 
 impl Retries {
     /// A process of the app started: each of its pinned `hosts` may be
-    /// tried once, except one refused in the last [`INTERVAL`] or under
-    /// way now. Returns whether any was left without a try for want of
-    /// room.
+    /// tried once, except one whose last try was spent too recently or is
+    /// under way now. Returns whether any was left without a try for want
+    /// of room.
     pub fn grant<'a>(
         &mut self,
         package: &str,
@@ -83,8 +87,7 @@ impl Retries {
             {
                 Some(state) => {
                     state.expire(now);
-                    if matches!(*state, Retry::Refused { at } if now >= at.saturating_add(INTERVAL))
-                    {
+                    if matches!(*state, Retry::Spent { until } if now >= until) {
                         *state = Retry::Granted;
                     }
                 }
@@ -106,6 +109,14 @@ impl Retries {
         self.entries.get(package).and_then(|hosts| hosts.get(host)) == Some(&Retry::Granted)
     }
 
+    #[cfg(test)]
+    pub fn spent_until(&self, (package, host): (&str, &str)) -> Option<u64> {
+        match self.entries.get(package)?.get(host)? {
+            Retry::Spent { until } => Some(*until),
+            _ => None,
+        }
+    }
+
     /// Takes the try for a connection, if there is one: the ticket it
     /// ends the try with.
     pub fn take(&mut self, (package, host): (&str, &str), now: u64) -> Option<u64> {
@@ -120,13 +131,13 @@ impl Retries {
         Some(ticket)
     }
 
-    /// The app refused the try of `ticket`, or its connection ended without
-    /// a request. Returns whether it was the try under way.
-    pub fn refused(&mut self, key: (&str, &str), ticket: u64, now: u64) -> bool {
+    /// The try of `ticket` ended without a request, and the host is not
+    /// tried again before `until`. Returns whether it was the try under way.
+    pub fn spent(&mut self, key: (&str, &str), ticket: u64, until: u64) -> bool {
         let Some(state) = self.held(key, ticket) else {
             return false;
         };
-        *state = Retry::Refused { at: now };
+        *state = Retry::Spent { until };
         true
     }
 
@@ -183,7 +194,9 @@ impl Retry {
         if let Self::Trying { since, .. } = *self
             && now >= since.saturating_add(RESOLVE_TIME)
         {
-            *self = Self::Refused { at: since };
+            *self = Self::Spent {
+                until: since.saturating_add(AFTER_UNUSED),
+            };
         }
     }
 }
@@ -211,19 +224,20 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_try_is_not_granted_again_before_the_interval() {
+    fn a_refused_try_is_not_granted_again_before_a_day() {
         let mut retries = Retries::default();
         retries.grant("com.app", ["a.example"], 1000);
         let ticket = retries.take(key("a.example"), 1000).unwrap();
-        assert!(retries.refused(key("a.example"), ticket, 1001));
+        let until = 1001 + AFTER_REFUSAL;
+        assert!(retries.spent(key("a.example"), ticket, until));
 
         // A crash loop: process after process.
-        for at in 1002..1001 + INTERVAL {
+        for at in [1002, 1001 + AFTER_UNUSED, until - 1] {
             retries.grant("com.app", ["a.example"], at);
             assert_eq!(retries.take(key("a.example"), at), None);
         }
-        retries.grant("com.app", ["a.example"], 1001 + INTERVAL);
-        assert!(retries.take(key("a.example"), 1001 + INTERVAL).is_some());
+        retries.grant("com.app", ["a.example"], until);
+        assert!(retries.take(key("a.example"), until).is_some());
     }
 
     #[test]
@@ -234,7 +248,7 @@ mod tests {
         // A second process starts while the first tries.
         retries.grant("com.app", ["a.example"], 1001);
         assert_eq!(retries.take(key("a.example"), 1001), None);
-        assert!(!retries.refused(key("a.example"), ticket + 1, 1002));
+        assert!(!retries.spent(key("a.example"), ticket + 1, 1002));
         assert!(!retries.accepted(key("a.example"), ticket + 1));
         retries.unresolved(key("a.example"), ticket + 1);
         assert!(!retries.is_granted(key("a.example")));
@@ -252,12 +266,12 @@ mod tests {
     }
 
     #[test]
-    fn a_try_that_never_ends_counts_as_refused_when_it_began() {
+    fn a_try_that_never_ends_counts_as_unused_since_it_began() {
         let mut retries = Retries::default();
         retries.grant("com.app", ["a.example"], 1000);
         retries.take(key("a.example"), 1000).unwrap();
         retries.grant("com.app", ["a.example"], 1000 + RESOLVE_TIME);
-        assert!(retries.is_granted(key("a.example")), "refused at 1000");
+        assert!(retries.is_granted(key("a.example")), "unused since 1000");
     }
 
     #[test]
@@ -425,6 +439,25 @@ mod tests {
                 "kept from the refusal on"
             );
             assert!(policy.silent.lock().unwrap().is_empty(), "not counted");
+        }
+
+        #[test]
+        fn a_try_that_was_not_used_leaves_the_time_of_the_last_refusal() {
+            let (policy, _dir) = policy();
+            policy.rejected("com.app", "a.example");
+            let pinned_at = now() - 3600;
+            let pin = |at| {
+                let mut pinned = policy.pinned.lock().unwrap();
+                let when = pinned.get_mut("com.app").unwrap().get_mut("a.example");
+                std::mem::replace(when.unwrap(), at)
+            };
+            pin(pinned_at);
+            policy.process_started("com.app");
+            let ticket = policy.take_try("com.app", "a.example").unwrap();
+            policy.try_unused("com.app", "a.example", ticket);
+            assert_eq!(pin(pinned_at), pinned_at);
+            policy.process_started("com.app");
+            assert_eq!(policy.take_try("com.app", "a.example"), None, "not at once");
         }
 
         #[test]

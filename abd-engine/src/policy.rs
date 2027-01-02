@@ -463,16 +463,32 @@ impl Policy {
         }
     }
 
-    /// The app refused the try of `ticket`, or its connection ended
-    /// without a request. The host was found pinned again: it is kept for
-    /// [`KEEP`] from now.
+    /// The connection of the try of `ticket` ended without a request or a
+    /// refusal: nothing was found out.
+    pub fn try_unused(&self, package: &str, host: &str, ticket: u64) {
+        let until = now().saturating_add(retry::AFTER_UNUSED);
+        let mut retries = self.retries.lock().unwrap();
+        retries.spent((package, host), ticket, until);
+    }
+
+    /// The time until the host may be tried again, once its try was spent.
+    #[cfg(test)]
+    pub(crate) fn next_try_in(&self, package: &str, host: &str) -> Option<u64> {
+        let until = self.retries.lock().unwrap().spent_until((package, host))?;
+        Some(until.saturating_sub(now()))
+    }
+
+    /// The app refused the try of `ticket`, or ended its connection at once.
+    /// The host was found pinned again: it is kept for [`KEEP`] from now.
     pub fn try_refused(&self, package: &str, host: &str, ticket: u64) {
+        let now = now();
+        let until = now.saturating_add(retry::AFTER_REFUSAL);
         let mut pinned = self.pinned.lock().unwrap();
         if !self
             .retries
             .lock()
             .unwrap()
-            .refused((package, host), ticket, now())
+            .spent((package, host), ticket, until)
         {
             return;
         }
@@ -480,7 +496,7 @@ impl Policy {
             .get_mut(package)
             .and_then(|hosts| hosts.get_mut(host))
         {
-            *when = now();
+            *when = now;
             self.changed.notify_one();
         }
     }

@@ -1882,6 +1882,51 @@ async fn an_app_that_still_pins_loses_one_connection_at_a_new_process() {
 }
 
 #[tokio::test]
+async fn only_a_try_the_app_ended_at_once_waits_a_day_for_the_next() {
+    const DAY: u64 = 24 * 3600;
+    async fn next_try(connect: impl AsyncFnOnce(&Rig)) -> u64 {
+        let rig = rig(Setup::default()).await;
+        let policy = &rig.ctx.services.policy;
+        policy.rejected(PACKAGE, HOST);
+        policy.process_started(PACKAGE);
+        connect(&rig).await;
+        until(|| policy.next_try_in(PACKAGE, HOST).is_some()).await;
+        policy.next_try_in(PACKAGE, HOST).unwrap()
+    }
+    let refused = next_try(async |rig| {
+        assert!(rig.handshake(Trust::ServerOnly, H1).await.is_err());
+    });
+    let failed_pin_check = next_try(async |rig| rig.fail_pin_check().await);
+    let dropped = next_try(async |rig| {
+        drop(rig.handshake(Trust::System, H1).await.unwrap());
+    });
+    let cancelled = next_try(async |rig| rig.hang_up().await);
+    let never_used = next_try(async |rig| {
+        let tls = rig.handshake(Trust::System, H1).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        drop(tls);
+    });
+    let without_ech = next_try(async |rig| {
+        let ech = Some(ech_fixture::offer(HOST));
+        assert!(rig.handshake_with(Trust::System, H1, ech).await.is_err());
+    });
+    let (refused, failed_pin_check, dropped, cancelled, never_used, without_ech) = tokio::join!(
+        refused,
+        failed_pin_check,
+        dropped,
+        cancelled,
+        never_used,
+        without_ech
+    );
+    for wait in [refused, failed_pin_check, dropped, cancelled] {
+        assert!((DAY - 10..=DAY).contains(&wait), "{wait}");
+    }
+    for wait in [never_used, without_ech] {
+        assert!((50..=60).contains(&wait), "{wait}");
+    }
+}
+
+#[tokio::test]
 async fn a_try_whose_server_cannot_be_verified_is_left_for_the_next_connection() {
     let mut rig = rig(Setup {
         server_trusted: false,
