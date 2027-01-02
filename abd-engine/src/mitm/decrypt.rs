@@ -12,6 +12,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -27,6 +28,7 @@ use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
+use super::closing::Closing;
 use super::request::{InspectedSite, Shared, finish_tunnel, serve};
 use super::upstream::{HANDSHAKE_TIME, Upstream, carry, connect, splice};
 use super::{Ctx, Origin, Trusting, trace};
@@ -37,7 +39,8 @@ use crate::tls::Tls;
 
 /// A client that checks a pin after the handshake closes at once when the
 /// check fails. A connection a browser opened ahead of need and never used
-/// also ends without a request, but only after sitting idle for a while.
+/// also ends without a request, but only after sitting idle for a while, or
+/// without ending the TLS session (`closing.rs`).
 const PIN_CHECK_TIME: Duration = Duration::from_secs(1);
 
 pub(super) struct Peer {
@@ -47,6 +50,9 @@ pub(super) struct Peer {
     /// The ticket of the try of a pinned host this connection is
     /// (`Policy::take_try`), if it is one.
     pub(super) retry: Option<u64>,
+    /// Whether the app had only just started, or been made to trust us, when
+    /// it connected. It may then drop connections it opened ahead of need.
+    pub(super) new: bool,
 }
 
 impl Peer {
@@ -112,7 +118,7 @@ pub(super) async fn mitm(
     ctx.services
         .stats
         .count(Some(&peer.package), Counter::Decrypted);
-    serve_decrypted(ctx, app, verified, peer, alpn, trusting).await
+    serve_decrypted(ctx, app, verified, peer, alpn).await
 }
 
 /// The server of the connection, verified, or why the connection is not
@@ -178,8 +184,9 @@ async fn verify_upstream(
     }))
 }
 
-// A reload can add exclusions or lose readiness while we await the
-// upstream handshake. The app still has its original ClientHello.
+// While we await the upstream handshake, a reload can add exclusions or
+// lose readiness, and the app can refuse us for the host on another
+// connection. The app still has its original ClientHello.
 fn still_inspectable(ctx: &Ctx, peer: &Peer) -> Option<Reason> {
     let Peer {
         origin,
@@ -213,6 +220,8 @@ fn still_inspectable(ctx: &Ctx, peer: &Peer) -> Option<Reason> {
         Some(Reason::Excluded)
     } else if !exclusions.ready() {
         Some(Reason::ExclusionsPending)
+    } else if peer.retry.is_none() && ctx.services.policy.is_refused(package, host) {
+        Some(Reason::Pinned)
     } else {
         None
     }
@@ -232,34 +241,21 @@ async fn accept_client(
         Ok(Ok(s)) => Ok(Some(s)),
         Ok(Err(e)) => {
             trace!(ctx, "reject  {package} {host} ({e})");
-            use rustls::AlertDescription as Alert;
-            let error = e
-                .get_ref()
-                .and_then(|inner| inner.downcast_ref::<rustls::Error>());
+            let policy = &ctx.services.policy;
             let pinned = if let Some(ticket) = peer.retry {
                 // The try is spent; the host was pinned before.
-                ctx.services.policy.try_refused(package, host, ticket);
-                false
-            } else if trusting == Trusting::Newly {
+                policy.try_refused(package, host, ticket);
                 false
             } else {
-                match error {
-                    Some(rustls::Error::AlertReceived(
-                        Alert::BadCertificate
-                        | Alert::UnknownCA
-                        | Alert::CertificateUnknown
-                        | Alert::UnsupportedCertificate
-                        | Alert::CertificateRevoked
-                        | Alert::CertificateExpired,
-                    )) => ctx.services.policy.rejected(package, host),
-                    Some(rustls::Error::AlertReceived(Alert::EncryptedClientHelloRequired)) => {
+                match HandshakeEnd::of(&e) {
+                    HandshakeEnd::Other => false,
+                    HandshakeEnd::Refused if trusting == Trusting::Newly => {
+                        policy.hold(package, host);
                         false
                     }
-                    // A silent close counts even from a client that offered
-                    // ECH: Chrome and Cronet offer it on every connection, and
-                    // an app that pins without an alert must not stay broken.
-                    // A wrong record only leaves that name encrypted.
-                    _ => ctx.services.policy.closed_silent(package, host),
+                    HandshakeEnd::Refused => policy.rejected(package, host),
+                    HandshakeEnd::Silent if peer.new => false,
+                    HandshakeEnd::Silent => policy.closed_silent(package, host),
                 }
             };
             if pinned {
@@ -277,13 +273,46 @@ async fn accept_client(
     }
 }
 
+/// What a handshake the app ended says of our certificate.
+enum HandshakeEnd {
+    Refused,
+    /// Nothing for sure. It counts even from a client that offered ECH:
+    /// Chrome and Cronet offer it on every connection, and an app that pins
+    /// without an alert must not stay broken. A wrong record only leaves
+    /// that name encrypted.
+    Silent,
+    /// It ended for another reason.
+    Other,
+}
+
+impl HandshakeEnd {
+    fn of(error: &io::Error) -> Self {
+        use rustls::AlertDescription as Alert;
+        let error = error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<rustls::Error>());
+        match error {
+            Some(rustls::Error::AlertReceived(
+                Alert::BadCertificate
+                | Alert::UnknownCA
+                | Alert::CertificateUnknown
+                | Alert::UnsupportedCertificate
+                | Alert::CertificateRevoked
+                | Alert::CertificateExpired
+                | Alert::BadCertificateStatusResponse,
+            )) => Self::Refused,
+            Some(rustls::Error::AlertReceived(Alert::EncryptedClientHelloRequired)) => Self::Other,
+            _ => Self::Silent,
+        }
+    }
+}
+
 async fn serve_decrypted(
     ctx: Arc<Ctx>,
     app: tokio_rustls::server::TlsStream<TcpStream>,
     verified: Verified,
     peer: Peer,
     alpn: Option<Vec<u8>>,
-    trusting: Trusting,
 ) -> Result<()> {
     let Verified {
         stream: up,
@@ -327,6 +356,7 @@ async fn serve_decrypted(
             }
         })
     };
+    let (app, ended) = Closing::new(app);
     let app_io = TokioIo::new(app);
     let since = std::time::Instant::now();
     let app_closed = if h2 {
@@ -340,7 +370,10 @@ async fn serve_decrypted(
             .with_upgrades();
         carry(conn, up_task, |conn| conn.graceful_shutdown()).await
     };
-    record_close(&ctx, &peer, trusting, &spoke, app_closed, since);
+    if !spoke.load(Relaxed) {
+        let closed_at_once = app_closed && since.elapsed() < PIN_CHECK_TIME;
+        record_unused(&ctx, &peer, closed_at_once, ended.load(Relaxed));
+    }
     // A connection that became a tunnel is still one carried: its place
     // among them is kept until it ends.
     finish_tunnel(&connection.0).await;
@@ -371,30 +404,19 @@ async fn start_upstream(
     }
 }
 
-fn record_close(
-    ctx: &Ctx,
-    peer: &Peer,
-    trusting: Trusting,
-    spoke: &AtomicBool,
-    app_closed: bool,
-    since: std::time::Instant,
-) {
+/// What a connection that ended without a request says of our certificate.
+fn record_unused(ctx: &Ctx, peer: &Peer, closed_at_once: bool, ended: bool) {
     let Peer { package, host, .. } = peer;
+    let policy = &ctx.services.policy;
     if let Some(ticket) = peer.retry {
         // However and whenever it ended, a try without a request is one
         // the app refused.
-        if !spoke.load(Relaxed) {
-            ctx.services.policy.try_refused(package, host, ticket);
-        }
+        policy.try_refused(package, host, ticket);
         return;
     }
-    if !spoke.load(Relaxed)
-        && app_closed
-        && trusting != Trusting::Newly
-        && since.elapsed() < PIN_CHECK_TIME
-    {
+    if closed_at_once && (ended || !peer.new) {
         trace!(ctx, "silent  {package} {host}");
-        if ctx.services.policy.closed_silent(package, host) {
+        if policy.closed_silent(package, host) {
             ctx.services.stats.count(Some(package), Counter::Pinned);
         }
     }

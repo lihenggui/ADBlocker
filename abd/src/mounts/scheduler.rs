@@ -555,6 +555,10 @@ fn settle_ended_session(
     if !state.ended_session_procs.is_disjoint(&live) {
         return;
     }
+    // Every process that may have read the old roots has ended.
+    if state.newly_until == ended.newly_until {
+        state.newly_until = None;
+    }
     let min_live_start = discovery.ready.iter().map(|(p, _)| p.start_ticks).min();
     let provably_earlier = match min_live_start {
         None => true,
@@ -675,6 +679,7 @@ fn finalize_discovery(
         state.traffic.verified = state.traffic.verified.max(snap.observed);
         state.session_ended = None;
         state.ended_session_procs.clear();
+        state.newly_until = None;
     }
     next_probe_deadline(state, &discovery.pending, confirmed_empty, now)
 }

@@ -15,15 +15,15 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 # Sourced by check-device.sh. The check app pins example.net with a key no
-# server has, and refuses the daemon's certificate for it late enough after
-# starting for the host to be taken for pinned. A new process of the app is
-# then given one try of the host as it starts: the app refuses that too,
-# and the host stays pinned, from then on.
+# server has, and refuses the daemon's certificate for it as it starts, so
+# the host is taken for pinned. A new process of the app is then given one
+# try of the host as it starts: the app refuses that too, and the host stays
+# pinned, from then on.
 check_pin_retry() {
     local host=example.net first i renewed=
     adb shell "$ABD pinned forget $PACKAGE $host" >/dev/null
     expect "the app refuses the certificate for the host it pins" \
-        "error *" "$(look_up "https://$host/" "$PACKAGE" "--ei delayMs 11000")"
+        "error *" "$(fetch_when_mounted "https://$host/")"
     for ((i = 0; i < 10; i++)); do
         first=$(pinned_at "$host")
         [[ -n $first ]] && break

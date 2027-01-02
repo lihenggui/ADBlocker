@@ -30,7 +30,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::sync::Notify;
 
@@ -42,9 +42,11 @@ use crate::filter::AppFilters;
 use crate::limits::MAX_APPS_WITH_PAGES;
 pub use crate::protocol_types::Reason;
 
+mod hold;
 mod retry;
 mod trust;
 
+use hold::Holds;
 use trust::{AppTrust, Trust};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -75,6 +77,9 @@ const KEEP_SENSITIVE: u64 = 7 * 24 * 3600;
 /// Closes without a request, in a row, before the host is taken as pinned.
 /// One could be the user leaving a page as it began to load.
 const SILENT_LIMIT: u32 = 3;
+/// How long after the start of an app it may open connections ahead of need
+/// and drop them unused, as browsers do.
+const START_TIME: Duration = Duration::from_secs(10);
 /// An app may count 256 hosts, well above the three-close threshold. At
 /// that bound it forgets its own oldest host and leaves other apps' counts.
 const MAX_SILENT_PER_PACKAGE: usize = 256;
@@ -95,6 +100,12 @@ pub struct Policy {
     /// at once without a request: how a pin checked after the handshake
     /// looks.
     silent: Mutex<Vec<(Pinned, u32)>>,
+    /// Hosts refused by an app that may still go by roots it read before
+    /// it was given ours.
+    holds: Mutex<Holds>,
+    /// When a process of each app last started, for starts within
+    /// [`START_TIME`].
+    started: Mutex<HashMap<String, Instant>>,
     /// The tries of pinned hosts given at an app's start. Taken after
     /// `pinned` where both are held.
     retries: Mutex<retry::Retries>,
@@ -212,6 +223,8 @@ impl Policy {
             pinned: Mutex::new(by_package),
             app_trust: None,
             silent: Mutex::default(),
+            holds: Mutex::default(),
+            started: Mutex::default(),
             retries: Mutex::default(),
             retries_full: AtomicBool::new(false),
             sensitive: Mutex::default(),
@@ -371,11 +384,24 @@ impl Policy {
         // A try of a pinned host is no part of the decision: it is taken
         // for a connection that this passes through as pinned, and that
         // can be decrypted (`take_try`).
-        if self.is_pinned(package, host) {
+        if self.is_refused(package, host) {
             return Some(Reason::Pinned);
         }
         // Until every exclusion list has been read, any host may be on one.
         (!exclusions.ready()).then_some(Reason::ExclusionsPending)
+    }
+
+    /// Whether `package` is taken to refuse our certificate for `host`, for
+    /// good or for now.
+    pub fn is_refused(&self, package: &str, host: &str) -> bool {
+        self.is_pinned(package, host) || self.is_held(package, host)
+    }
+
+    fn is_held(&self, package: &str, host: &str) -> bool {
+        self.holds
+            .lock()
+            .unwrap()
+            .has(package, host, Instant::now())
     }
 
     fn is_pinned(&self, package: &str, host: &str) -> bool {
@@ -398,9 +424,21 @@ impl Policy {
         self.retries.lock().unwrap().take((package, host), now())
     }
 
+    /// Whether a process of `package` has started within [`START_TIME`].
+    pub fn just_started(&self, package: &str) -> bool {
+        let started = self.started.lock().unwrap();
+        started
+            .get(package)
+            .is_some_and(|when| when.elapsed() < START_TIME)
+    }
+
     /// A process of `package` has started, and trusts us: each host it
     /// pins may be tried once more.
     pub fn process_started(&self, package: &str) {
+        let mut started = self.started.lock().unwrap();
+        started.retain(|_, when| when.elapsed() < START_TIME);
+        started.insert(package.to_owned(), Instant::now());
+        drop(started);
         let now = now();
         let pinned = self.pinned.lock().unwrap();
         let hosts = pinned
@@ -474,6 +512,7 @@ impl Policy {
             .lock()
             .unwrap()
             .retain(|((p, h), _)| !matches(p, h));
+        self.holds.lock().unwrap().retain(|p, h| !matches(p, h));
         self.retries.lock().unwrap().retain(|p, h| !matches(p, h));
         forgotten
     }
@@ -533,6 +572,16 @@ impl Policy {
         n >= SILENT_LIMIT && self.pin(package, host)
     }
 
+    /// The client refused our certificate, maybe for roots it read before
+    /// it was given ours. The host stays encrypted for a short while
+    /// ([`hold`]) and is not taken as pinned.
+    pub fn hold(&self, package: &str, host: &str) {
+        self.holds
+            .lock()
+            .unwrap()
+            .add(package, host, Instant::now());
+    }
+
     /// The client sent a request: it accepts us for this host. On the try
     /// of `ticket`, it accepts us for a host it was found to pin, which is
     /// then forgotten. Any other connection says nothing of a pin: one
@@ -578,6 +627,10 @@ impl Policy {
             .lock()
             .unwrap()
             .retain(|((package, _), _)| packages.contains(package.as_str()));
+        self.holds
+            .lock()
+            .unwrap()
+            .retain(|package, _| packages.contains(package));
         self.retries
             .lock()
             .unwrap()
@@ -880,6 +933,33 @@ mod tests {
         assert!(!policy.closed_silent("com.app", "h.example"));
         assert!(!policy.closed_silent("com.app", "h.example"));
         assert!(policy.closed_silent("com.app", "h.example"));
+    }
+
+    #[test]
+    fn a_host_held_is_passed_through_until_it_is_forgotten_and_never_saved() {
+        let (policy, dir) = policy();
+        let hold = || policy.hold("com.app", "h.example");
+        let kept = || {
+            let exclusions = Exclusions::default().assume_ready();
+            policy.kept_encrypted("com.app", "h.example", &exclusions)
+        };
+        hold();
+        assert_eq!(kept(), Some(Reason::Pinned));
+        policy.write().unwrap();
+        let saved = try_read_pinned(&dir.path().join("pinned"), now()).unwrap();
+        assert!(saved.is_empty());
+
+        // From another process of the app, perhaps.
+        policy.spoke("com.app", "h.example", None);
+        assert_eq!(kept(), Some(Reason::Pinned));
+        policy.forget("com.app", None);
+        assert_eq!(kept(), None);
+
+        hold();
+        policy.keep_only(&BTreeSet::from(["com.app"]));
+        assert_eq!(kept(), Some(Reason::Pinned));
+        policy.keep_only(&BTreeSet::new());
+        assert_eq!(kept(), None);
     }
 
     #[test]

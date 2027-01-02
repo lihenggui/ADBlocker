@@ -527,7 +527,7 @@ async fn a_uid_that_loses_its_unique_owner_can_no_longer_receive_mounts() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn early_start_mount_grants_pin_retry_and_first_connection_gets_newly() {
+async fn early_start_mount_grants_pin_retry_and_is_trusted_from_the_first_connection() {
     let ops = FakeOps::new();
     let uid = 10001;
     ops.set_ready(
@@ -545,8 +545,6 @@ async fn early_start_mount_grants_pin_retry_and_first_connection_gets_newly() {
 
     assert_eq!(*started.lock().unwrap(), vec!["com.app"]);
     mounts.observe_connection(uid);
-    assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
-    tokio::time::advance(NEW_TIME + Duration::from_millis(1)).await;
     assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
     mounts.shutdown().await;
 }
@@ -604,7 +602,7 @@ async fn discovery_snapshot_taken_before_new_process_cannot_satisfy_new_connecti
     // - c1 (covered by that discovery) MUST succeed without being starved by c2's dirty bit.
     // - c2 MUST NOT accept it and must wait for Q's follow-up scan & mount.
     d_release.send(()).unwrap();
-    assert_eq!(c1.await.unwrap(), Trusting::Newly);
+    assert_eq!(c1.await.unwrap(), Trusting::Yes);
     q_mount_entered.await.unwrap();
     assert!(!c2.is_finished());
 
@@ -776,7 +774,7 @@ async fn watcher_health_change_during_anchor_check_prevents_stale_fast_path_acce
 
     mounts.set_watcher_healthy(false);
     a_release.send(()).unwrap();
-    assert_eq!(task.await.unwrap(), Trusting::Newly);
+    assert_eq!(task.await.unwrap(), Trusting::Yes);
     // Must have fallen through to a real discovery instead of trusting stale anchor.
     assert!(ops.discover_calls.load(Ordering::Relaxed) > before_discovers);
     mounts.shutdown().await;
@@ -791,7 +789,7 @@ async fn an_anchor_check_that_runs_out_of_time_leaves_the_proof_to_the_next_conn
     let _check = ops.gate_anchor();
     let _scan = ops.gate_discover(uid);
     assert_eq!(mounts.ensure(uid).await, Trusting::No);
-    assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
 }
 
 #[tokio::test(start_paused = true)]
@@ -837,6 +835,35 @@ async fn connection_during_settling_followed_by_uid_gone_recovers_early_start() 
     );
     wait_until_idle(&mounts, uid).await;
     assert_eq!(*started.lock().unwrap(), vec!["com.app"]);
+    // The late mount was of a process that is gone.
+    tokio::time::advance(SETTLE_TIME).await;
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
+    mounts.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_late_mount_is_over_once_its_process_is_found_gone() {
+    let ops = FakeOps::new();
+    let uid = 10001;
+    let anchor = || Some(fake_anchor("cg/1"));
+    ops.set_ready(uid, vec![(proc_id(10, 1), ns_id(10))], anchor());
+    let mounts = new_test_mounts(ops.clone(), Arc::new(Mutex::new(Vec::new())));
+    mounts.set_watcher_healthy(true);
+    mounts.set_apps(Arc::new(BTreeMap::from([(uid, "com.app".to_owned())])));
+    mounts.observe_connection(uid);
+    assert_eq!(mounts.ensure(uid).await, Trusting::No);
+
+    ops.set_ready(uid, vec![], None);
+    mounts.notify_started(uid, None);
+    wait_until_idle(&mounts, uid).await;
+
+    let (process, namespace) = (proc_id(20, 2), ns_id(20));
+    ops.set_ready(uid, vec![(process, namespace)], anchor());
+    ops.push_inspection(uid, 20, PidReadiness::Ready { process, namespace });
+    mounts.notify_started(uid, Some(20));
+    wait_until_idle(&mounts, uid).await;
+    tokio::time::advance(SETTLE_TIME).await;
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
     mounts.shutdown().await;
 }
 
@@ -968,6 +995,8 @@ async fn connection_observed_during_in_flight_mount_triggers_settling_and_skips_
     wait_broadcast_idle(&mounts, uid).await;
     tokio::time::advance(SETTLE_TIME + Duration::from_millis(50)).await;
     assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
+    tokio::time::advance(NEW_TIME).await;
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
     mounts.shutdown().await;
 }
 
@@ -1106,7 +1135,7 @@ async fn pending_pid_hint_retries_without_spawning_helper_until_ready() {
 
     assert_eq!(ops.state.lock().unwrap().mounted_calls, vec![(uid, p)]);
     assert_eq!(*started.lock().unwrap(), vec!["com.app"]);
-    assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
     mounts.shutdown().await;
 }
 
@@ -1261,7 +1290,7 @@ async fn four_busy_workers_serve_other_uids_fairly_once_slot_frees() {
     mounts.notify_started(10005, None);
     releases.remove(0).send(()).unwrap();
     wait_until_idle(&mounts, 10005).await;
-    assert_eq!(mounts.ensure(10005).await, Trusting::Newly);
+    assert_eq!(mounts.ensure(10005).await, Trusting::Yes);
 
     for r in releases {
         r.send(()).unwrap();
@@ -1286,7 +1315,7 @@ async fn watcher_overflow_invalidates_positive_cache_and_rechecks_present_uids()
     mounts.notify_started(uid, None);
     wait_until_idle(&mounts, uid).await;
     let before = ops.discover_calls.load(Ordering::Relaxed);
-    assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
     assert_eq!(ops.discover_calls.load(Ordering::Relaxed), before);
 
     mounts.on_watcher_overflow().await;
@@ -1766,7 +1795,7 @@ async fn shutdown_blocks_cached_fast_path_without_invalidating_start_event() {
 
     mounts.notify_started(uid, None);
     wait_until_idle(&mounts, uid).await;
-    assert_eq!(mounts.ensure(uid).await, Trusting::Newly);
+    assert_eq!(mounts.ensure(uid).await, Trusting::Yes);
 
     // Shutdown directly while cached anchor proof is valid (no notify_started).
     assert_eq!(mounts.shutdown().await, 0);

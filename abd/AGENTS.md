@@ -145,12 +145,19 @@ and `dns/rules.rs` its lookups.
   becomes of that connection (`Mounts::ensure`), and the app is then told
   its roots changed and not decrypted for `SETTLE_TIME`.
 - An app is answered with a certificate of ours only when `Hooks::trusted`
-  says its processes have the mounts, and a refusal within `NEW_TIME` of a
-  mount pins nothing. A refusal taken for a pin leaves a host unfiltered
-  for 30 days: when in doubt, do not pin.
+  says its processes have the mounts. A refusal pins the host, and the next
+  early start of the app tries it again. Within `NEW_TIME` of a late mount
+  the app may still go by the roots it read before: a refusal then pins
+  nothing, the host is passed through for `hold::TIME` (`policy/hold.rs`),
+  and a pinned host is not tried.
+- Chrome opens several connections as it starts and drops those it does not
+  need. Within `policy::START_TIME` of a start, a connection that ends
+  without an alert or a request counts only if the app ended the TLS session
+  on it (`mitm/closing.rs`), as OkHttp does when a pin does not match.
 - After a change here, load a page in Chrome from a cold start on a
-  device, with `ABD_VERBOSE=1`, and look for `reject` lines: there must be
-  none. `scripts/check-device.sh` does not start Chrome.
+  device, with `ABD_VERBOSE=1`, and look for `silent` lines and for `reject`
+  lines that name an alert: there must be none. `scripts/check-device.sh`
+  does not start Chrome.
 - A copy of a store is built in place, a file at a time, is never emptied
   while it may be mounted, and is deleted only when no namespace has it
   (`trust::remove`). Mounts are read-only.
@@ -220,8 +227,9 @@ and `dns/rules.rs` its lookups.
   decision: only the connection holding its ticket takes, ends or forgets
   it.
 - Every table that grows with what apps do is bounded:
-  `MAX_PER_PACKAGE`, `MAX_SILENT` (`policy.rs`), `retry::MAX_ENTRIES`,
-  `MAX_LEAVES` (`ca.rs`), the connections (`limits.rs`), the lists
+  `MAX_PER_PACKAGE`, `MAX_SILENT` (`policy.rs`), `hold::MAX_HELD`,
+  `retry::MAX_ENTRIES`, `MAX_LEAVES` (`ca.rs`), the connections
+  (`limits.rs`), the lists
   (`list_files::MAX_LIST`, `MAX_REMOTE_LIST` and `MAX_LISTS`), the
   counts by app and hour (`stats::MAX_APPS`, `KEEP_HOURS`), the watchers
   and their queues (`live.rs`). A new one needs a bound too, and one app

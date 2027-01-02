@@ -342,6 +342,7 @@ impl UidState {
             self.session_ended = Some(EndedSession {
                 observed: self.traffic.observed,
                 last_observed_tick: self.traffic.last_observed_tick,
+                newly_until: self.newly_until,
             });
             self.ended_session_procs.extend(self.known.keys().copied());
             self.ended_session_procs
@@ -490,8 +491,8 @@ impl UidState {
                 .is_some_and(|cs| Some(cs.revision) == cold_start_rev && now < cs.deadline);
         let early_proc = early_pid || early_cold;
         let late = !early_proc || self.traffic.observed != self.traffic.verified;
-        self.extend_newly(now + NEW_TIME);
         if late {
+            self.extend_newly(now + NEW_TIME);
             self.extend_settle(now + SETTLE_TIME);
         }
         let queue_broadcast = self.queue_broadcast(work_gen, late);
